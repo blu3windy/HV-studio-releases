@@ -57,7 +57,7 @@ def _run(here, *args, timeout=60):
 def git(here, *args, timeout=60):
     result = _run(here, *args, timeout=timeout)
     if result.returncode:
-        raise ValueError("Git: " + (result.stderr.strip() or result.stdout.strip())[-600:])
+        raise ValueError("Git: " + ((result.stderr.strip() or result.stdout.strip())[-600:] or "mã lỗi %d" % result.returncode))
     return result.stdout.strip()
 
 
