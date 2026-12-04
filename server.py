@@ -45,6 +45,7 @@ import spy_catalog
 import spy_clone
 import easy
 import text_erase
+import talker_preview
 import app_manager
 import muse_setup
 import flow_workspace
@@ -1428,9 +1429,15 @@ class H(BaseHTTPRequestHandler):
                 parts = p.split("/")
                 found = text_erase.video(parts[2], parts[3]) if len(parts) == 4 else ""
                 return self._file(found, mimetypes.guess_type(found)[0] or "video/mp4")
-            if p.startswith("/media/"):
+            if p.startswith(("/media/", "/talker-preview/")):
                 load_lib()
                 it = _lib.get("by_id", {}).get(os.path.basename(p).split(".")[0])
+                if it and p.startswith("/talker-preview/"):
+                    decoder = alpha_decoder(it["path"])
+                    if not decoder:
+                        return self._json({"error": "Video người nói chưa có lớp nền trong suốt."}, 422)
+                    preview = talker_preview.packed_video(it["path"], decoder, enc_args("preview"), Path(BUILD) / "talker-preview")
+                    return self._file(preview, "video/mp4")
                 return self._file(it["path"]) if it else self._bytes(404, b"", "text/plain")
             if p.startswith("/out/"):
                 return self._file(project_manager.output_file(os.path.basename(p), OUT), "image/jpeg" if p.lower().endswith(".jpg") else "video/mp4")
