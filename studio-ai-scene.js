@@ -148,7 +148,7 @@ window.StudioAI = (() => {
     body.innerHTML = `<div id="saiWarn"></div><div class="sai-frames" id="saiFrames"></div><div id="saiOld"></div>
       <label for="saiNotes">Muốn khác video mẫu chỗ nào? <span class="sai-note">(để trống cũng được)</span></label>
       <textarea id="saiNotes" rows="3" placeholder="Ví dụ: người dẫn là nữ bác sĩ, cầm tuýp kem gần máy quay"></textarea>
-      <div class="sai-row"><span class="sai-note">AI viết yêu cầu:</span><select id="saiAgent" disabled><option>Đang kiểm tra…</option></select></div>
+      <div class="sai-row"><span class="sai-note">Cách soạn prompt:</span><select id="saiAgent"><option value="template">Mẫu có sẵn của Studio</option></select></div>
       <div class="sai-row"><button type="button" class="sai-main" data-sai="start" disabled>✨ Bắt đầu</button></div>
       <p class="sai-note">Mất khoảng 5 phút mỗi cảnh. Bạn chỉ cần duyệt ảnh 1 lần rồi chọn video.</p>
       <div class="sai-row">${mine.o.switchScope ? `<button type="button" class="sai-link" data-sai="scope">${esc(mine.o.switchLabel)}</button>` : ""}<span style="flex:1"></span>${mine.o.advanced ? '<button type="button" class="sai-link" data-sai="advanced">Cách thủ công (tự dán lệnh cho Muse)</button>' : ""}</div>`;
@@ -165,14 +165,18 @@ window.StudioAI = (() => {
       if (mine.o.scenes.length === 1) request(`/api/easy/ai-frames?name=${encodeURIComponent(mine.o.project)}&slot=${mine.o.scenes[0]}`).then(r => { if (run === mine) body.querySelector("#saiFrames")?.replaceChildren(...r.frames.map(u => Object.assign(new Image(), { src: u, alt: "Khung hình cảnh mẫu" }))) }).catch(() => { });
       const ready = await request("/api/easy/ai-ready");
       if (!ready.ready) { ok = false; warn(`<b>Chưa khai báo sản phẩm cho AI.</b><br>${esc(ready.why)}${mine.o.setup ? '<div class="sai-row"><button type="button" data-sai="setup">Khai báo sản phẩm</button></div>' : ""}`) }
-      const all = (await request("/api/easy/ai-agents")).agents, agents = all.filter(a => a.state === "ready"); if (run !== mine || mine.phase !== "setup") return;
+      body.querySelector('[data-sai="start"]').disabled = !ok;
+      const all = await request("/api/easy/ai-agents").then(result => result.agents, () => []);
+      if (run !== mine || mine.phase !== "setup") return;
+      const agents = all.filter(a => a.state === "ready");
       const pick = body.querySelector("#saiAgent"); let saved = ""; try { saved = localStorage.getItem("studioAiAgent") || "" } catch (e) { }
       if (!agents.length) {
-        ok = false; pick.innerHTML = "<option>Chưa có</option>";
         const links = mine.o.connect ? all.filter(a => a.state === "login").map(a => `<button type="button" data-sai="connect" data-agent="${esc(a.id)}">Đăng nhập ${esc(a.label)}</button>`).join("") : "";
-        warn(`<b>Máy này chưa đăng nhập AI nào.</b><br>Đăng nhập Claude, Codex hoặc Antigravity rồi mở lại hộp này.${links ? `<div class="sai-row">${links}</div>` : ""}`);
-      } else { pick.replaceChildren(...agents.map(a => new Option(a.label, a.id, false, a.id === saved))); pick.disabled = false }
-      body.querySelector('[data-sai="start"]').disabled = !ok;
+        if (links) warn(links);
+      } else {
+        pick.append(...agents.map(a => new Option(a.label, a.id)));
+        if (agents.some(a => a.id === saved)) pick.value = saved;
+      }
     } catch (e) { warn(esc(e.message)) }
   }
 
@@ -221,7 +225,7 @@ window.StudioAI = (() => {
         await mine.o.beforeStart?.();
         const r = await request("/api/easy/ai-plan", { name: mine.o.project, slots: mine.o.scenes, notes: mine.notes, agent: mine.agent });
         mine.scope = r.scope; mine.frame?.remove(); mine.frame = null;
-        for (; ;) {
+        while (!r.ready) {
           const s = await request("/api/easy/ai-plan-status?task=" + r.task); if (!alive()) return;
           if (s.state === "error") throw Error(s.message);
           if (s.state !== "running") break;

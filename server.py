@@ -40,6 +40,7 @@ import source_import
 import sound_library
 import original_audio
 import project_manager
+import project_storage
 import spy_catalog
 import spy_clone
 import easy
@@ -159,18 +160,19 @@ def comps():
 # ---------------------------------------------------------------- overlay rendering (PIL)
 _MAC = "/System/Library/Fonts/Supplemental/"
 _FALLBACK = ["/System/Library/Fonts/Helvetica.ttc", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"]
-FONTS = {"bold": [r"C:\Windows\Fonts\arialbd.ttf", r"C:\Windows\Fonts\segoeuib.ttf", _MAC + "Arial Bold.ttf", *_FALLBACK],
-         "impact": [r"C:\Windows\Fonts\impact.ttf", _MAC + "Impact.ttf", r"C:\Windows\Fonts\arialbd.ttf", _MAC + "Arial Bold.ttf", *_FALLBACK]}
-FONTS["narrow"] = [r"C:\Windows\Fonts\ARIALNB.TTF", _MAC + "Arial Narrow Bold.ttf", *FONTS["bold"]]
-FONTS["segoe"] = [r"C:\Windows\Fonts\segoeuib.ttf", *FONTS["bold"]]
-FONTS["calibri"] = [r"C:\Windows\Fonts\calibrib.ttf", *FONTS["bold"]]
+_WIN = os.path.join(os.environ.get("WINDIR") or os.environ.get("SystemRoot") or r"C:\Windows", "Fonts") + os.sep
+FONTS = {"bold": [_WIN + "arialbd.ttf", _WIN + "segoeuib.ttf", _MAC + "Arial Bold.ttf", *_FALLBACK],
+         "impact": [_WIN + "impact.ttf", _MAC + "Impact.ttf", _WIN + "arialbd.ttf", _MAC + "Arial Bold.ttf", *_FALLBACK]}
+FONTS["narrow"] = [_WIN + "ARIALNB.TTF", _MAC + "Arial Narrow Bold.ttf", *FONTS["bold"]]
+FONTS["segoe"] = [_WIN + "segoeuib.ttf", *FONTS["bold"]]
+FONTS["calibri"] = [_WIN + "calibrib.ttf", *FONTS["bold"]]
 
 
 def font(kind, size):
     for p in FONTS[kind]:
         if os.path.exists(p):
             return ImageFont.truetype(p, size)
-    return ImageFont.load_default()
+    return ImageFont.load_default(size=size)
 
 
 def wrap(draw, text, f, maxw):
@@ -1669,13 +1671,13 @@ class H(BaseHTTPRequestHandler):
                                 if key in previous:
                                     body[key] = previous[key]
                     original_audio.migrate(body, SPY)
-                    json.dump(body, open(saved_path, "w", encoding="utf-8"), ensure_ascii=False, indent=1)
+                    project_storage.write(saved_path, body)
                     # safety net: timestamped copy at most every 30s, keep the newest 80 per project
                     bk = os.path.join(DATA, "backups")
                     os.makedirs(bk, exist_ok=True)
                     old = sorted(f for f in os.listdir(bk) if f.startswith(name + "__"))
                     if not old or time.time() - os.path.getmtime(os.path.join(bk, old[-1])) > 30:
-                        json.dump(body, open(os.path.join(bk, f"{name}__{time.strftime('%Y%m%d_%H%M%S')}.json"), "w", encoding="utf-8"), ensure_ascii=False)
+                        project_storage.write(os.path.join(bk, f"{name}__{time.strftime('%Y%m%d_%H%M%S')}.json"), body)
                         for f in old[:-79]:
                             os.remove(os.path.join(bk, f))
                     return self._json({"ok": True})

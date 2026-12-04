@@ -19,7 +19,7 @@ def project(name):
     if not re.fullmatch(r'[\w-]+',str(name)):raise ValueError('Tên dự án không hợp lệ.')
     p=read(HERE/'data/projects'/(name+'.json'))
     if not p or not p.get('slots'):raise ValueError('Mở dự án có cảnh trước khi tạo flow.')
-    return p
+    return studio_paths.remap_tree(p)
 
 def location(name,scope):
     project(name)

@@ -4,6 +4,7 @@ opencv-python==5.1.0.95; sys_platform == "win32"
 opencv-python-headless; sys_platform != "win32"
 Pillow==13.0.0
 yt-dlp==2026.11.23
+onnxruntime>=1.20,<2; sys_platform == "darwin"
 # skill ad-analysis (mổ video): đọc chữ trên hình và nghe lời. Mac chưa kèm; thiếu thì công cụ vẫn tách cảnh.
 rapidocr-onnxruntime==1.4.4; sys_platform == "win32"
 faster-whisper==1.2.1; sys_platform == "win32"

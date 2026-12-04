@@ -15,11 +15,18 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 config_path = HERE / "studio_paths.json"
-config = json.loads(config_path.read_text(encoding="utf-8-sig")) if config_path.exists() else {}
+try:
+    config = json.loads(config_path.read_text(encoding="utf-8-sig")) if config_path.exists() else {}
+except (OSError, ValueError):
+    config = {}
+if not isinstance(config, dict):
+    config = {}
 MACHINE_CONFIG = HERE / "data" / "machine_settings.json"
 try:
     machine = json.loads(MACHINE_CONFIG.read_text(encoding="utf-8-sig")) if MACHINE_CONFIG.exists() else {}
 except (OSError, ValueError):
+    machine = {}
+if not isinstance(machine, dict):
     machine = {}
 
 
@@ -55,12 +62,18 @@ ROOT = _configured_root()
 # ---- legacy absolute paths (written by older versions on the original PC) -> this machine
 _ANCHOR = re.compile(r"^(?:[A-Za-z]:)?/(?:.*?/)?CreativeVideoFactory/(.*)$", re.I)
 _LEGACY_EXTRA = re.compile(r"^[A-Za-z]:/Abera Work/(SOURCES/.*)$", re.I)
+MEDIA_SCOPES = ("@workspace/", "@product/", "@studio/data/")
 
 
 def remap(value):
     """Return a path that exists on this machine for a path that was saved on another one."""
     if not isinstance(value, str) or not value:
         return value
+    if value.startswith(MEDIA_SCOPES):
+        try:
+            return abs_of(value)
+        except ValueError:
+            return value  # allow the project to open while its source is disconnected or unconfigured
     target = os.path.normcase(os.path.abspath(value))
     for alias in machine.get("source_aliases", []):
         old = os.path.normcase(os.path.abspath(alias["old_source"]))
@@ -84,7 +97,7 @@ def remap_tree(obj):
     if isinstance(obj, dict):
         for key, val in obj.items():
             if isinstance(val, str):
-                if os.path.isabs(val) or re.match(r"^[A-Za-z]:[/\\]", val) or "CreativeVideoFactory" in val or "Abera Work" in val:
+                if (key == "path" and val.startswith(MEDIA_SCOPES)) or os.path.isabs(val) or re.match(r"^[A-Za-z]:[/\\]", val) or "CreativeVideoFactory" in val or "Abera Work" in val:
                     obj[key] = remap(val)
             else:
                 remap_tree(val)
@@ -179,11 +192,41 @@ def rel_of(path):
     return ""
 
 
+def portable_media_path(value):
+    """Store media under the current Studio or workspace without a drive letter."""
+    if not (os.path.isabs(value) or re.match(r"^[A-Za-z]:[/\\]", value)):
+        return value
+    mapped = remap(value)
+    if not os.path.isabs(mapped):
+        return value
+    resolved = Path(mapped).resolve()
+    media_dir = (HERE / "data").resolve()
+    if resolved.is_relative_to(media_dir):
+        return "@studio/data/" + resolved.relative_to(media_dir).as_posix()
+    owner = product_of(str(resolved))
+    if owner:
+        return "@product/" + owner + "/" + resolved.relative_to(PRODUCTS[owner]["sources"].resolve()).as_posix()
+    relative = rel_of(str(resolved))
+    if not relative or relative.startswith("@product/"):
+        return relative or value
+    return "@workspace/" + relative
+
+
 def abs_of(rel):
     """Native absolute path on THIS machine for a workspace-relative path (legacy '\\' separators accepted)."""
     value = _norm(rel)
+    if value.startswith(("@workspace/", "@studio/data/")):
+        scope = "@workspace/" if value.startswith("@workspace/") else "@studio/data/"
+        tail = value[len(scope):]
+        base = (ROOT if scope == "@workspace/" else HERE / "data").resolve()
+        result = (base / tail).resolve()
+        if not result.is_relative_to(base):
+            raise ValueError("Đường dẫn source không hợp lệ")
+        return str(result)
     if value.startswith("@product/"):
-        _, pid, tail = value.split("/", 2)
+        pid, _, tail = value[len("@product/"):].partition("/")
+        if pid not in PRODUCTS or not tail:
+            raise ValueError("Chưa thiết lập thư mục nguồn cho sản phẩm: " + pid)
         base = PRODUCTS[pid]["sources"].resolve()
         result = (base / tail).resolve()
         if not result.is_relative_to(base):

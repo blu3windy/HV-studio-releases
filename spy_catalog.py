@@ -190,7 +190,7 @@ def publish(batch, data_root=DEFAULT_DATA):
             os.replace(temporary, destination)
         finally:
             temporary.unlink(missing_ok=True)
-    return {"ads": len(prepared), "media": sum(len(sources) for _, sources in prepared), "url": "http://localhost:8780/kho-sang-tao"}
+    return {"ads": len(prepared), "media": sum(len(sources) for _, sources in prepared), "url": "/kho-sang-tao"}
 
 def meta_library_id(value):
     """Library ID lấy từ link quảng cáo Meta Ad Library hoặc chính dãy số đó; không phải thì None."""

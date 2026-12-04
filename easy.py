@@ -23,6 +23,7 @@ import app_manager
 import clone_study
 import original_audio
 import project_manager
+import project_storage
 import source_setup
 import spy_catalog
 import spy_clone
@@ -58,10 +59,7 @@ def _load(name):
 def _save(project):
     path = _proj_path(project["name"])
     with project_manager.LOCK:
-        with tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=S["PROJ"], delete=False, suffix=".tmp") as stream:
-            tmp = stream.name
-            json.dump(project, stream, ensure_ascii=False, indent=1)
-        os.replace(tmp, path)
+        project_storage.write(path, project)
 
 
 def _product(value):
@@ -869,6 +867,28 @@ def ai_plan_start(body):
         raise ProjectError("Chọn ít nhất 1 cảnh.")
     for i in idxs:
         _ai_slot(project, i)
+    if body.get("agent") == "template":
+        import flow_workspace
+        scope = str(idxs[0]) if len(idxs) == 1 else "all"
+        flow = flow_workspace.get_flow(name, scope)
+        instructions = str(body.get("notes", "")).strip()[:600]
+        graph = flow["workflow"]
+        for node in graph["nodes"]:
+            if node["type"] != "prompt":
+                continue
+            data = node["data"]
+            if not data.get("studioTemplateNotes") and not instructions:
+                continue
+            previous = str(data.get("studioTemplateNotes") or "")
+            suffix = "\n\nEDITOR DIRECTION: "
+            text = str(data.get("text", ""))
+            if previous and text.endswith(suffix + previous):
+                text = text[:-len(suffix + previous)]
+            data["text"] = text + suffix + instructions if instructions else text
+            data["studioTemplateNotes"] = instructions
+        graph["settings"]["studioRev"] = os.urandom(5).hex()
+        flow_workspace.save_flow({"project": name, "scope": scope, "flow": flow})
+        return {"scope": scope, "ready": True}
     try:
         return ai_plan.start(name, idxs, str(body.get("agent", "")), str(body.get("notes", ""))[:600])
     except ValueError as e:
