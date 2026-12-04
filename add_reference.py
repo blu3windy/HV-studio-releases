@@ -1,4 +1,4 @@
-"""Register a local MP4 as a single editable scene in Clone Studio."""
+"""Register a local MP4 as a single editable scene in HV Studio."""
 import argparse
 import hashlib
 import json

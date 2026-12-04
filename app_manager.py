@@ -98,7 +98,7 @@ def save_settings(body):
 def pick_folder(initial=''):
     if not PICK_LOCK.acquire(blocking=False):raise ValueError('Đang có cửa sổ chọn thư mục mở trên máy.')
     try:
-        code='import tkinter as t;from tkinter import filedialog;import sys; r=t.Tk();r.withdraw();r.attributes("-topmost",True); print(filedialog.askdirectory(parent=r,title="Chọn thư mục cho Clone Studio",initialdir=sys.argv[1] or None));r.destroy()'
+        code='import tkinter as t;from tkinter import filedialog;import sys; r=t.Tk();r.withdraw();r.attributes("-topmost",True); print(filedialog.askdirectory(parent=r,title="Chọn thư mục cho HV Studio",initialdir=sys.argv[1] or None));r.destroy()'
         options={'creationflags':subprocess.CREATE_NO_WINDOW} if os.name=='nt' else {}
         result=subprocess.run([sys.executable,'-c',code,initial],capture_output=True,encoding='utf-8',timeout=180,**options)
         if result.returncode:raise ValueError('Không mở được cửa sổ chọn thư mục. Có thể dán đường dẫn vào ô.')

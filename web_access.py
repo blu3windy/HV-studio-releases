@@ -88,7 +88,7 @@ def check(headers, method, path, port):
         if method != "OPTIONS" and api:
             got = headers.get("X-Studio-Token") or ""
             if not hmac.compare_digest(got.encode(), token().encode()):
-                return False, 401, "Chưa ghép cặp: mở Studio bằng liên kết có mã từ Start-CloneStudio", origin
+                return False, 401, "Chưa ghép cặp: mở Studio bằng liên kết có mã từ Start-HVStudio", origin
         return True, 200, "", origin
     site = (headers.get("Sec-Fetch-Site") or "").lower()
     if site == "cross-site":

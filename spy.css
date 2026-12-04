@@ -38,3 +38,18 @@ dialog{width:min(620px,calc(100vw - 28px));max-height:90vh;overflow:auto;backgro
 .ai-search textarea{margin-top:14px;font:12px/1.55 Consolas,Menlo,monospace}.ai-search-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:10px;font-size:12px;color:var(--mut)}
 @media(max-width:760px){.ai-search form>label,.ai-search form>label.grow{width:100%;min-width:0}.ai-search form>label:nth-of-type(4){width:100%}}
 .page-head>.studio-link+.studio-link{margin-right:auto}
+
+/* 2 giao diện dễ thương, theo lựa chọn chung */
+html[data-theme=candy]{color-scheme:light;--bg:#fff0f6;--panel:#fffafd;--raised:#ffe8f2;--line:#f8c3d9;--fg:#4a2340;--mut:#8c5274;--accent:#c4296a;--green:#157a57;--red:#c81e4a}
+html[data-theme=lotus]{color-scheme:light;--bg:#fdf3f1;--panel:#fffcfb;--raised:#eef5ef;--line:#eccfd4;--fg:#2f3a35;--mut:#5f6f65;--accent:#b13462;--green:#1b7451;--red:#c22a45}
+html[data-theme=candy] body{background:radial-gradient(800px 380px at 80% -10%,#e8d3ff,transparent),radial-gradient(700px 360px at 0% 0%,#ffd0e7,transparent),var(--bg)}
+html[data-theme=lotus] body{background:radial-gradient(800px 380px at 80% -10%,#cbe8d7,transparent),radial-gradient(700px 360px at 0% 0%,#ffd8e3,transparent),var(--bg)}
+html:is([data-theme=candy],[data-theme=lotus]) button:hover{background:var(--raised)}
+html:is([data-theme=candy],[data-theme=lotus]) .primary{background:var(--accent);color:#fff}
+html:is([data-theme=candy],[data-theme=lotus]) .primary:hover{background:var(--accent);filter:brightness(1.08)}
+html:is([data-theme=candy],[data-theme=lotus]) .brand-icon{background:var(--raised);color:var(--accent)}
+html:is([data-theme=candy],[data-theme=lotus]) :is(.ad-card:hover,.ad-card.saved,.ai-search,dialog,.toast){border-color:var(--line)}
+html:is([data-theme=candy],[data-theme=lotus]) .ad-card.saved{border-color:var(--accent)}
+html:is([data-theme=candy],[data-theme=lotus]) .toast{background:var(--panel);box-shadow:0 8px 30px #0002}
+html:is([data-theme=candy],[data-theme=lotus]) .card-meta strong{color:var(--fg)}
+html:is([data-theme=candy],[data-theme=lotus]) #previewMedia{background:var(--raised)}

@@ -1,4 +1,4 @@
-"""Clone Studio - local server (127.0.0.1:8780).  Run: python server.py"""
+"""HV Studio - local server (127.0.0.1:8780).  Run: python server.py"""
 import asyncio
 import copy
 import hashlib
@@ -424,6 +424,23 @@ def enc_args(quality):
     return ["-c:v", "h264_nvenc", "-preset", "p1", "-cq", "30"]
 
 
+_alpha = {}
+
+
+def alpha_decoder(path):
+    """["-c:v", "libvpx-vp9"] cho video WebM có kênh trong suốt (bộ giải mã có sẵn của ffmpeg bỏ kênh này), còn lại []."""
+    if not path.lower().endswith(".webm"):
+        return []
+    if path not in _alpha:
+        try:
+            out = run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name:stream_tags=alpha_mode",
+                       "-of", "default=nw=1", path]).lower()
+        except Exception:
+            out = ""
+        _alpha[path] = (["-c:v", "libvpx-vp9" if "vp9" in out else "libvpx"] if "alpha_mode=1" in out else [])
+    return _alpha[path]
+
+
 def render_segment(slot, idx, W, H, quality, bdir, limit=None, fps=30):   # limit: stop encoding early (single-frame preview) while timings still use the full slot length
     a, b = float(slot["a"]), float(slot["b"])
     dur = max(0.2, b - a)
@@ -518,15 +535,16 @@ def render_segment(slot, idx, W, H, quality, bdir, limit=None, fps=30):   # limi
         return f"(mod({center:.5f}+{W/4:.5f}{direction*speed:+.5f}*t,{W*1.5:.5f})-{W/4:.5f})"
 
     # --- extra image/video layers (below the text)
-    for li, L in enumerate(slot.get("layers") or []):
+    def draw_layer(li, L):
+        nonlocal cmd, parts, prev, k, ni
         lc = L.get("clip") or {}
         lp = lc.get("path")
         if not lp or not os.path.exists(lp):
-            continue
+            return
         t0, t1 = tspan(L)
         t1 = min(dur, t1)
         if t0 >= t1:
-            continue
+            return
         en = f"enable='gte(t,{t0:.6f})*lt(t,{t1:.6f})':format=auto"
         lx = W * float(L.get("x", 50)) / 100
         scroll = film_center(L, lx)
@@ -545,11 +563,11 @@ def render_segment(slot, idx, W, H, quality, bdir, limit=None, fps=30):   # limi
             x = f"'{scroll}-{W/2:.5f}'" if scroll else "0"
             parts.append(f"[{prev}][o{k}]overlay=x={x}:y=0:eof_action=pass:{en}[v{k}]")
             prev, k, ni = f"v{k}", k + 1, ni + 1
-            continue
+            return
         if lp.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
             cmd += ["-loop", "1", "-framerate", str(fps), "-t", f"{dur:.3f}", "-i", lp]
         else:
-            cmd += ["-stream_loop", "-1", "-ss", f"{float(lc.get('in', 0)):.3f}", "-t", f"{dur:.3f}", "-i", lp]
+            cmd += ["-stream_loop", "-1", "-ss", f"{max(0.0, float(lc.get('in', 0))):.3f}", "-t", f"{dur:.3f}", *alpha_decoder(lp), "-i", lp]
         src_i, ni = ni, ni + 1
         wpx = max(16, int(W * float(L.get("w", 45)) / 100) // 2 * 2)
         shape = L.get("shape") or "rect"
@@ -579,7 +597,8 @@ def render_segment(slot, idx, W, H, quality, bdir, limit=None, fps=30):   # limi
             cw, ch = max(2, int(sw / cz)), max(2, int(sh_ / cz))
         cxp, cyp = float(L.get("cx", 50)), float(L.get("cy", 50))
         cx0, cy0 = int((sw - cw) * cxp / 100), int((sh_ - ch) * cyp / 100)
-        csrc = (f"crop={cw}:{ch}:{cx0}:{cy0}:exact=1," if (sq or fixed_aspect or cz > 1.001) else "") + f"scale=w={wpx}:h={hpx}:flags=bicubic,format=rgba"
+        wait = max(0.0, -float(lc.get("in", 0)))   # người nói bắt đầu giữa cảnh: nguồn chờ tới đúng giây đó
+        csrc = (f"setpts=PTS-STARTPTS+{wait:.6f}/TB," if alpha_decoder(lp) or wait else "") + (f"crop={cw}:{ch}:{cx0}:{cy0}:exact=1," if (sq or fixed_aspect or cz > 1.001) else "") + f"scale=w={wpx}:h={hpx}:flags=bicubic,format=rgba"
         mask = shapes.shape_mask(shape, wpx, hpx, radius)
         if shape != "rect":
             mp = os.path.join(bdir, f"lm_{idx:02d}_{li}.png")
@@ -600,6 +619,8 @@ def render_segment(slot, idx, W, H, quality, bdir, limit=None, fps=30):   # limi
         parts.append(f"[c{idx}_{li}]format=rgba{post}[o{k}]")
         parts.append(f"[{prev}][o{k}]overlay=x='{left}':y='{ly:.1f}-h/2{ypl}':{en}[v{k}]")
         prev, k = f"v{k}", k + 1
+    for li, L in enumerate(slot.get("layers") or []):
+        draw_layer(li, L)
     # --- text layers
     for ti, t in enumerate(slot_texts(slot)):
         if not (t.get("text") or "").strip() or t.get("style", "chip-white") == "none":
@@ -670,6 +691,8 @@ def render_segment(slot, idx, W, H, quality, bdir, limit=None, fps=30):   # limi
             parts.append(f"[{ni}:v]format=rgba{reveal}[o{k}]")
             parts.append(f"[{prev}][o{k}]overlay=x={bounds[0]}:y={bounds[1]}:enable='gte(t,{start:.3f})*lt(t,{t1:.3f})':format=auto[v{k}]")
             prev, k, ni = f"v{k}", k + 1, ni + 1
+    if slot.get("talkerView"):   # lớp "Người nói": luôn trên cùng, kể cả chữ
+        draw_layer(99, slot["talkerView"])
     cmd += ["-filter_complex", ";".join(parts), "-map", f"[{prev}]"]
     cmd += ["-frames:v", str(count), "-an", "-r", str(fps), "-pix_fmt", "yuv420p"]
     try:
@@ -748,13 +771,13 @@ def clip_audio_sources(proj):
         c = s.get("clip") or {}
         if c.get("audio") and ok(c):
             out.append(dict(path=c["path"], ss=float(c.get("in", 0)), start=a, dur=b - a, speed=max(0.25, min(4.0, float(c.get("speed", 1)))), vol=float(c.get("vol", 1))))
-        for L in s.get("layers") or []:
+        for L in (s.get("layers") or []) + ([s["talkerView"]] if s.get("talkerView") else []):
             lc = L.get("clip") or {}
             if L.get("audio") and ok(lc):
                 t0 = max(0.0, float(L.get("t0") or 0))
                 t1 = float(L["t1"]) if L.get("t1") not in (None, "") else b - a
                 if t1 > t0:
-                    out.append(dict(path=lc["path"], ss=float(lc.get("in", 0)), start=a + t0, dur=t1 - t0, speed=1.0, vol=float(L.get("vol", 1))))
+                    out.append(dict(path=lc["path"], ss=float(lc.get("in", 0)) + t0, start=a + t0, dur=t1 - t0, speed=1.0, vol=float(L.get("vol", 1))))
     return out
 
 
@@ -1214,13 +1237,17 @@ class H(BaseHTTPRequestHandler):
                     return self._json(easy.get(p, q))
                 except project_manager.ProjectError as e:
                     return self._json({"error": str(e)}, e.status)
-            if p.lower().rstrip("/") == "/spy":
+            if p.lower().rstrip("/") in ("/kho-sang-tao", "/spy"):   # "/spy": địa chỉ cũ, giữ cho dấu trang đã lưu
                 return self._file(os.path.join(HERE, "spy.html"), "text/html; charset=utf-8")
             if p in ("/spy.css", "/spy.js", "/spy-data.js"):
                 mime = "text/css" if p.endswith(".css") else "application/javascript"
                 return self._file(os.path.join(HERE, p[1:]), mime + "; charset=utf-8")
             if p.lower().rstrip("/") == "/huong-dan":
                 return self._file(os.path.join(HERE, "huong-dan.html"), "text/html; charset=utf-8")
+            if p.lower().rstrip("/") == "/tach":   # mục TÁCH: tách nền / tách chữ (text_erase.py)
+                return self._file(os.path.join(HERE, "tach.html"), "text/html; charset=utf-8")
+            if p == "/tach.js":
+                return self._file(os.path.join(HERE, "tach.js"), "application/javascript; charset=utf-8")
             if p == "/api/spy/prompt":
                 word = lambda key, default="": (q.get(key) or [default])[0]
                 try:
@@ -1314,6 +1341,8 @@ class H(BaseHTTPRequestHandler):
                 return self._file(os.path.join(HERE, "studio-director.js"), "application/javascript; charset=utf-8")
             if p == "/studio-app-settings.js":
                 return self._file(os.path.join(HERE, "studio-app-settings.js"), "application/javascript; charset=utf-8")
+            if p == "/studio-ai-scene.js":
+                return self._file(os.path.join(HERE, "studio-ai-scene.js"), "application/javascript; charset=utf-8")
             if p == "/studio-muse-setup.js":
                 return self._file(os.path.join(HERE, "studio-muse-setup.js"), "application/javascript; charset=utf-8")
             if p == "/ui-assets/support-avatar.png":
@@ -1395,7 +1424,8 @@ class H(BaseHTTPRequestHandler):
                 return self._file(tpl if os.path.isfile(tpl) else os.fspath(studio_paths.ref_video(SPY, cid)), "video/mp4")
             if p.startswith("/erase/"):   # video trước / sau của mục "Xóa chữ"
                 parts = p.split("/")
-                return self._file(text_erase.video(parts[2], parts[3]) if len(parts) == 4 else "", "video/mp4")
+                found = text_erase.video(parts[2], parts[3]) if len(parts) == 4 else ""
+                return self._file(found, mimetypes.guess_type(found)[0] or "video/mp4")
             if p.startswith("/media/"):
                 load_lib()
                 it = _lib.get("by_id", {}).get(os.path.basename(p).split(".")[0])
@@ -1462,9 +1492,10 @@ class H(BaseHTTPRequestHandler):
             except Exception as e:
                 self.close_connection = True
                 return self._json({"error": str(e)}, 400)
-        if self.path == "/api/easy/erase-upload":   # video cần xóa chữ
+        if self.path.split("?")[0] == "/api/easy/erase-upload":   # video/ảnh cần tách chữ hoặc tách nền
             try:
-                return self._json(text_erase.add(self.rfile, n, self.headers.get("X-Filename", "")))
+                return self._json(text_erase.add(self.rfile, n, self.headers.get("X-Filename", ""),
+                                                 self.headers.get("X-Kind", "text"), easy._product(self.headers.get("X-Product", ""))))
             except Exception as e:
                 self.close_connection = True
                 return self._json({"error": str(e)}, 400)
@@ -1518,7 +1549,8 @@ class H(BaseHTTPRequestHandler):
                 return self._json({"error": str(error)}, 500)
         if self.path == "/api/spy/import-link":
             try:
-                return self._json(spy_catalog.import_instagram(json.loads(raw).get("url", ""), DATA))
+                body = json.loads(raw)
+                return self._json(spy_catalog.import_link(body.get("url", ""), DATA, body.get("known")))
             except (ValueError, KeyError, TypeError) as e:
                 return self._json({"error": str(e)}, 400)
             except Exception as e:
@@ -1749,5 +1781,5 @@ if __name__ == "__main__":
     srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
     app_manager.finish_restart()
     agent_api.start()  # restricted muse-only API, bound to this PC's Tailscale IP only
-    print(f"Clone Studio: http://localhost:{PORT}/  | muse agent: {agent_api.STATUS}", flush=True)
+    print(f"HV Studio: http://localhost:{PORT}/  | muse agent: {agent_api.STATUS}", flush=True)
     srv.serve_forever()

@@ -39,6 +39,12 @@ def start_link(source, keyword, country):
     return "https://www.instagram.com/explore/search/keyword/?q=" + word
 
 
+def meta_download(runner):
+    return ("\n   Tải video Meta bằng bộ tải có sẵn của Studio (thay <ID> bằng Library ID ghi trên thẻ quảng cáo):\n"
+            f'   {runner} -m yt_dlp --write-info-json --playlist-items 1:6 -o "<thư mục>/%(id)s.%(ext)s" "https://www.facebook.com/ads/library/?id=<ID>"\n'
+            "   Tải lần lượt; gặp HTTP Error 429 thì đợi vài phút.")
+
+
 def search_prompt(keyword, source, country, count, workspace, data_root, port, home=None):
     keyword = " ".join(str(keyword or "").split())[:120]
     if not keyword:
@@ -50,9 +56,9 @@ def search_prompt(keyword, source, country, count, workspace, data_root, port, h
     except (TypeError, ValueError):
         count = 10
     runner = agent_kit.write_runner(data_root)
-    batch = Path(workspace, "SPY", "spy-agent", date.today().isoformat()).as_posix()
-    url = f"http://127.0.0.1:{port}/spy"
-    return f"""Tìm thêm video quảng cáo về từ khóa "{keyword}" và bỏ vào Kho ý tưởng của Clone Studio ({url}).
+    batch = Path(workspace, "SPY", "tim-bang-ai", date.today().isoformat()).as_posix()
+    url = f"http://127.0.0.1:{port}/kho-sang-tao"
+    return f"""Tìm thêm video quảng cáo về từ khóa "{keyword}" và bỏ vào Kho sáng tạo của HV Studio ({url}).
 
 - Nguồn: {SOURCES[source]}
 - Thị trường: {COUNTRIES[country]}
@@ -60,8 +66,8 @@ def search_prompt(keyword, source, country, count, workspace, data_root, port, h
 - Số video cần lấy: {count} bài đáng học nhất (hook, hình, cách trình bày hoặc cách dựng). Thử thêm từ đồng nghĩa và từ khóa bằng ngôn ngữ của thị trường nếu ít bài.
 
 Cách làm:
-1. Đọc hướng dẫn trước: {skill_file("spy-ads", home)}
-2. Dùng trình duyệt của bạn để tìm, mở từng bài, tải đúng video của bài đó (không lấy ảnh thu nhỏ thay video).
+1. Đọc hướng dẫn trước: {skill_file("kho-sang-tao", home)}
+2. Dùng trình duyệt của bạn để tìm, mở từng bài, tải đúng video của bài đó (không lấy ảnh thu nhỏ thay video).{meta_download(runner) if source == "meta" else ""}
 3. Lưu file và danh sách batch.json vào {batch}/ rồi đưa vào kho bằng lệnh:
    {runner} "{(HERE / 'spy_catalog.py').as_posix()}" publish "{batch}/batch.json"
 4. Không like, comment, follow, không tải bằng cookie của tôi. Gặp đăng nhập hoặc bị chặn thì dừng bài đó và nói rõ.
@@ -76,7 +82,7 @@ def clone_prompt(name, product, video, study_folder, data_root, port, home=None)
     study_folder = Path(study_folder)
     tool = (HERE / "skills" / "ad-analysis" / "scripts" / "mo_video.py").as_posix()
     product_q = urllib.parse.quote(product)
-    return f"""Làm cho dự án Clone Studio "{name}" (sản phẩm "{product}") giống video mẫu nhất có thể.
+    return f"""Làm cho dự án HV Studio "{name}" (sản phẩm "{product}") giống video mẫu nhất có thể.
 
 Video mẫu: {Path(video).as_posix()}
 Đọc hướng dẫn trước: {skill_file("ad-analysis", home)}

@@ -1,6 +1,6 @@
 ---
 name: ad-analysis
-description: Phân tích video quảng cáo (SPY, video mẫu Clone Studio, file người dùng đưa). Công cụ đi kèm tự mổ video thành điểm cắt, ảnh từng cảnh, chữ trên hình và lời có mốc giờ; từ đó ra phiếu dựng lại từng cảnh (dùng trước khi clone) và/hoặc hồ sơ creative tổng thể (pain point, angle, hook, cấu trúc thuyết phục, giả thuyết test). Dùng khi người dùng nói phân tích video, mổ video, xem kỹ video mẫu, trước khi clone/dựng lại. Không thay cho báo cáo KPI.
+description: Phân tích video quảng cáo (Kho sáng tạo, video mẫu HV Studio, file người dùng đưa). Công cụ đi kèm tự mổ video thành điểm cắt, ảnh từng cảnh, chữ trên hình và lời có mốc giờ; từ đó ra phiếu dựng lại từng cảnh (dùng trước khi clone) và/hoặc hồ sơ creative tổng thể (pain point, angle, hook, cấu trúc thuyết phục, giả thuyết test). Dùng khi người dùng nói phân tích video, mổ video, xem kỹ video mẫu, trước khi clone/dựng lại. Không thay cho báo cáo KPI.
 ---
 
 # Phân tích video quảng cáo
@@ -12,7 +12,7 @@ Hai đầu ra, cùng đi từ một lần mổ video:
 | Clone, dựng lại, "xem kỹ video mẫu", "video clone ra còn kém" | Bước 0 + **Phiếu dựng lại** |
 | Hiểu vì sao creative bán hàng, lưu catalog, lên kế hoạch test | Bước 0 + **Hồ sơ tổng thể** (schema `1.0`) |
 
-Yêu cầu chung chung "phân tích video này" thì làm cả hai. Video từ SPY, video mẫu của Clone Studio và file người dùng đưa đi cùng một quy trình; không tự đổi format sau mỗi lần chạy.
+Yêu cầu chung chung "phân tích video này" thì làm cả hai. Video từ Kho sáng tạo, video mẫu của HV Studio và file người dùng đưa đi cùng một quy trình; không tự đổi format sau mỗi lần chạy.
 
 ## Bước 0: mổ video bằng công cụ (luôn chạy trước)
 
@@ -55,8 +55,8 @@ Phân tích cả quảng cáo thành **một hồ sơ** theo schema `1.0`. Mốc
 ## Đầu vào và phạm vi
 
 - Bám creative và sản phẩm/mục tiêu người dùng đã cung cấp. Không tự tìm hoặc đổi sản phẩm. Chưa biết sản phẩm muốn áp dụng thì `adaptation.target_product=null`, `fit=unknown`; không đoán công dụng để điền chỗ trống.
-- SPY: đọc metadata/media của đúng Library ID từ `{{STUDIO_URL}}/api/spy/catalog` hoặc `{{STUDIO_DATA}}/spy_catalog.json`. Dùng file media đã tải, không lấy thumbnail hay copy quảng cáo làm bằng chứng rằng đã xem video.
-- Clone Studio: lấy video mẫu của dự án (`comp`), không nhầm với bản render của mình. Metadata và ghi chú cảnh có thể hỗ trợ định vị, nhưng kiểm tra lại với video gốc. Người dùng yêu cầu phân tích bản dựng thì dùng đúng file bản dựng.
+- Kho sáng tạo: đọc metadata/media của đúng Library ID từ `{{STUDIO_URL}}/api/spy/catalog` hoặc `{{STUDIO_DATA}}/spy_catalog.json`. Dùng file media đã tải, không lấy thumbnail hay copy quảng cáo làm bằng chứng rằng đã xem video.
+- HV Studio: lấy video mẫu của dự án (`comp`), không nhầm với bản render của mình. Metadata và ghi chú cảnh có thể hỗ trợ định vị, nhưng kiểm tra lại với video gốc. Người dùng yêu cầu phân tích bản dựng thì dùng đúng file bản dựng.
 - Dùng các công cụ xem video/ảnh, nghe hoặc transcribe đang có trong session. Đọc đầy đủ phần hình và tiếng khi có khả năng. Trích frame/chữ/lời theo mốc phù hợp với nhận xét; không bắt buộc một số frame cố định cho mọi video. Nếu chỉ xem được một phần hoặc chỉ có text, ghi đúng `coverage` và `audio_reviewed`, liệt kê phần thiếu. Không gọi đó là phân tích đầy đủ.
 - Giữ nguyên lời thoại/chữ/CTA trong bằng chứng. Bản dịch hoặc diễn giải phải được nhận diện là diễn giải. Không sửa file video, project, phân loại 👍/👎 hay lịch sử test trong công việc phân tích.
 

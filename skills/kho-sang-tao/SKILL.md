@@ -1,13 +1,13 @@
 ---
-name: spy-ads
-description: Tìm quảng cáo tham khảo trong session Spy Ads, chọn bài phù hợp, tải video/ảnh đang xem được và bổ sung vào kho SPY của Clone Studio. Dùng khi người dùng nói spy ads, kho ý tưởng, tìm ads đối thủ hoặc lưu quảng cáo tham khảo; không dùng để kiểm tra KPI hay quản lý chiến dịch quảng cáo đang chạy.
+name: kho-sang-tao
+description: Tìm quảng cáo tham khảo, chọn bài phù hợp, tải video/ảnh đang xem được và bổ sung vào Kho sáng tạo của HV Studio. Dùng khi người dùng nói kho sáng tạo, tìm thêm ý tưởng, tìm ads đối thủ hoặc lưu quảng cáo tham khảo; không dùng để kiểm tra KPI hay quản lý chiến dịch quảng cáo đang chạy.
 ---
 
-# Spy Ads → lưu media → bổ sung SPY
+# Kho sáng tạo: tìm quảng cáo → lưu media → bổ sung kho
 
-Người dùng làm research qua session Claude. Agent tìm và lưu quảng cáo trong phiên đó; trang SPY chỉ là nơi người dùng xem và duyệt kết quả. Không tạo thêm app nghiên cứu, crawler nền hoặc công cụ bắt người dùng tự spy.
+Người dùng làm research qua session Claude. Agent tìm và lưu quảng cáo trong phiên đó; trang Kho sáng tạo chỉ là nơi người dùng xem và duyệt kết quả. Không tạo thêm app nghiên cứu, crawler nền hoặc công cụ bắt người dùng tự đi tìm.
 
-Khi người dùng yêu cầu **phân tích** quảng cáo đã chọn, đọc skill `ad-analysis` (`{{SKILLS_DIR}}/ad-analysis/SKILL.md`) và dùng chuẩn đó cho cả SPY lẫn video trong Clone Studio. Không tự tạo một format phân tích khác. Việc tìm/tải/lưu creative vẫn theo skill này; không tự phân tích toàn bộ kho khi chỉ được yêu cầu spy hoặc tải media.
+Khi người dùng yêu cầu **phân tích** quảng cáo đã chọn, đọc skill `ad-analysis` (`{{SKILLS_DIR}}/ad-analysis/SKILL.md`) và dùng chuẩn đó cho cả Kho sáng tạo lẫn video trong HV Studio. Không tự tạo một format phân tích khác. Việc tìm/tải/lưu creative vẫn theo skill này; không tự phân tích toàn bộ kho khi chỉ được yêu cầu tìm hoặc tải media.
 
 Sản phẩm, thị trường, ngôn ngữ và từ khóa lấy theo yêu cầu của người dùng và hồ sơ máy `{{STUDIO_DATA}}/ho-so-may.md`.
 
@@ -18,7 +18,20 @@ Sản phẩm, thị trường, ngôn ngữ và từ khóa lấy theo yêu cầu 
 - Bài đã mở và phát được: dùng chức năng tải hiện có hoặc lấy URL media thật từ DOM/network mà công cụ được phép đọc. Tải video/ảnh của chính creative đó trong khi session còn xem được, giống cách bắt media đang phát. `blob:` không phải URL tải trực tiếp; nếu có HLS/DASH, dùng downloader/FFmpeg đã có và ghép đầy đủ video + âm thanh. Không lưu riêng segment, thumbnail hoặc HTML rồi gọi đó là video đã tải.
 - Giữ nguyên URL CDN đầy đủ khi tải, gồm các query có chữ ký và thời hạn. Không cắt URL cho ngắn để gõ lại: URL rút gọn có thể trả 403 dù video đang phát được. Dùng công cụ chuyển giá trị trực tiếp hoặc file trung gian khi có; không tự đoán phần URL bị rút gọn trong kết quả tool. URL hết hạn thì lấy lại từ chính bài đang xem. Các URL tạm này không lưu vào catalog lâu dài.
 - Dùng phiên đăng nhập sẵn có khi session đã được phép. Nếu gặp đăng nhập/xác minh/giới hạn, dừng lấy media của bài đó và báo nguyên nhân; không đổi backend hoặc browser để vượt chặn. Có thể giữ metadata của bài đó, ghi rõ chưa có media. Không kết luận mọi bài đều không tải được vì một request HTTP độc lập bị chặn.
-- Không tải toàn bộ feed vô điều kiện. Trong một yêu cầu spy, tự tải những creative đã chọn là phù hợp. Người dùng không cần duyệt thêm từng lần tải. Không like/comment/follow trên Facebook; 👍/👎 trong SPY là phân loại nội bộ do người dùng quyết định.
+- Không tải toàn bộ feed vô điều kiện. Trong một yêu cầu tìm, tự tải những creative đã chọn là phù hợp. Người dùng không cần duyệt thêm từng lần tải. Không like/comment/follow trên Facebook; 👍/👎 trong Kho sáng tạo là phân loại nội bộ do người dùng quyết định.
+
+## Meta Ad Library: tải video bằng một lệnh
+
+Có Library ID (ghi trên mỗi thẻ quảng cáo) là tải được bằng bộ tải đi kèm Studio, không cần cài extension, không cần đăng nhập:
+
+```powershell
+{{STUDIO_PY}} -m yt_dlp --write-info-json --playlist-items 1:6 -o "<thư mục>\%(id)s.%(ext)s" "https://www.facebook.com/ads/library/?id=<ID>"
+```
+
+- Quảng cáo nhiều video ra nhiều file `<ID>_1.mp4`, `<ID>_2.mp4`; đưa đủ vào `media`. File `.info.json` có tên page và nội dung, không có ngày chạy hay trạng thái: hai thứ đó vẫn phải đọc trên trang.
+- Tải lần lượt, nghỉ vài giây giữa các bài. Gặp `HTTP Error 429` thì dừng vài phút rồi thử lại, không dồn thêm.
+- Lệnh báo `Unable to extract ad data` hoặc quảng cáo chỉ có ảnh: lấy media từ chính bài đang mở theo Workflow ở trên; vẫn không được thì `media: []` và ghi lý do. Không dùng cookie của người dùng.
+- Người dùng chỉ muốn thêm vài bài đã chọn sẵn: bảo họ bấm **＋ Thêm từ link** trong Kho sáng tạo và dán link hoặc ID, app tự tải.
 
 ## TikTok Creative Center (nguồn bổ sung, cần đăng nhập)
 
@@ -39,20 +52,20 @@ Quy trình khi đọc:
 - Tìm bằng hashtag `instagram.com/explore/tags/<tag>/` (nhiều bài hơn) hoặc `explore/search/keyword/?q=<từ khóa>` (ít bài). Đọc từng bài bằng `javascript_tool`, không để chữ `=` trong chuỗi trả về vì kết quả có `=` hoặc chuỗi query bị chặn. Số trên bài lần lượt là lượt thích, bình luận, đăng lại, chia sẻ; trang bài không hiện lượt xem.
 - Chrome extension chặn đọc URL video có chữ ký, nên không lấy được link tải trực tiếp. Tải bằng `{{STUDIO_PY}} -m yt_dlp -f "bv*+ba/b" --merge-output-format mp4 -o "<thư mục>\<ID>.%(ext)s" <link bài>`. Bài bị giới hạn đối tượng hoặc cần đăng nhập thì ghi `media: []` và nói rõ; không dùng `--cookies-from-browser` hay cookie của người dùng. yt-dlp có thể hỏng khi Instagram đổi cách phục vụ: cập nhật bằng `{{STUDIO_PY}} -m pip install -U yt-dlp`.
 - `id` trong batch là số: đổi shortcode Instagram sang ID số (bảng chữ A-Z a-z 0-9 - _ là cơ số 64, đọc từ trái sang phải). `page` ghi dạng `Instagram @tên`, `note` ghi link bài và nhóm (pain point / hook và bán hàng / dựng và âm thanh / hoạt hình AI). Không lấy claim hay pain point của sản phẩm khác gán cho sản phẩm của mình.
-- Video tải về thường là VP9 trong MP4 (một số bản FFmpeg không có libx264). Chrome phát được; nếu SPY không phát thì chuyển sang H.264 khi có encoder.
+- Video tải về thường là VP9 trong MP4 (một số bản FFmpeg không có libx264). Chrome phát được; nếu Kho sáng tạo không phát thì chuyển sang H.264 khi có encoder.
 - Từ khóa: tên vấn đề / công dụng của sản phẩm bằng ngôn ngữ thị trường, thêm tên dạng nội dung muốn học (ví dụ `animatedad`). Hoạt hình/drama quảng cáo trên Instagram phần lớn là video AI.
 
 ## Lưu và xác minh
 
 Studio ở `{{STUDIO_APP}}`; helper `spy_catalog.py` chỉ kiểm tra, chép media đã có và cập nhật kho, không scrape website.
 
-1. Đặt batch và file tải về trong `{{STUDIO_WORKSPACE}}/SPY/spy-agent/YYYY-MM-DD/`. Giữ Library ID trong tên file. Giữ nguyên download nguồn; helper sẽ chép vào kho ổn định của Studio, không để playback phụ thuộc thư mục Downloads.
+1. Đặt batch và file tải về trong `{{STUDIO_WORKSPACE}}/SPY/tim-bang-ai/YYYY-MM-DD/`. Giữ Library ID trong tên file. Giữ nguyên download nguồn; helper sẽ chép vào kho ổn định của Studio, không để playback phụ thuộc thư mục Downloads.
 2. Đối chiếu creative đang xem với file: hình/thumbnail đúng bài, độ dài hợp lý, có âm thanh nếu nguồn có. Video ưu tiên MP4 H.264/AAC; thumbnail không thay thế video. Với carousel, lưu các ảnh/video riêng của creative, không lấy ảnh gợi ý của bài khác.
 3. Tạo batch JSON theo mẫu bên dưới. `id` là Library ID; giữ nguyên hook/CTA, không tự dịch hoặc sửa claim. `status/start/end` là dữ liệu đã đọc được; không tự bịa ngày hay trạng thái. Nếu chưa đủ trường bắt buộc thì ghi vào ghi chú phiên để bổ sung, chưa publish bản đoán. `variants: null` nếu chưa biết. `media: []` nếu chưa tải được; `note` ghi rõ lý do.
 4. Chạy helper và kiểm tra kết quả:
 
 ```powershell
-{{STUDIO_PY}} "{{STUDIO_APP}}/spy_catalog.py" publish "{{STUDIO_WORKSPACE}}/SPY/spy-agent/YYYY-MM-DD/batch.json"
+{{STUDIO_PY}} "{{STUDIO_APP}}/spy_catalog.py" publish "{{STUDIO_WORKSPACE}}/SPY/tim-bang-ai/YYYY-MM-DD/batch.json"
 {{STUDIO_PY}} "{{STUDIO_APP}}/spy_catalog.py" list
 ```
 
@@ -80,8 +93,8 @@ Helper kiểm tra ảnh/video thật, lưu theo Library ID + SHA-256 và gộp t
 
 Nếu nhập nội dung Instagram, giữ `id` bài và thêm `"platform": "instagram"`, `"sourceUrl": "https://www.instagram.com/p/<shortcode>/"` (hoặc `/reel/<shortcode>/`). Không dựng URL Facebook từ ID Instagram. Với bài hữu cơ, ghi rõ đó là bài hữu cơ trong `note`; link gốc phải nằm ở `sourceUrl`, không chỉ trong ghi chú. Khi cập nhật bài cũ giữ nguyên các thông tin nguồn này.
 
-Mở `{{STUDIO_URL}}/spy` để kiểm tra bài mới. Bấm Xem quảng cáo: bài có media local phát trong bảng ngay trên SPY. Nếu không có media, bảng phải báo thiếu rõ ràng; không báo đã tải nếu chỉ lưu metadata. Studio đang mở sẽ cập nhật catalog định kỳ; có thể tải lại trang để thấy ngay.
+Mở `{{STUDIO_URL}}/kho-sang-tao` để kiểm tra bài mới. Bấm Xem quảng cáo: bài có media local phát trong bảng ngay trên trang đó. Nếu không có media, bảng phải báo thiếu rõ ràng; không báo đã tải nếu chỉ lưu metadata. Studio đang mở sẽ cập nhật catalog định kỳ; có thể tải lại trang để thấy ngay.
 
 Kết thúc session báo ngắn: bao nhiêu bài thêm/cập nhật, bao nhiêu video/ảnh tải và xác minh được, những bài chưa có media và lý do. Không tuyên bố đã tải hết khi chỉ có metadata hoặc thumbnail.
 
-Khi được yêu cầu phân tích quảng cáo, dùng chung `{{SKILLS_DIR}}/ad-analysis/SKILL.md` cho cả SPY và Clone Studio; không tạo format riêng và không tự phân tích cả kho khi chỉ được yêu cầu tìm/tải media.
+Khi được yêu cầu phân tích quảng cáo, dùng chung `{{SKILLS_DIR}}/ad-analysis/SKILL.md` cho cả Kho sáng tạo và HV Studio; không tạo format riêng và không tự phân tích cả kho khi chỉ được yêu cầu tìm/tải media.

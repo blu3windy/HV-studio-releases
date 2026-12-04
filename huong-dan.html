@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Hướng dẫn · Clone Studio</title>
+<title>Hướng dẫn · HV Studio</title>
 <style>
 :root{color-scheme:dark;--bg:#0f1020;--card:#1b1e3c;--line:#33386a;--text:#f2f3ff;--mute:#b3b6da;--acc:#7c6cff;--acc2:#4cc9f0}
 *{box-sizing:border-box}
@@ -32,15 +32,21 @@ th{color:var(--mute);font-weight:600}
 body.embed .top{display:none}
 body.embed main{padding:6px 4px 30px}
 body.embed h1{display:none}
+html[data-theme=candy]{color-scheme:light;--bg:#fff0f6;--card:#fffafd;--line:#f8c3d9;--text:#4a2340;--mute:#8c5274;--acc:#c4296a;--acc2:#8a3fd0}
+html[data-theme=lotus]{color-scheme:light;--bg:#fdf3f1;--card:#fffcfb;--line:#eccfd4;--text:#2f3a35;--mute:#5f6f65;--acc:#b13462;--acc2:#27704f}
+html:is([data-theme=candy],[data-theme=lotus]) b{color:var(--text)}
+html:is([data-theme=candy],[data-theme=lotus]) :is(.key,code){background:var(--bg)}
+html:is([data-theme=candy],[data-theme=lotus]) .tip{background:color-mix(in srgb,var(--acc) 9%,transparent)}
 </style>
+<script>try{const t=localStorage.getItem("cs_theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body>
 <main>
-<div class="top"><a href="/">← Clone Studio</a><a href="/spy">💡 Kho ý tưởng</a><a href="/pro">Nâng cao</a></div>
-<h1>📖 Hướng dẫn dùng Clone Studio</h1>
+<div class="top"><a href="/">← HV Studio</a><a href="/kho-sang-tao">💡 Kho sáng tạo</a><a href="/pro">Nâng cao</a></div>
+<h1>📖 Hướng dẫn dùng HV Studio</h1>
 <nav>
- <a href="#bat-dau">Bắt đầu</a><a href="#mau">Làm theo video mẫu</a><a href="#kho">Kho ý tưởng</a><a href="#ai">Tìm ý tưởng bằng AI</a>
- <a href="#clip">Clip &amp; thư mục</a><a href="#xoa-chu">Xóa chữ</a><a href="#muse">Tạo cảnh bằng AI</a><a href="#nang-cao">Nâng cao</a><a href="#tu-sua">Tự sửa &amp; cập nhật</a><a href="#skill">Skill cho AI</a><a href="#loi">Gặp lỗi</a>
+ <a href="#bat-dau">Bắt đầu</a><a href="#mau">Làm theo video mẫu</a><a href="#kho">Kho sáng tạo</a><a href="#ai">Tìm ý tưởng bằng AI</a>
+ <a href="#clip">Clip &amp; thư mục</a><a href="#tach">Tách nền / chữ</a><a href="#muse">Tạo cảnh bằng AI</a><a href="#nang-cao">Nâng cao</a><a href="#tu-sua">Tự sửa &amp; cập nhật</a><a href="#skill">Skill cho AI</a><a href="#loi">Gặp lỗi</a>
 </nav>
 
 <section id="bat-dau">
@@ -72,12 +78,13 @@ body.embed h1{display:none}
 </section>
 
 <section id="kho">
-<h2>3. Kho ý tưởng</h2>
-<p>Nơi gom quảng cáo hay để học. Mở bằng <span class="key">💡 Kho ý tưởng</span> trên thanh đầu.</p>
+<h2>3. Kho sáng tạo</h2>
+<p>Nơi gom quảng cáo hay để học. Mở bằng <span class="key">💡 Kho sáng tạo</span> trên thanh đầu.</p>
 <ul>
  <li>Ba mục: <b>Chờ duyệt</b>, <b>Đã lưu</b> (bấm 👍), <b>Đã loại</b> (bấm 👎).</li>
  <li><span class="key">Xem quảng cáo</span> để phát video, rồi <span class="key">Dựng theo trong Studio ↗</span> để làm video theo nó.</li>
- <li><span class="key">＋ Thêm link Instagram</span>: dán link Reel, app tự tải về. <span class="key">＋ Thêm quảng cáo</span>: điền tay.</li>
+ <li><span class="key">＋ Thêm từ link</span>: dán link quảng cáo Meta Ad Library (hoặc số <b>ID thư viện</b> ghi trên thẻ quảng cáo) hay link Reel Instagram, app tự tải video vào <b>Đã lưu</b>. Không cần cài thêm gì. <span class="key">＋ Thêm quảng cáo</span>: điền tay.</li>
+ <li>Quảng cáo ảnh, hoặc bài Meta / Instagram chưa cho tải: link vẫn được lưu, app báo lý do. Đợi vài phút rồi dán lại.</li>
  <li>Phân loại 👍 / 👎 và bài tự thêm lưu trong trình duyệt này. Sao lưu bằng <span class="key">Xuất dữ liệu</span>, khôi phục bằng <span class="key">Nhập JSON</span>.</li>
 </ul>
 </section>
@@ -86,7 +93,7 @@ body.embed h1{display:none}
 <h2>4. Tìm ý tưởng mới bằng AI</h2>
 <p>App soạn sẵn lời nhờ (prompt), AI trên máy bạn đi tìm, tải video và bỏ vào kho.</p>
 <ol>
- <li>Mở <b>Kho ý tưởng</b>, ô <span class="key">🔎 Tìm thêm ý tưởng bằng AI</span>.</li>
+ <li>Mở <b>Kho sáng tạo</b>, ô <span class="key">🔎 Tìm thêm ý tưởng bằng AI</span>.</li>
  <li>Gõ từ khóa, ví dụ <code>HOA HỒNG</code>. Chọn nguồn (Meta Ad Library, TikTok, Instagram), thị trường và số video.</li>
  <li>Bấm <span class="key">Tạo prompt</span>: prompt được chép sẵn.</li>
  <li>Mở <b>app Claude → tab Code</b> (hoặc <b>Codex</b> của ChatGPT) trên chính máy này, tạo phiên mới, dán vào, gửi.</li>
@@ -95,7 +102,7 @@ body.embed h1{display:none}
 <p class="tip">Chat trên web (claude.ai, chatgpt.com) không ghi được vào kho trên máy: nó chỉ trả danh sách link, bạn tự thêm. TikTok và Instagram thường cần bạn đăng nhập sẵn trong trình duyệt mà AI dùng.</p>
 <h3>Câu lệnh gõ tay cũng được</h3>
 <ul>
- <li><code>Vào http://127.0.0.1:8780/spy tìm thêm video về từ khóa "HOA HỒNG"</code></li>
+ <li><code>Vào http://127.0.0.1:8780/kho-sang-tao tìm thêm video về từ khóa "HOA HỒNG"</code></li>
  <li><code>Mổ video C:\Videos\mau.mp4</code>: ra bảng phân cảnh, lời, chữ, nhịp cắt.</li>
  <li><code>Phân tích quảng cáo này và đề xuất cách test</code></li>
 </ul>
@@ -111,13 +118,23 @@ body.embed h1{display:none}
 </ul>
 </section>
 
-<section id="xoa-chu">
-<h2>6. Xóa chữ trên video</h2>
+<section id="tach">
+<h2>6. Tách nền và tách chữ</h2>
+<p>Mục <span class="key">◩ TÁCH</span> mở trang riêng <span class="key">/tach</span>: ở trang chủ bấm ô <span class="key">◩ Tách nền / tách chữ</span>, hoặc trong bản Nâng cao bấm <span class="key">◩ TÁCH</span> ở thanh công cụ bên trái.</p>
 <ol>
- <li>Ở trang chủ bấm <span class="key">🧽 Xóa chữ trên video</span>, kéo video từ máy vào (nhiều cái cũng được, chạy lần lượt).</li>
- <li>Đợi xong, so hai bản <b>Trước / Sau</b>, rồi <span class="key">⬇ Tải về</span> hoặc <span class="key">➕ Thêm vào kho clip</span>.</li>
+ <li>Chọn <b>👤 Tách nền</b> (giữ người, bỏ nền) hoặc <b>🧽 Tách chữ</b> (xóa chữ chèn trên hình).</li>
+ <li>Kéo video hoặc ảnh từ máy vào (nhiều file cũng được, chạy lần lượt). Chọn đúng sản phẩm ở góc trên trước khi kéo.</li>
+ <li>Đợi xong, so hai bản <b>Trước / Sau</b>. Kết quả tự vào kho clip của sản phẩm: tách nền ở nhóm <b>👤 Người tách nền</b>, tách chữ ở nhóm <b>Khác</b>. Bản chép nằm ở thư mục <span class="key">OUTPUTS/TACH_NEN</span> và <span class="key">OUTPUTS/XOA_CHU</span>.</li>
 </ol>
-<p class="tip">App chỉ xóa chữ chèn lên video (nằm ngang, đứng yên); chữ in trên bao bì được cố giữ lại. Máy có card NVIDIA và bộ xóa chữ riêng thì ra đẹp; máy khác dùng bản nhanh, xong trong chốc lát nhưng chỗ xóa còn vết mờ. Bản đẹp làm chậm: video 15 giây mất khoảng 10 phút. Xóa xong nên xem lại, logo nhỏ trên sản phẩm thỉnh thoảng bị xóa lây. Video gốc không bị đụng tới.</p>
+<h3>Thêm người nói đè lên video</h3>
+<ol>
+ <li>Trong bản Nâng cao bấm <span class="key">◩ TÁCH</span> → <span class="key">➕ Thêm người nói</span>.</li>
+ <li>Bấm <span class="key">📁 Chọn video người nói</span> (hoặc kéo thả vào hộp). Studio xóa nền rồi thêm lớp <b>👤 Người nói</b>: phủ cả video, nằm trên cùng. Người đã tách trước đây thì chỉ cần bấm vào hình.</li>
+ <li>Thanh <b>👤 Người nói</b> ở đáy timeline: kéo hai đầu để chỉnh người xuất hiện từ giây nào đến giây nào; kéo giữa thanh để dời cả đoạn. Miệng vẫn khớp tiếng.</li>
+ <li>Đổi trái / phải theo cảnh: tới cảnh đó rồi giữ chuột kéo người trên khung; ô vàng ở góc để đổi cỡ. <span class="key">Cùng chỗ mọi cảnh</span> để trả về một chỗ.</li>
+ <li>Bật / tắt tiếng người ở nút <span class="key">🔊</span> trên thanh đó.</li>
+</ol>
+<p class="tip">Tách nền chạy trên máy, không cần mạng: video 10 giây mất khoảng 1 phút trên Windows, Mac chậm hơn. Người đứng rõ trên nền gọn thì tách sạch nhất; tóc bay, tay cầm đồ vật sát mép khung có thể bị lem viền. Tách chữ chỉ xóa chữ chèn nằm ngang, chữ in trên bao bì được cố giữ lại; máy có card NVIDIA và bộ xóa chữ riêng thì ra đẹp (video 15 giây mất khoảng 10 phút), máy khác và ảnh dùng bản nhanh, chỗ xóa còn vết mờ. File gốc không bị đụng tới.</p>
 </section>
 
 <section id="muse">
@@ -125,15 +142,16 @@ body.embed h1{display:none}
 <p>Dùng khi mẫu là video AI, hoặc kho không có cảnh phù hợp. Cần: tài khoản Muse, Chrome đã cài tiện ích 26Flow, mạng Mỹ.</p>
 <ol>
  <li>Thiết lập một lần: <b>Nâng cao → ⚙ Cài đặt → Muse</b>.</li>
- <li>Trong video đang làm, bấm <span class="key">✨ Tạo bằng AI</span> ở một cảnh.</li>
- <li>Chọn AI viết prompt → <span class="key">✨ Tạo flow</span> → <span class="key">▶ Mở flow &amp; chạy bằng Muse</span>.</li>
- <li>Ảnh và video tự về app để bạn chọn. Muốn làm hết một lượt: <span class="key">⚡ Tự làm cả video</span>.</li>
+ <li>Trong video đang làm, bấm <span class="key">✨ Dựng lại bằng AI</span> ở một cảnh (bản Nâng cao: <span class="key">✨ Dựng lại cảnh này bằng AI</span>), rồi bấm <span class="key">✨ Bắt đầu</span>.</li>
+ <li>Đợi Muse vẽ ảnh. Ảnh được thì bấm <span class="key">✓ Ảnh ổn, tạo video</span>, chưa được thì <span class="key">↻ Vẽ lại</span>.</li>
+ <li>Video xong, bấm <span class="key">✓ Dùng cho cảnh</span>. Trong lúc đợi có thể bấm <b>Ẩn</b> để làm việc khác, nhưng đừng đóng tab và đừng thu nhỏ cửa sổ muse.ai.</li>
 </ol>
 </section>
 
 <section id="nang-cao">
 <h2>8. Bản Nâng cao và Cài đặt</h2>
 <p><span class="key">Nâng cao</span> mở bản dựng đầy đủ: dòng thời gian, nhiều lớp, hiệu ứng, kiểu chữ, giọng đọc, âm thanh.</p>
+<p class="tip">Chia lại màn hình tùy ý: giữ chuột vào <b>thanh ngang ngay trên timeline</b> rồi kéo lên để timeline rộng ra (video tự thu nhỏ), kéo xuống để xem video to. Kéo <b>vạch dọc giữa video và bảng chỉnh</b> để bảng cảnh, hiệu ứng rộng hay hẹp. App nhớ cách chia; bấm đúp vào thanh để về mặc định.</p>
 <div class="scroll"><table>
  <tr><th>Mục trong ⚙ Cài đặt</th><th>Dùng để</th></tr>
  <tr><td>Giao diện</td><td>Đổi màu giao diện.</td></tr>
@@ -142,6 +160,7 @@ body.embed h1{display:none}
  <tr><td>Cập nhật app</td><td>Kiểm tra và cài bản mới.</td></tr>
  <tr><td>Hướng dẫn</td><td>Trang bạn đang đọc.</td></tr>
 </table></div>
+<p class="tip">Thích màu dễ thương? Ở trang chính bấm <span class="key">🎀 Màu</span> để đổi lần lượt <b>Hồng Kẹo</b>, <b>Bông Sen</b> rồi về mặc định. Trong Nâng cao thì chọn ở <b>⚙ Cài đặt → Giao diện</b>.</p>
 </section>
 
 <section id="tu-sua">
@@ -161,7 +180,7 @@ body.embed h1{display:none}
 <div class="scroll"><table>
  <tr><th>Skill</th><th>Làm gì</th><th>Nói với AI</th></tr>
  <tr><td>ad-analysis</td><td>Mổ video: điểm cắt, lời, chữ, bảng phân cảnh; phân tích góc bán hàng.</td><td>"mổ video …", "phân tích video này"</td></tr>
- <tr><td>spy-ads</td><td>Tìm quảng cáo tham khảo, tải về, bỏ vào Kho ý tưởng.</td><td>"tìm thêm ý tưởng về …"</td></tr>
+ <tr><td>kho-sang-tao</td><td>Tìm quảng cáo tham khảo, tải về, bỏ vào Kho sáng tạo.</td><td>"tìm thêm ý tưởng về …"</td></tr>
  <tr><td>ads-check</td><td>Kiểm tra quảng cáo Meta đang chạy.</td><td>"check ads"</td></tr>
  <tr><td>studio-rules</td><td>Luật dựng và giao video; AI tự đọc khi làm video.</td><td>—</td></tr>
  <tr><td>dung-video-tho</td><td>Dựng video từ clip quay thô: cắt, chữ, nhạc.</td><td>"dựng video thô …"</td></tr>
@@ -179,7 +198,7 @@ body.embed h1{display:none}
  <li><b>Clip ghép không hợp cảnh</b>: bấm Đổi clip, hoặc dùng nút Chép prompt để AI chọn. Kho thiếu loại clip đó thì cần quay hoặc tạo thêm.</li>
  <li><b>Lời, chữ của mẫu sai vài từ</b>: máy nghe và đọc có thể nhầm, nhất là tên thương hiệu.</li>
  <li><b>Bấm Xem trên Facebook không mở</b>: cho phép cửa sổ bật lên (pop-up) cho Studio.</li>
- <li><b>Trang không phản hồi hoặc thiếu nút mới</b>: đóng rồi mở lại Clone Studio.</li>
+ <li><b>Trang không phản hồi hoặc thiếu nút mới</b>: đóng rồi mở lại HV Studio.</li>
 </ul>
 </section>
 </main>

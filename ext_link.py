@@ -1,4 +1,4 @@
-"""Cầu nối tiện ích Chrome "Clone Studio · Muse" → Studio (chỉ từ máy này, 127.0.0.1).
+"""Cầu nối tiện ích Chrome "HV Studio · Muse" → Studio (chỉ từ máy này, 127.0.0.1).
 
 Khi bấm Chạy trong canvas 26Flow, canvas tạo job con cho từng node ảnh/video (flow_workspace.publish) rồi tiện ích
 đẩy node sang tab Muse đã đăng nhập. Mỗi file Muse tạo xong được gửi vào đúng job con ở đây; lỗi từng node cũng vậy.

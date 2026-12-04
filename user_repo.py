@@ -18,7 +18,7 @@ from pathlib import Path
 MARKER = ".git/clonestudio-user"
 BRANCH = "app"                      # nhánh phát hành trên kho
 UPSTREAM = "origin/" + BRANCH
-IDENTITY = ("-c", "user.name=Clone Studio", "-c", "user.email=app@clonestudio.local", "-c", "commit.gpgsign=false")
+IDENTITY = ("-c", "user.name=HV Studio", "-c", "user.email=app@clonestudio.local", "-c", "commit.gpgsign=false")
 
 
 class NeedsHelp(ValueError):
@@ -39,7 +39,7 @@ def git_exe(here):
         return str(found)
     found = shutil.which("git")
     if not found:
-        raise ValueError("Thiếu Git đi kèm. Chạy lại file cài đặt Clone Studio.")
+        raise ValueError("Thiếu Git đi kèm. Chạy lại file cài đặt HV Studio.")
     return found
 
 
@@ -109,7 +109,7 @@ def check(here):
 
 def help_prompt(here, reason, files=(), python=None):
     here = Path(here).resolve()
-    lines = ["Clone Studio trên máy này có bản mới nhưng chưa tự ghép được vào chỗ tôi đã tự sửa.",
+    lines = ["HV Studio trên máy này có bản mới nhưng chưa tự ghép được vào chỗ tôi đã tự sửa.",
              "Thư mục app (là repo Git): " + here.as_posix(),
              "Git: " + Path(git_exe(here)).as_posix(),
              "Python của app: " + Path(python or sys.executable).as_posix(),
@@ -122,7 +122,7 @@ def help_prompt(here, reason, files=(), python=None):
               "2. Ghép bản mới: git merge " + UPSTREAM + " . Giải quyết chỗ đụng nhau sao cho tính năng tôi đã thêm vẫn còn"
               " và nhận đủ phần mới. Không xoá nhánh, không git reset --hard, không đụng data/, out/, build/, studio_paths.json.",
               '3. Kiểm: chạy Python của app với -c "import server" trong thư mục app, không được lỗi.',
-              "4. Commit, rồi bảo tôi đóng và mở lại Clone Studio. Chỗ nào không chắc thì hỏi tôi trước."]
+              "4. Commit, rồi bảo tôi đóng và mở lại HV Studio. Chỗ nào không chắc thì hỏi tôi trước."]
     return "\n".join(lines)
 
 

@@ -20,6 +20,7 @@ CATEGORIES = [
     {"id": "feedback", "label": "Phản hồi / ảnh chụp", "folder": "07_shop_feedback"},
     {"id": "raw", "label": "Video gốc chưa biên tập", "folder": "12_raw"},
     {"id": "ai", "label": "✨ AI tạo", "folder": "10_ai"},
+    {"id": "cutout", "label": "👤 Người tách nền", "folder": "14_tach_nen"},
     {"id": "other", "label": "Khác", "folder": "11_other"},
 ]
 PACK_DIR = "_clone-studio-ai"   # thư mục tạm trao việc cho AI (source_setup); không bao giờ là tư liệu

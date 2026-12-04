@@ -2,7 +2,7 @@
 <html lang="vi">
 <head>
 <meta charset="utf-8">
-<title>Clone Studio</title>
+<title>HV Studio</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 /* ===== themes (all colours are variables) ===== */
@@ -51,9 +51,31 @@
  --bar-layer:#df8e1d;--bar-text:#8839ef;--bar-voice:#179299;--shadow:0 8px 24px #4c4f691f;--r:14px;
  --grad:linear-gradient(135deg,var(--acc),var(--acc2));--page:var(--bg);--glass:none}
 
+/* Hai giao diện dễ thương: Hồng Kẹo (hoa anh đào, tim) và Bông Sen (hồng sen, xanh lá). Hình vẽ nhúng thẳng, không cần mạng. */
+[data-theme="candy"]{
+ --bg:#fff0f6;--p:#fffafc;--p2:#ffe8f2;--p3:#fff2f8;--stage:#3d2236;--line:#ffd0e2;--line2:#f6a9c9;
+ --fg:#4a2340;--mut:#8f5576;--acc:#d02f72;--acc2:#9a4ddb;--acc-fg:#fff;--ok:#157a57;--ok-fg:#fff;--warn:#a96300;--bad:#c81e4a;
+ --bar-layer:#d9528f;--bar-text:#8f5fd6;--bar-voice:#23866c;--shadow:0 8px 24px #d02f721f;--r:18px;
+ --grad:linear-gradient(135deg,#d8397c,#9a4ddb);--art:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 240'%3E%3Cg opacity='.34'%3E%3Cg transform='translate(42 46) scale(1.1)'%3E%3Cpath d='M0 0C-9 -6 -8 -17 -2 -16L0 -13L2 -16C8 -17 9 -6 0 0Z' fill='%23ff9ec2' transform='rotate(0)'/%3E%3Cpath d='M0 0C-9 -6 -8 -17 -2 -16L0 -13L2 -16C8 -17 9 -6 0 0Z' fill='%23ff9ec2' transform='rotate(72)'/%3E%3Cpath d='M0 0C-9 -6 -8 -17 -2 -16L0 -13L2 -16C8 -17 9 -6 0 0Z' fill='%23ff9ec2' transform='rotate(144)'/%3E%3Cpath d='M0 0C-9 -6 -8 -17 -2 -16L0 -13L2 -16C8 -17 9 -6 0 0Z' fill='%23ff9ec2' transform='rotate(216)'/%3E%3Cpath d='M0 0C-9 -6 -8 -17 -2 -16L0 -13L2 -16C8 -17 9 -6 0 0Z' fill='%23ff9ec2' transform='rotate(288)'/%3E%3Ccircle r='3' fill='%23ffd36e'/%3E%3C/g%3E%3Cg transform='translate(168 142) scale(0.85)'%3E%3Cpath d='M0 0C-9 -6 -8 -17 -2 -16L0 -13L2 -16C8 -17 9 -6 0 0Z' fill='%23ff9ec2' transform='rotate(25)'/%3E%3Cpath d='M0 0C-9 -6 -8 -17 -2 -16L0 -13L2 -16C8 -17 9 -6 0 0Z' fill='%23ff9ec2' transform='rotate(97)'/%3E%3Cpath d='M0 0C-9 -6 -8 -17 -2 -16L0 -13L2 -16C8 -17 9 -6 0 0Z' fill='%23ff9ec2' transform='rotate(169)'/%3E%3Cpath d='M0 0C-9 -6 -8 -17 -2 -16L0 -13L2 -16C8 -17 9 -6 0 0Z' fill='%23ff9ec2' transform='rotate(241)'/%3E%3Cpath d='M0 0C-9 -6 -8 -17 -2 -16L0 -13L2 -16C8 -17 9 -6 0 0Z' fill='%23ff9ec2' transform='rotate(313)'/%3E%3Ccircle r='3' fill='%23ffd36e'/%3E%3C/g%3E%3Cg transform='translate(196 34) scale(0.5)'%3E%3Cpath d='M0 0C-9 -6 -8 -17 -2 -16L0 -13L2 -16C8 -17 9 -6 0 0Z' fill='%23ff9ec2' transform='rotate(40)'/%3E%3Cpath d='M0 0C-9 -6 -8 -17 -2 -16L0 -13L2 -16C8 -17 9 -6 0 0Z' fill='%23ff9ec2' transform='rotate(112)'/%3E%3Cpath d='M0 0C-9 -6 -8 -17 -2 -16L0 -13L2 -16C8 -17 9 -6 0 0Z' fill='%23ff9ec2' transform='rotate(184)'/%3E%3Cpath d='M0 0C-9 -6 -8 -17 -2 -16L0 -13L2 -16C8 -17 9 -6 0 0Z' fill='%23ff9ec2' transform='rotate(256)'/%3E%3Cpath d='M0 0C-9 -6 -8 -17 -2 -16L0 -13L2 -16C8 -17 9 -6 0 0Z' fill='%23ff9ec2' transform='rotate(328)'/%3E%3Ccircle r='3' fill='%23ffd36e'/%3E%3C/g%3E%3Cpath d='M0 5C-9 -3 -6 -11 0 -5C6 -11 9 -3 0 5Z' fill='%23ff7fb0' transform='translate(118 28) scale(1.2)'/%3E%3Cpath d='M0 5C-9 -3 -6 -11 0 -5C6 -11 9 -3 0 5Z' fill='%23c79bff' transform='translate(56 160) scale(0.9)'/%3E%3Cpath d='M0 5C-9 -3 -6 -11 0 -5C6 -11 9 -3 0 5Z' fill='%23ff7fb0' transform='translate(206 214) scale(1)'/%3E%3Cpath d='M0 5C-9 -3 -6 -11 0 -5C6 -11 9 -3 0 5Z' fill='%23c79bff' transform='translate(130 112) scale(0.7)'/%3E%3Cpath d='M0 -9Q1.5 -1.5 9 0Q1.5 1.5 0 9Q-1.5 1.5 -9 0Q-1.5 -1.5 0 -9Z' fill='%23ffc04d' transform='translate(88 94) scale(0.8)'/%3E%3Cpath d='M0 -9Q1.5 -1.5 9 0Q1.5 1.5 0 9Q-1.5 1.5 -9 0Q-1.5 -1.5 0 -9Z' fill='%23ffc04d' transform='translate(210 96) scale(0.6)'/%3E%3Cpath d='M0 -9Q1.5 -1.5 9 0Q1.5 1.5 0 9Q-1.5 1.5 -9 0Q-1.5 -1.5 0 -9Z' fill='%23ffc04d' transform='translate(24 210) scale(0.7)'/%3E%3Cpath d='M0 -9Q1.5 -1.5 9 0Q1.5 1.5 0 9Q-1.5 1.5 -9 0Q-1.5 -1.5 0 -9Z' fill='%23ffc04d' transform='translate(140 196) scale(0.9)'/%3E%3C/g%3E%3C/svg%3E");
+ --page:var(--art) 0 0/240px,radial-gradient(700px 480px at 0% 0%,#ffd3e8,transparent 65%),radial-gradient(700px 520px at 100% 100%,#e8d6ff,transparent 65%),#fff0f6;--glass:none}
+[data-theme="lotus"]{
+ --bg:#fdf3f1;--p:#fffcfb;--p2:#fbe8ea;--p3:#eff6f0;--stage:#173a32;--line:#efd3d7;--line2:#d7a7b3;
+ --fg:#2f3a35;--mut:#65736a;--acc:#bd3a68;--acc2:#2f7f5d;--acc-fg:#fff;--ok:#1b7451;--ok-fg:#fff;--warn:#9a6200;--bad:#c22a45;
+ --bar-layer:#cf5983;--bar-text:#7a68b8;--bar-voice:#2f8a66;--shadow:0 8px 24px #bd3a681c;--r:18px;
+ --grad:linear-gradient(135deg,#cc4a78,#b13462);--art:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 170'%3E%3Cg opacity='.55'%3E%3Cellipse cx='120' cy='142' rx='106' ry='18' fill='%237fc9a0' stroke='%233f8f6b' stroke-width='1.5'/%3E%3Cpath d='M120 132C86 138 40 124 24 88C60 80 100 96 120 132Z' fill='%23f7a9c4' stroke='%23d6487e' stroke-width='1.4'/%3E%3Cpath d='M120 132C154 138 200 124 216 88C180 80 140 96 120 132Z' fill='%23f7a9c4' stroke='%23d6487e' stroke-width='1.4'/%3E%3Cpath d='M120 132C84 118 56 86 56 44C92 56 120 90 120 132Z' fill='%23f08cb0' stroke='%23d6487e' stroke-width='1.4'/%3E%3Cpath d='M120 132C156 118 184 86 184 44C148 56 120 90 120 132Z' fill='%23f08cb0' stroke='%23d6487e' stroke-width='1.4'/%3E%3Cpath d='M120 132C92 104 92 54 120 16C148 54 148 104 120 132Z' fill='%23fbc6d9' stroke='%23d6487e' stroke-width='1.4'/%3E%3Cpath d='M120 132C104 112 102 82 120 58C138 82 136 112 120 132Z' fill='%23ffe0ea' stroke='%23d6487e' stroke-width='1.4'/%3E%3Ccircle cx='112' cy='122' r='3' fill='%23f6c453'/%3E%3Ccircle cx='120' cy='117' r='3' fill='%23f6c453'/%3E%3Ccircle cx='128' cy='122' r='3' fill='%23f6c453'/%3E%3Cpath d='M22 160q24 -8 48 0t48 0t48 0t48 0' fill='none' stroke='%236fb9a6' stroke-width='2' stroke-linecap='round'/%3E%3C/g%3E%3C/svg%3E");
+ --page:var(--art) right -20px bottom -14px/430px no-repeat,var(--art) left 40% top -46px/230px no-repeat,radial-gradient(900px 520px at 100% 110%,#bfe3cf,transparent 62%),radial-gradient(800px 480px at 0% -10%,#ffd9e4,transparent 62%),#fdf3f1;--glass:none}
+html[data-theme="candy"] #players{background:var(--art) 0 0/190px,var(--stage)}
+html[data-theme="lotus"] #players{background:var(--art) left -26px bottom -8px/170px no-repeat,var(--art) right -26px bottom -8px/170px no-repeat,var(--stage)}
+html[data-theme="candy"] #top{background:linear-gradient(90deg,#ffdcec,#fffafc 40%,#f0e2ff)}
+html[data-theme="lotus"] #top{background:linear-gradient(90deg,#ffe1e9,#fffcfb 45%,#dcefe2)}
+html[data-theme="candy"] #tlwrap{background:var(--art) 0 0/240px,var(--p3)}
+html[data-theme="lotus"] #tlwrap{background:var(--art) right 6px bottom -4px/200px no-repeat,var(--p3)}
+html[data-theme="candy"] #timelineScroll::-webkit-slider-thumb,html[data-theme="lotus"] #timelineScroll::-webkit-slider-thumb,
+html[data-theme="candy"] #timelineScroll:hover:not(:disabled)::-webkit-slider-thumb,html[data-theme="lotus"] #timelineScroll:hover:not(:disabled)::-webkit-slider-thumb{background:var(--acc);border-color:var(--acc)}
+
 /* ===== base ===== */
 *{box-sizing:border-box}
-html{color-scheme:dark}[data-theme="light"],[data-theme="latte"]{color-scheme:light}
+html{color-scheme:dark}[data-theme="light"],[data-theme="latte"],[data-theme="candy"],[data-theme="lotus"]{color-scheme:light}
 body{margin:0;background:var(--page);color:var(--fg);font:13px/1.45 "Inter","Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased;height:100vh;display:flex;flex-direction:column;overflow:hidden}
 ::-webkit-scrollbar{width:10px;height:10px}::-webkit-scrollbar-thumb{background:var(--line2);border-radius:10px;border:2px solid transparent;background-clip:padding-box}::-webkit-scrollbar-thumb:hover{background:var(--mut);background-clip:padding-box;border:2px solid transparent}::-webkit-scrollbar-track{background:transparent}
 button,select,input,textarea{font:inherit;color:var(--fg);background:var(--p2);border:1px solid var(--line);border-radius:calc(var(--r) - 4px);padding:5px 10px;transition:border-color .15s,background .15s,box-shadow .15s,transform .05s}
@@ -350,8 +372,8 @@ body.mode-text #stage .stx{cursor:move;pointer-events:auto}
 </head>
 <body>
 <div id="top">
-  <b class="brand">◆ Clone Studio</b>
-  <a id="spyBtn" href="/spy" target="_blank" rel="noopener" title="Mở Kho ý tưởng trong tab riêng">💡 Kho ý tưởng</a>
+  <b class="brand">◆ HV Studio</b>
+  <a id="spyBtn" href="/kho-sang-tao" target="_blank" rel="noopener" title="Mở Kho sáng tạo trong tab riêng">💡 Kho sáng tạo</a>
   <select id="selProduct" title="Sản phẩm đang làm. Mỗi sản phẩm có kho tư liệu và dự án riêng, không lẫn nhau" style="font-weight:700;border-color:var(--acc,#6ee7b7)"></select>
   <select id="selComp" title="Video đối thủ cần clone"></select>
   <button id="btnNew" class="pri" title="Tạo dự án mới từ video đối thủ đã chọn">Tạo dự án</button>
@@ -360,7 +382,7 @@ body.mode-text #stage .stx{cursor:move;pointer-events:auto}
   <input id="pname" placeholder="tên dự án" size="18">
   <button id="btnSave">Lưu</button>
   <span class="grow"></span>
-  <select id="selTheme" title="Giao diện"><option value="midnight">🌌 Midnight</option><option value="graphite">🍃 Graphite Mint</option><option value="light">☀️ Canva Light</option><option value="ember">🔥 Ember</option><option value="aurora">✨ Aurora Glass</option><option value="nord">❄ Nord</option><option value="rosepine">🌷 Rosé Pine</option><option value="latte">☕ Latte</option></select>
+  <select id="selTheme" title="Giao diện"><option value="midnight">🌌 Midnight</option><option value="graphite">🍃 Graphite Mint</option><option value="light">☀️ Canva Light</option><option value="ember">🔥 Ember</option><option value="aurora">✨ Aurora Glass</option><option value="nord">❄ Nord</option><option value="rosepine">🌷 Rosé Pine</option><option value="latte">☕ Latte</option><option value="candy">🎀 Hồng Kẹo</option><option value="lotus">🌸 Bông Sen</option></select>
   <button id="btnPrev" class="ok">Xuất bản xem thử</button>
   <button id="btnFinal" class="pri">Xuất video 1080p</button>
   <span id="status"></span>
@@ -455,8 +477,6 @@ body.mode-text #stage .stx{cursor:move;pointer-events:auto}
     <button class="tb" id="tUndo" title="Hoàn tác (Ctrl+Z)"><b>↶</b><span>Hoàn tác</span></button>
     <button class="tb" id="tRedo" title="Làm lại (Ctrl+Y)"><b>↷</b><span>Làm lại</span></button>
     <hr>
-    <button class="tb" id="tFrame" title="XEM KHUNG HÌNH NÀY (F): chỉ dựng đúng 1 khung hình tại vị trí kim đỏ (nhanh ~1–2 giây) để xem chữ, lớp và vùng cắt đã đúng chưa"><b>🖼</b><span>Khung hình này</span></button>
-    <button class="tb pri" id="tPrevScene" title="Phát lặp cảnh đang chọn trực tiếp (P)"><b>👁</b><span>Xem trước</span></button>
     <hr>
     <button class="tb" id="tMoveL" title="Di chuyển lớp (V): kéo thả hình/video phụ trên khung; bấm lại để tắt"><b>✥</b><span>Lớp</span></button>
     <button class="tb" id="tMoveT" title="Di chuyển CHỮ (T): kéo thả khối chữ trên khung; bấm lại để tắt"><b>T✥</b><span>Chữ</span></button>
@@ -472,7 +492,7 @@ body.mode-text #stage .stx{cursor:move;pointer-events:auto}
     <button class="tb" id="tMerge" title="GỘP: bấm 1 lần để vào chế độ chọn → bấm các cảnh LIỀN NHAU trên dải cảnh → bấm GỘP lần nữa để gộp (Esc = thoát)"><b>⧉</b><span>Gộp</span></button>
     <button class="tb" id="tRestore" title="Cắt lại cảnh đang chọn theo đúng các điểm cắt của video đối thủ (cứu cảnh lỡ gộp)"><b>↺</b><span>Cắt lại</span></button>
     <hr>
-    <button class="tb warn" id="tAI" title="AI Đạo diễn: lên ý tưởng, giao Muse và chọn kết quả cho cảnh hoặc cả video"><b>✦</b><span>AI Đạo diễn</span></button>
+    <button class="tb warn" id="tAI" title="Dựng lại cảnh đang chọn bằng AI (Muse)"><b>✦</b><span>Dựng bằng AI</span></button>
   </div>
   <div id="aiModal"><div class="aibox">
     <header class="director-head"><div><small>TRỢ LÝ SẢN XUẤT</small><h2>✦ AI Đạo diễn</h2><p>Từ video mẫu đến cảnh dựng của bạn.</p></div><span id="museBadge" class="badge"></span><button id="aiConnection" type="button">Kết nối Muse</button><button id="aiClose" aria-label="Đóng AI Đạo diễn">✕</button></header>
@@ -536,9 +556,9 @@ body.mode-text #stage .stx{cursor:move;pointer-events:auto}
 </dialog>
 <dialog id="layerSplitDialog">
   <form method="dialog">
-    <div class="row"><b id="layerSplitTitle">Chia lớp</b><span style="flex:1"></span><button value="cancel">Đóng</button></div>
+    <div class="row"><b id="layerSplitTitle">Cắt đôi lớp</b><span style="flex:1"></span><button value="cancel">Đóng</button></div>
     <div class="row"><label>Mốc trên video <input id="layerSplitAt" class="motion-time" type="number" step=".01" required> s</label><small id="layerSplitRange"></small></div>
-    <div class="row"><button type="button" id="layerSplitOnly">Chia lớp</button><button type="button" class="pri" id="layerSplitEdit">Chia và chỉnh đoạn sau</button></div>
+    <div class="row"><button type="button" id="layerSplitOnly">Cắt đôi</button><button type="button" class="pri" id="layerSplitEdit">Cắt đôi và chỉnh đoạn sau</button></div>
     <small id="layerSplitStatus" role="status"></small>
   </form>
 </dialog>
@@ -678,6 +698,11 @@ async function init(){
   const ps=await api("/api/projects");const sp=$("#selProj");sp.replaceChildren(...ps.map(name=>new Option(name,name)));
   const mu=await api("/api/music");$("#music").innerHTML='<option value="">(không nhạc)</option>'+mu.map(m=>`<option value="${m.path.replace(/"/g,"&quot;")}">${m.name}</option>`).join("");
   if(ps.length){$("#selProj").value=ps[0]}
+  let last="";try{last=localStorage.getItem("studio-last-project")||""}catch(e){}
+  if(!qp.get("project")&&ps.includes(last))try{
+    const saved=await api("/api/project?name="+encodeURIComponent(last));
+    if(saved.slots&&!P){P=saved;if(applyProductOf(P))await refreshProjList(last);$("#selProj").value=last;afterLoad()}
+  }catch(e){status("Không mở lại được dự án "+last+": "+e.message)}
   const pn=qp.get("project");if(pn){$("#selProj").value=pn;P=await api("/api/project?name="+encodeURIComponent(pn));afterLoad();
     if(qp.get("sel")){sel=+qp.get("sel");seekSel()}if(qp.get("mode"))setMode(qp.get("mode"));
     if(qp.get("tab")==="2")document.querySelector('#tabs button[data-p="p2"]').click();
@@ -775,12 +800,12 @@ function layerRow(L,i){const c=L.clip||{},animated=!!L.keys?.length;
     <span class="lab" style="min-width:0">đến</span><input type="number" step="0.1" min="0" data-k="t1" value="${L.t1??""}" placeholder="hết" style="width:56px">
     ${!c.id||isImg(c.path)?"":`<label>Bắt đầu video nguồn <input type="number" step="0.01" min="0" data-k="in" value="${(c.in||0)}" style="width:68px"> s</label>`}
     ${isImg(c.path)?"":`<label><input type="checkbox" data-k="audio" ${L.audio?"checked":""}> 🔊 lấy âm thanh</label><input type="range" data-k="vol" min="0" max="150" value="${Math.round((L.vol??1)*100)}" style="width:70px">`}
-    <button data-act="split">✂ Chia lớp tại kim</button></div>
+    <button data-act="split">✂ Cắt đôi lớp tại vạch đỏ</button></div>
     ${c.id&&!isImg(c.path)?'<small>Bấm vào khung để chọn giây bắt đầu của video nguồn.</small><div class="layer-film" aria-label="Khung hình video nguồn"></div>':""}
   </section></div></div>`}
 let whooshChange=null;
 function afterLoad(){
-  whooshChange=null;
+  whooshChange=null;try{localStorage.setItem("studio-last-project",P.name)}catch(e){}
   normAll();$("#pname").value=P.name;$("#selComp").value=P.comp;vc.src="/comp/"+P.comp+".mp4";vm.removeAttribute("src");
   if(P.muteReference){vc.muted=true;vm.muted=false;setSnd()}
   setVoiceSelection(P.voice||"es-MX-JorgeNeural");$("#rate").value=P.rate||"+12%";$("#whoosh").checked=!!P.whoosh;
@@ -1216,6 +1241,7 @@ function renderSlot(){
     <div class="row"><b>Cảnh ${sel+1}/${P.slots.length}</b><span class="badge">${fmt(s.a)}–${fmt(s.b)}s (${fmt(s.b-s.a)}s)</span>
       <span class="lab">Loại</span><select id="sType">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}" ${k===s.type?"selected":""}>${v}</option>`).join("")}</select>
       <small>Công cụ bên trái · Thuộc tính bên dưới</small></div>
+    <div class="row"><button id="sceneAi" class="pri" type="button" style="flex:1;padding:9px">✨ Dựng lại cảnh này bằng AI</button></div>
     <div class="row"><span class="lab">Chữ đối thủ</span><div class="comp-txt" style="flex:1">${(s.text_comp||"<i>(không đọc được chữ)</i>").replace(/</g,"&lt;")}</div></div>
     <div class="row"><b>Lớp hình ảnh / video</b><button id="collageOpen" class="pri">▦ Bố cục video</button><small>Chuột phải để mở menu · Shift + bấm hoặc kéo vùng trống để chọn nhiều layer</small></div>
     <div class="row" id="layerGroup" hidden><small id="layerGroupCount"></small><button data-group="left">Căn trái</button><button data-group="x">Căn tâm ngang</button><button data-group="y">Căn tâm dọc</button><button data-group="copy">Nhân bản</button><button data-group="clear">Bỏ chọn</button></div>
@@ -1596,10 +1622,13 @@ const cropCss=L=>`object-position:${L.cx??50}% ${L.cy??50}%;transform:scale(${L.
 function cancelLayerReplacement(){replaceTarget=null;pickTarget="base";renderSlot()}
 function startAddLayer(){if(!P)return;replaceTarget=null;pickTarget=pickTarget==="layer"?"base":"layer";$("#tAddL").classList.toggle("on",pickTarget==="layer");renderSlot()}
 $("#tAddL").onclick=startAddLayer;
+// Người tách nền (nhóm kho "cutout") không thành lớp của từng cảnh: nó là lớp "Người nói" chung cho cả video (talkerSet).
 function addLayer(s,it){
   rememberRecentMedia(it);
+  if(it.cat==="cutout"){pickTarget="base";replaceTarget=null;$("#tAddL").classList.remove("on");talkerSet(it,true);return}
   const uid=crypto.randomUUID();
-  s.layers.push({uid,clip:{id:it.id,path:it.path,name:it.name,in:0,w:it.w,h:it.h},x:50,y:50,w:it.img?45:50,t0:0,t1:null,opacity:1,anim:"none",cx:50,cy:50,cz:1,shape:"rect",radius:18,bw:0,bc:"#ffffff",bo:1,bstyle:"solid",sb:0,sdx:0,sdy:0,sop:0,sc:"#000000"});
+  const layer={uid,clip:{id:it.id,path:it.path,name:it.name,in:0,w:it.w,h:it.h},x:50,y:50,w:it.img?45:50,t0:0,t1:null,opacity:1,anim:"none",cx:50,cy:50,cz:1,shape:"rect",radius:18,bw:0,bc:"#ffffff",bo:1,bstyle:"solid",sb:0,sdx:0,sdy:0,sop:0,sc:"#000000"};
+  s.layers.push(layer);
   pickTarget="base";replaceTarget=null;selectLayer(sel,uid,{reveal:false});$("#tAddL").classList.remove("on");dirty=true;buildTL();
   mode="";setMode("layer");renderSlot()}
 const collageDialog=$("#collageDialog");
@@ -1788,7 +1817,7 @@ $("#collageApply").onclick=()=>{
   dirty=true;collageDialog.close();
   selectLayer(sel,layers[0].uid,{reveal:false,seek:false});
   buildTL();renderSlot();histCommit();
-  status("Đã áp dụng bố cục. Bấm Xem trước cảnh để xem cùng chữ và âm thanh.")
+  status("Đã áp dụng bố cục. Bấm Play để xem cùng chữ và âm thanh.")
 };
 collageDialog.onclose=()=>{stopCollagePreview();collageDraft=null;$("#collageStage").replaceChildren()};
 $("#tAddT").onclick=()=>{if(!P)return;const s=P.slots[sel];s.texts.push({text:"Chữ mới",style:"chip-white",pos:"mid",size:1,anim:"none",t0:0,t1:null});selText=s.texts.length-1;dirty=true;renderSlot();buildLanes()};
@@ -1867,7 +1896,7 @@ function openLayerSplit(slot,layer){
   if(playing)setPlaying(false);
   const lo=slot.a+(layer.t0||0),hi=Math.min(slot.b,slot.a+(layer.t1??Infinity));
   layerSplitDraft={project:P,slot,layer};
-  $("#layerSplitTitle").textContent=`Cảnh ${P.slots.indexOf(slot)+1} · Chia Lớp ${slot.layers.indexOf(layer)+1}`;
+  $("#layerSplitTitle").textContent=`Cảnh ${P.slots.indexOf(slot)+1} · Cắt đôi Lớp ${slot.layers.indexOf(layer)+1}`;
   $("#layerSplitRange").textContent=`Lớp chạy từ ${lo.toFixed(2)} đến ${hi.toFixed(2)} s`;
   $("#layerSplitAt").value=vc.currentTime.toFixed(2);
   $("#layerSplitStatus").textContent="Mốc lấy theo kim đỏ. Có thể nhập số giây chính xác.";
@@ -2188,7 +2217,7 @@ function openLayerMenu(event,sceneIndex,layer,anchor){
   const actions=[
     ["frame","Khung hình & Crop"],["motion","Chuyển động"],["source","Nguồn & thời gian"],
     ["copy",selectedLayerIds.size>1?`Nhân bản ${selectedLayerIds.size} layer đã chọn`:"Nhân bản lớp"],
-    ...(!layer.locked?[["replace","Thay nguồn"],["split","Chia lớp tại kim"],["up","Đưa layer lên trên"],["down","Đưa layer xuống dưới"]]:[]),
+    ...(!layer.locked?[["replace","Thay nguồn"],["split","Cắt đôi lớp tại vạch đỏ"],["up","Đưa layer lên trên"],["down","Đưa layer xuống dưới"]]:[]),
     ["lock",layer.locked?"Mở khóa lớp":"Khóa lớp"]
   ];
   if(!layer.locked)actions.push(["del","Xóa lớp"]);
@@ -2224,18 +2253,67 @@ function openLayerMenu(event,sceneIndex,layer,anchor){
 
 function openLayerChooser(event,sceneIndex,anchor){
   const project=P,slot=P.slots[sceneIndex],layers=slot.layers;
-  const title=layers.length?`Chọn lớp · Cảnh ${sceneIndex+1}`:`Cảnh ${sceneIndex+1} chưa có lớp`;
-  showLayerMenu(event,anchor,title,layers.map((layer,i)=>[
+  const texts=slot.texts.filter(text=>(text.text||"").trim());
+  const title=layers.length||texts.length?`Chọn lớp / chữ · Cảnh ${sceneIndex+1}`:`Cảnh ${sceneIndex+1} chưa có lớp hay chữ`;
+  const same=()=>P===project&&P.slots[sceneIndex]===slot;
+  showLayerMenu(event,anchor,title,[...layers.map((layer,i)=>[
     `Lớp ${i+1} · ${layer.label||layer.clip?.name||""}`,
-    ()=>{if(P===project&&P.slots[sceneIndex]===slot&&slot.layers.includes(layer))openLayerMenu(event,sceneIndex,layer,anchor);else closeLayerMenu()}
-  ]))
+    ()=>{if(same()&&slot.layers.includes(layer))openLayerMenu(event,sceneIndex,layer,anchor);else closeLayerMenu()}
+  ]),...texts.map(text=>[
+    `Chữ · ${text.text.replace(/\s+/g," ")}`,
+    ()=>{if(same()&&slot.texts.includes(text))openTextMenu(event,sceneIndex,text,anchor);else closeLayerMenu()}
+  ])])
+}
+
+function textAtContext(event){
+  const target=event.target,bar=target.closest("#lanes .bar.text"),row=target.closest("#texts .trow");
+  if(bar)return{scene:+bar.dataset.i,text:P.slots[+bar.dataset.i]?.texts[+bar.dataset.j],anchor:bar};
+  if(row)return{scene:sel,text:P.slots[sel].texts[+row.dataset.i],anchor:row};
+  if(!$("#stage").parentElement.contains(target))return;
+  const node=[...$("#stage").querySelectorAll(".stx")].findLast(item=>{
+    const box=item.getBoundingClientRect();
+    return +getComputedStyle(item).opacity>0&&event.clientX>=box.left&&event.clientX<=box.right&&event.clientY>=box.top&&event.clientY<=box.bottom
+  });
+  if(node)return{scene:sel,text:node._textState,anchor:node}
+}
+
+function openTextMenu(event,sceneIndex,text,anchor){
+  if(playing)setPlaying(false);
+  const project=P,slot=P.slots[sceneIndex];
+  const run=action=>()=>{
+    closeLayerMenu();
+    if(P!==project||P.slots[sceneIndex]!==slot||!slot.texts.includes(text))return;
+    if(sel!==sceneIndex){clearLayerSelection();sel=sceneIndex;buildTL();renderSlot()}
+    if(action==="del"){
+      slot.texts.splice(slot.texts.indexOf(text),1);selText=-1;dirty=true;
+      renderSlot();renderStage();buildLanes();status("Đã xóa chữ");
+      return
+    }
+    $("#tabs button[data-p=p1]").click();
+    seekBoth(slot.a+(text.t0||0));
+    if(mode!=="text")setMode("text");
+    selText=slot.texts.indexOf(text);renderSlot();renderStage();buildLanes();
+    const row=$(`#texts .trow[data-i="${selText}"]`);
+    row?.scrollIntoView({block:"nearest"});
+    row?.querySelector("textarea")?.focus({preventScroll:true})
+  };
+  showLayerMenu(event,anchor,`Chữ · ${(text.text||"").replace(/\s+/g," ")}`,[["Sửa chữ",run("edit")],["Xóa chữ",run("del")]])
 }
 
 $("#left").addEventListener("contextmenu",handleLayerContext,true);
 $("#slotEd").addEventListener("contextmenu",handleLayerContext,true);
 layerMenu.addEventListener("contextmenu",event=>event.preventDefault());
+// Trang dựng cư xử như app: chỗ nào chưa có menu riêng cũng không bật menu trình duyệt (trừ ô nhập, hộp thoại, chữ đang bôi đen).
+document.addEventListener("contextmenu",event=>{
+  const target=event.target;
+  if(event.defaultPrevented||!P||!(target instanceof Element)||target.closest("input,textarea,select,dialog,a[href]")||String(getSelection()).trim())return;
+  event.preventDefault();
+  if(target.closest("#left,#slotEd"))openLayerChooser(event,sel,target)
+});
 function handleLayerContext(event){
   if(!P||!(event.target instanceof Element)||event.target.closest("input,textarea,select"))return;
+  const found=textAtContext(event);
+  if(found?.text){event.preventDefault();openTextMenu(event,found.scene,found.text,found.anchor);return}
   const target=event.target,bar=target.closest("#lanes .bar.layer"),row=target.closest("#layers .lrow");
   const preview=$("#stage").parentElement,inPreview=preview.contains(target);
   if(!inPreview&&!target.closest("#tlwrap,#layers"))return;
@@ -3235,7 +3313,7 @@ $("#transitionPreview").onclick=()=>withRender("Đang dựng hai cảnh…",asyn
     cutVideo.src=result.url;label.textContent=""
   }catch(e){if(cutEditor===editor)label.textContent="Lỗi xem trước: "+e.message}
 });
-const renderButtons=["btnPrev","btnFinal","tPrevScene","tFrame","transitionPreview"];
+const renderButtons=["btnPrev","btnFinal","transitionPreview"];
 let renderBusy=false;
 function renderProgress(message){
   const el=$("#renderStatus");el.textContent=message;el.title=message
@@ -3304,7 +3382,6 @@ function previewScene(from){
     vm.addEventListener("loadedmetadata",()=>{vm.currentTime=start-s.a;vc.currentTime=start;setPlaying(true)},{once:true});vm.src=j.url;updCap();status(`Đang phát lặp cảnh ${idx+1} (xem trước)`)
   })
 }
-$("#tPrevScene").onclick=()=>startLivePreview(true);
 // 🖼 Khung hình này: dựng đúng 1 khung hình tại kim đỏ (nhanh) và hiện thay video "của mình" cho tới khi bấm ✕ / Play / chọn cảnh khác
 let frameContext=null;
 const hideFrame=()=>{frameContext=null;$("#vframe").parentElement.classList.remove("hasframe")};
@@ -3321,7 +3398,6 @@ function renderFrame(){
     if(!mode)$("#capm").textContent=`FRAME tại ${fmt(t)}s · cảnh ${idx+1}`
   })
 }
-$("#tFrame").onclick=renderFrame;
 const pointDialog=$("#pointDialog"),pointForm=$("#pointForm"),pointCanvas=$("#pointCanvas");
 let pointEdit=null,pointMode="target";
 const pointRound=n=>Math.round(n*100)/100;
@@ -3709,7 +3785,7 @@ textForm.onsubmit=e=>{
 window.addEventListener("resize",()=>{buildTL();renderStage()});
 $("#tz").oninput=()=>buildTL();
 // ---- AI cảnh → Muse: 1) "Gửi Muse" (tạo job + copy lệnh)  2) Muse gửi file về → tự gán làm clip nền (đổi bằng "Nền"/"Lớp")
-const MUSE_CMD="Xử lý job mới của Clone Studio";
+const MUSE_CMD="Xử lý job mới của HV Studio";
 const aiCopy=t=>{try{navigator.clipboard.writeText(t||"")}catch(e){}};
 const aiVoiceOf=s=>((COMPS[P.comp]||{}).lines||[]).filter(l=>l.b>s.a&&l.a<s.b).map(l=>l.text).join(" ");
 function aiOpen(){
@@ -3812,7 +3888,8 @@ $("#aiFile").onchange=async e=>{
 <script src="/studio-workspace.js"></script>
 <script src="/studio-director.js?v=1"></script>
 <script src="/studio-app-settings.js?v=3"></script>
-<script src="/studio-muse-setup.js?v=1"></script>
+<script src="/studio-ai-scene.js"></script>
+<script src="/studio-muse-setup.js?v=2"></script>
 <script>init();</script>
 </body>
 </html>

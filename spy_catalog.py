@@ -1,4 +1,4 @@
-"""Register media already downloaded by a Spy Ads agent; no website scraping."""
+"""Register media already downloaded by an AI agent for Kho sáng tạo; no website scraping."""
 import argparse
 from contextlib import contextmanager
 from datetime import date, datetime, timezone
@@ -12,11 +12,12 @@ import shutil
 import subprocess
 import sys
 import tempfile
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 DEFAULT_DATA = Path(__file__).resolve().parent / "data"
 VIDEO = {".mp4", ".webm"}
 IMAGE = {".jpg", ".jpeg", ".png", ".webp", ".gif"}
+META_AD = "https://www.facebook.com/ads/library/?id="
 
 
 def source_info(entry):
@@ -39,14 +40,14 @@ def source_info(entry):
         candidates = re.findall(r"https://(?:www\.|m\.)?instagram\.com/(?:p|reel|reels|tv)/[A-Za-z0-9_-]+/?", note)
         url = direct or next((instagram_url(value) for value in candidates if instagram_url(value)), None)
         return {"platform": "instagram", "sourceUrl": url}
-    return {"platform": "facebook", "sourceUrl": "https://www.facebook.com/ads/library/?id=" + str(entry["id"])}
+    return {"platform": "facebook", "sourceUrl": META_AD + str(entry["id"])}
 
 
 def load(data_root):
     path = Path(data_root) / "spy_catalog.json"
     entries = json.loads(path.read_text(encoding="utf-8")) if path.exists() else []
     if not isinstance(entries, list):
-        raise ValueError("Kho SPY không hợp lệ; không ghi đè dữ liệu hiện có.")
+        raise ValueError("Kho sáng tạo bị lỗi dữ liệu; không ghi đè dữ liệu hiện có.")
     return entries
 
 
@@ -54,7 +55,7 @@ def media_path(data_root, relative):
     root = (Path(data_root) / "spy_media").resolve()
     path = (root / relative).resolve()
     if root not in path.parents or path.suffix.lower() not in VIDEO | IMAGE or not path.is_file():
-        raise ValueError("Không tìm thấy media trong kho SPY.")
+        raise ValueError("Không tìm thấy media trong Kho sáng tạo.")
     return path
 
 
@@ -189,43 +190,97 @@ def publish(batch, data_root=DEFAULT_DATA):
             os.replace(temporary, destination)
         finally:
             temporary.unlink(missing_ok=True)
-    return {"ads": len(prepared), "media": sum(len(sources) for _, sources in prepared), "url": "http://localhost:8780/spy"}
+    return {"ads": len(prepared), "media": sum(len(sources) for _, sources in prepared), "url": "http://localhost:8780/kho-sang-tao"}
 
-def import_instagram(url, data_root=DEFAULT_DATA):
-    import tempfile
-    source = source_info({"platform": "instagram", "sourceUrl": str(url)})["sourceUrl"]
-    if not source:
-        raise ValueError("Hãy nhập link bài viết hoặc Reel Instagram hợp lệ.")
-    shortcode = source.rstrip('/').split('/')[-1]
-    if importlib.util.find_spec('yt_dlp') is None:
-        raise ValueError("Máy này chưa có bộ tải Instagram (yt-dlp). Cập nhật Studio hoặc chạy lại cài đặt rồi thử lại.")
-    with catalog_lock(data_root):
-        existing = next((x for x in load(data_root) if source_info(x).get("sourceUrl") == source), None)
-    item_id = str(existing["id"]) if existing else str(int.from_bytes(hashlib.sha256(source.encode()).digest()[:12], 'big'))
-    warning = ''
-    with tempfile.TemporaryDirectory() as temp:
-        out = str(Path(temp) / 'source.%(ext)s')
+def meta_library_id(value):
+    """Library ID lấy từ link quảng cáo Meta Ad Library hoặc chính dãy số đó; không phải thì None."""
+    value = str(value or "").strip()
+    if not re.fullmatch(r"\d{8,25}", value):
         try:
-            subprocess.run([sys.executable, '-m', 'yt_dlp', '--no-playlist', '--no-warnings', '--write-info-json', '--merge-output-format', 'mp4', '-o', out, source], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=90, creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
-        except subprocess.TimeoutExpired:
-            pass
-        infofile = next(Path(temp).glob('*.info.json'), None)
-        info = json.loads(infofile.read_text(encoding='utf-8')) if infofile else {}
-        media = next(iter(Path(temp).glob('*.mp4')), None)
-        if not media:
-            warning = 'Instagram chưa cho tải video; link đã được lưu.'
-        uploaded = info.get('upload_date') or ''
-        start = f'{uploaded[:4]}-{uploaded[4:6]}-{uploaded[6:8]}' if re.fullmatch(r'\d{8}', uploaded) else date.today().isoformat()
-        entry = {'id': item_id, 'page': info.get('uploader') or info.get('channel') or 'Instagram', 'topic': 'Khác', 'status': 'Unknown', 'start': start, 'hook': (info.get('description') or info.get('title') or 'Instagram Reel ' + shortcode)[:1000], 'note': 'Nhập từ Instagram; trạng thái quảng cáo chưa xác định.' + ('' if uploaded else ' Ngày hiển thị là ngày lưu.'), 'platform': 'instagram', 'sourceUrl': source, 'media': [{'path': str(media)}] if media else []}
-        if existing:   # nhập lại link cũ: giữ ghi chú đã soạn tay, chỉ thay chỗ trước đó còn để tạm
-            placeholder = {'page': 'Instagram', 'hook': 'Instagram Reel ' + shortcode}
-            for key in ('page', 'topic', 'status', 'start', 'end', 'variants', 'hook', 'cta', 'note'):
-                if existing.get(key) not in (None, '') and existing[key] != placeholder.get(key):
-                    entry[key] = existing[key]
-        batch = Path(temp) / 'batch.json'
-        batch.write_text(json.dumps([entry], ensure_ascii=False), encoding='utf-8')
+            parsed = urlparse(value if "://" in value else "https://" + value)
+            host = parsed.hostname or ""
+        except ValueError:
+            return None
+        if host != "facebook.com" and not host.endswith(".facebook.com") or parsed.path.rstrip("/") != "/ads/library":
+            return None
+        value = parse_qs(parsed.query).get("id", [""])[0]
+    return value if re.fullmatch(r"\d{8,25}", value) else None
+
+
+def download(source, folder, extra, timeout):
+    """Tải bằng yt-dlp đi kèm Studio (không dùng cookie của người dùng); trả về phần báo lỗi."""
+    command = [sys.executable, "-m", "yt_dlp", "--no-playlist", "--no-warnings", "--write-info-json",
+               "--merge-output-format", "mp4", *extra, "-o", str(folder / "source-%(id)s.%(ext)s"), source]
+    try:
+        done = subprocess.run(command, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                              timeout=timeout, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+    except subprocess.TimeoutExpired:
+        return ""
+    return done.stderr or ""
+
+
+def import_link(url, data_root=DEFAULT_DATA, known=None):
+    """Người dùng dán một link (Meta Ad Library hoặc Instagram): tải video và lưu vào kho.
+
+    known là thông tin trang đang có về quảng cáo đó (bộ sưu tập có sẵn) để không bị đè bằng chỗ để tạm.
+    """
+    library_id = meta_library_id(url)
+    source = META_AD + library_id if library_id else source_info({"platform": "instagram", "sourceUrl": str(url).strip()})["sourceUrl"]
+    if not source:
+        if "facebook.com/ads/library" in str(url):
+            raise ValueError("Đây là link trang tìm kiếm. Hãy dán link của một quảng cáo (có id=…) hoặc số ID thư viện ghi trên thẻ quảng cáo.")
+        raise ValueError("Hãy dán link quảng cáo Meta Ad Library (hoặc số ID thư viện), hoặc link bài viết/Reel Instagram.")
+    if importlib.util.find_spec("yt_dlp") is None:
+        raise ValueError("Máy này chưa có bộ tải video (yt-dlp). Cập nhật Studio hoặc chạy lại cài đặt rồi thử lại.")
+    with catalog_lock(data_root):
+        records = load(data_root)
+    if library_id:
+        item_id, site, hook = library_id, "Meta Ad Library", "Quảng cáo Meta " + library_id
+        existing = next((x for x in records if str(x.get("id")) == item_id), None)
+    else:
+        existing = next((x for x in records if source_info(x).get("sourceUrl") == source), None)
+        item_id = str(existing["id"]) if existing else str(int.from_bytes(hashlib.sha256(source.encode()).digest()[:12], "big"))
+        site, hook = "Instagram", "Instagram Reel " + source.rstrip("/").split("/")[-1]
+    previous = existing or (known if isinstance(known, dict) else None)
+    with tempfile.TemporaryDirectory() as temp:
+        folder = Path(temp)
+        # Một quảng cáo Meta có thể gồm nhiều video; quảng cáo ảnh thì vẫn lấy được tên page và nội dung.
+        extra, timeout = (["--ignore-no-formats-error", "--playlist-items", "1:6"], 180) if library_id else ([], 90)
+        errors = download(source, folder, extra, timeout)
+        infofiles = sorted(folder.glob("*.info.json"), key=lambda path: len(path.name))   # tên ngắn nhất = thông tin cả bài
+        info = json.loads(infofiles[0].read_text(encoding="utf-8")) if infofiles else {}
+        videos = []
+        for path in sorted(folder.glob("*.mp4")):
+            try:
+                inspect_media(path)
+            except (ValueError, KeyError, subprocess.SubprocessError):
+                continue
+            videos.append(path)
+        warning = ""
+        if not videos:
+            if "HTTP Error 429" in errors:
+                warning = f"{site} đang tạm chặn vì tải quá nhanh; link đã được lưu. Đợi vài phút rồi dán lại."
+            elif library_id and info and not info.get("formats") and info.get("_type") != "playlist":
+                warning = "Quảng cáo này không có video (có thể là quảng cáo ảnh); link đã được lưu."
+            else:
+                warning = f"{site} chưa cho tải video; link đã được lưu. Thử dán lại sau vài phút."
+        uploaded = info.get("upload_date") or ""
+        dated = bool(re.fullmatch(r"\d{8}", uploaded))
+        entry = {"id": item_id, "page": info.get("uploader") or info.get("channel") or site, "topic": "Khác", "status": "Unknown",
+                 "start": f"{uploaded[:4]}-{uploaded[4:6]}-{uploaded[6:8]}" if dated else date.today().isoformat(),
+                 "hook": (info.get("description") or info.get("title") or hook)[:1000],
+                 "note": f"Nhập từ link {site}; trạng thái quảng cáo chưa xác định." + ("" if dated else " Ngày hiển thị là ngày lưu."),
+                 "platform": "facebook" if library_id else "instagram", "sourceUrl": source,
+                 "media": [{"path": str(path)} for path in videos]}
+        if previous:   # nhập lại: giữ thông tin đã có, chỉ thay chỗ trước đó còn để tạm
+            placeholder = {"page": site, "hook": hook}
+            for key in ("page", "topic", "status", "start", "end", "variants", "hook", "cta", "note"):
+                if previous.get(key) not in (None, "") and previous[key] != placeholder.get(key):
+                    entry[key] = previous[key]
+        batch = folder / "batch.json"
+        batch.write_text(json.dumps([entry], ensure_ascii=False), encoding="utf-8")
         publish(batch, data_root)
-    return {'id': item_id, 'sourceUrl': source, 'downloaded': bool(media), 'warning': warning}
+    return {"id": item_id, "sourceUrl": source, "downloaded": bool(videos), "warning": warning}
 
 
 if __name__ == "__main__":
@@ -243,4 +298,4 @@ if __name__ == "__main__":
         result = publish(args.batch, args.data_root) if args.command == "publish" else public_catalog(args.data_root)
         print(json.dumps(result, ensure_ascii=False))
     except Exception as error:
-        parser.exit(1, "SPY: " + str(error) + "\n")
+        parser.exit(1, "Kho sáng tạo: " + str(error) + "\n")

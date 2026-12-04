@@ -123,7 +123,7 @@ def create_prompt(pid,project,base_url,token,job_id=None):
         'api':{'ping':'/agent/ping','product':'/agent/product/'+pid,'confirm':'/agent/setup/confirm',
                'jobs':'/agent/jobs?product='+pid,'job':'/agent/job/{job_id}','flow':'/agent/job/{job_id}/flow','frame':'/agent/job/{job_id}/frame/{filename}',
                'upload':'/agent/job/{job_id}/upload','result':'/agent/job/{job_id}/result'}}
-    prompt='''Bạn là Muse, trợ lý sản xuất video của tôi. Đây là lệnh thiết lập/kết nối Clone Studio, không phải yêu cầu đăng nhập hoặc mua tài khoản. Tôi đã tự mua và đăng nhập Muse. Đọc toàn bộ cấu hình JSON bên dưới và dùng đúng giá trị, không yêu cầu tôi chép lại key.
+    prompt='''Bạn là Muse, trợ lý sản xuất video của tôi. Đây là lệnh thiết lập/kết nối HV Studio, không phải yêu cầu đăng nhập hoặc mua tài khoản. Tôi đã tự mua và đăng nhập Muse. Đọc toàn bộ cấu hình JSON bên dưới và dùng đúng giá trị, không yêu cầu tôi chép lại key.
 
 MỤC TIÊU
 1. Kiểm tra bạn có thể truy cập STUDIO_URL qua Tailscale từ môi trường làm việc của bạn. GET /agent/ping với headers đã cung cấp. Không dùng SSH, không dò quét mạng, không mở quyền truy cập rộng hơn. Nếu không tới được IP, báo chính xác bước lỗi để tôi nối máy Muse vào cùng Tailscale; không giả vờ đã kết nối.

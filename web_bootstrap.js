@@ -1,4 +1,4 @@
-/* Clone Studio - hosted-UI bootstrap (injected at the very top of web/index.html by build_web.py).
+/* HV Studio - hosted-UI bootstrap (injected at the very top of web/index.html by build_web.py).
    The page is served from the company domain; everything heavy lives in the agent on this PC (default http://127.0.0.1:8780).
    - <base> points every relative URL ("/api/...", "/thumb/...", "/media/...") at the agent.
    - fetch/XHR to the agent carry the pairing token (X-Studio-Token).
@@ -51,10 +51,10 @@
       document.body.appendChild(box);
     }
     var t = {
-      missing: ["Chưa thấy Clone Studio Agent trên máy này",
-        "<ol><li>Cài agent (làm một lần)" + (CFG.setupUrl ? ': <a style="color:#8ab4ff" href="' + esc(CFG.setupUrl) + '" target="_blank">tải bộ cài</a>' : " - xem hướng dẫn của công ty") + ".</li><li>Chạy <b>Start-CloneStudio</b> trên Desktop. Nó mở lại trang này đã ghép cặp sẵn.</li><li>Quay lại đây, trang tự nhận khi agent chạy.</li></ol><p style='color:#9aa3c7'>Hoặc mở bản chạy hẳn trên máy: <a style='color:#8ab4ff' href='" + esc(AGENT) + "'>" + esc(AGENT) + "</a></p>"],
+      missing: ["Chưa thấy HV Studio Agent trên máy này",
+        "<ol><li>Cài agent (làm một lần)" + (CFG.setupUrl ? ': <a style="color:#8ab4ff" href="' + esc(CFG.setupUrl) + '" target="_blank">tải bộ cài</a>' : " - xem hướng dẫn của công ty") + ".</li><li>Chạy <b>Start-HVStudio</b> trên Desktop. Nó mở lại trang này đã ghép cặp sẵn.</li><li>Quay lại đây, trang tự nhận khi agent chạy.</li></ol><p style='color:#9aa3c7'>Hoặc mở bản chạy hẳn trên máy: <a style='color:#8ab4ff' href='" + esc(AGENT) + "'>" + esc(AGENT) + "</a></p>"],
       pair: ["Agent đang chạy nhưng trình duyệt này chưa ghép cặp",
-        "<p>Dùng <b>Start-CloneStudio</b> trên Desktop để mở Studio: nó mở trang web kèm mã ghép cặp của máy này.</p><p style='color:#9aa3c7'>" + esc(extra || "") + "</p>"],
+        "<p>Dùng <b>Start-HVStudio</b> trên Desktop để mở Studio: nó mở trang web kèm mã ghép cặp của máy này.</p><p style='color:#9aa3c7'>" + esc(extra || "") + "</p>"],
       old: ["Agent trên máy cần cập nhật",
         "<p>Phiên bản agent (" + esc(extra) + ") cũ hơn giao diện yêu cầu (" + esc(CFG.minAgent) + "). Chạy lại bộ cài hoặc <b>Studio.ps1 -Action Update</b> rồi tải lại trang.</p>"]
     }[kind];

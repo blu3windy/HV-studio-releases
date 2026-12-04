@@ -1,4 +1,4 @@
-"""AI helpers for Clone Studio: scene frames of the competitor video -> structured generation prompt / flow (via the local
+"""AI helpers for HV Studio: scene frames of the competitor video -> structured generation prompt / flow (via the local
 Claude Code CLI, i.e. the user's own login), and import of AI-generated media back into the library (category 'ai')."""
 import json
 import os
@@ -85,7 +85,7 @@ def product_id(body):
 def build_prompt(frames, dur, text, voice, notes, product=None):
     fl = "\n".join(f"- data/sframes/{f}" for f in frames)
     pid = product or studio_paths.DEFAULT_PRODUCT
-    context = product_text(pid) + '. Use the supplied authentic package photos; preserve package shape, label and proportions; never invent readable label text or promised results' 
+    context = product_text(pid) + '. Use the supplied authentic package photos; preserve package shape, label and proportions; never invent readable label text or promised results'
     return PROMPT.format(product_context=context, frames=fl, dur=dur, text=text or "(none readable)", voice=voice or "(none)", notes=notes or "(none)")
 
 

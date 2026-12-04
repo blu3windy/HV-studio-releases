@@ -6,6 +6,7 @@ on whatever machine the workspace is plugged into (server.load_lib).  IDs of alr
 import hashlib
 import json
 import os
+import subprocess
 import tempfile
 from argparse import ArgumentParser
 from concurrent.futures import ThreadPoolExecutor
@@ -71,6 +72,15 @@ def new_id(p):
     return hashlib.md5(("rel:" + norm_rel(rel_posix(p))).encode("utf-8")).hexdigest()[:16]
 
 
+def probe_duration(p):
+    try:
+        out = subprocess.run(["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "csv=p=0", p],
+                             capture_output=True, text=True, timeout=30).stdout
+        return float(out.strip() or 0)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return 0.0
+
+
 def one(p):
     h = new_id(p)
     th = os.path.join(THUMBS, h + ".jpg")
@@ -91,7 +101,9 @@ def one(p):
             n = cap.get(cv2.CAP_PROP_FRAME_COUNT)
             w = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH))
             hh = int(cap.get(cv2.CAP_PROP_FRAME_HEIGHT))
-            dur = n / fps if fps else 0
+            dur = n / fps if fps and n > 0 else 0
+            if dur <= 0:
+                dur = probe_duration(p)
             if not os.path.exists(th):
                 cap.set(cv2.CAP_PROP_POS_FRAMES, min(int(1.5 * fps), max(int(n) - 2, 0)))
                 ok, fr = cap.read()

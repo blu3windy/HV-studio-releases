@@ -1,6 +1,6 @@
-# Clone Studio — hướng dẫn cho AI khi người dùng muốn sửa / thêm tính năng
+# HV Studio — hướng dẫn cho AI khi người dùng muốn sửa / thêm tính năng
 
-Thư mục này là bản Clone Studio đã cài trên máy người dùng, đồng thời là một **repo Git**. Người dùng nói tiếng Việt,
+Thư mục này là bản HV Studio đã cài trên máy người dùng, đồng thời là một **repo Git**. Người dùng nói tiếng Việt,
 thường không biết code: làm hộ trọn gói, trả lời ngắn, không thuật ngữ.
 
 ## Cách sửa
@@ -27,7 +27,7 @@ Không dùng `git reset --hard`, không xoá nhánh của người dùng.
 | Giao diện đơn giản (trang chủ, kết quả, Kho tư liệu) | `easy.html`, `easy.css`, `easy.js`; API: `easy.py` |
 | Bản đầy đủ `/pro` | `index.html`, `studio-*.js` |
 | Server, route, dựng video | `server.py` (xuống dòng CRLF) |
-| Kho ý tưởng `/spy` | `spy.html`, `spy.js`, `spy_catalog.py`, `spy_clone.py`, `clone_study.py` |
+| Kho sáng tạo `/kho-sang-tao` | `spy.html`, `spy.js`, `spy_catalog.py`, `spy_clone.py`, `clone_study.py` |
 | Trang hướng dẫn | `huong-dan.html` |
 | Cập nhật app | `app_manager.py`, `user_repo.py` |
 | Skill cho AI đi kèm | `skills/`, `agent_kit.py` |

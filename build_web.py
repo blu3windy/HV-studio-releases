@@ -1,6 +1,6 @@
 """Build the hosted UI: one self-contained web/index.html (all studio-*.js inlined) that talks to the local agent.
 
-    python build_web.py [--out web] [--setup-url https://.../CloneStudio-Setup.zip] [--agent http://127.0.0.1:8780]
+    python build_web.py [--out web] [--setup-url https://.../HVStudio-Setup.zip] [--agent http://127.0.0.1:8780]
 
 Upload web/index.html to the company domain (any static host).  Nothing else is needed on the web side.
 """

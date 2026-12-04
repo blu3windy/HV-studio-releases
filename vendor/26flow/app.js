@@ -1401,6 +1401,8 @@
     for(const n of state.nodes)if(n.type==='generateVideo'&&seen.has(n.id)){delete n.data.asset;delete n.data.endFrame;n.data.status='idle'}
     return window.studioRunNodes([id]);
   };
+  // "Tạo video khác": giữ ảnh đã duyệt, bỏ video cũ để chạy lại
+  window.studioDropVideos=()=>{for(const n of state.nodes)if(n.type==='generateVideo'){delete n.data.asset;delete n.data.endFrame;n.data.status='idle'}};
   window.studioNodeStates=()=>state.nodes.filter(n=>['generateImage','generateVideo'].includes(n.type)).map(n=>({id:n.id,status:n.data.status,error:String(n.data.error||'').slice(0,200),ready:!!n.data.asset?.url}));
   window.studioJobs={};
   window.studioPrepareRun=async(targetId,only)=>{

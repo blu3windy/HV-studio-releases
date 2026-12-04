@@ -25,7 +25,7 @@ TOP_NOTES = {
     "OUTPUTS": "Video đã xuất (bản hoàn thiện).",
     "AI_GEN": "Ảnh/video do AI tạo.",
     "STAGED_FOOTAGE": "Clip tạm chờ phân loại.",
-    "PROJECTS": "Mã nguồn Clone Studio (clone-studio) và các dự án phụ.",
+    "PROJECTS": "Mã nguồn HV Studio (clone-studio) và các dự án phụ.",
     "DISTRIBUTION": "Bản cài cho đồng nghiệp (file DMG cho Mac).",
 }
 
@@ -106,13 +106,13 @@ def markdown(m):
     L.append(f"_Tạo tự động {m['generated']} trên máy {m['generated_on']} ({m['os']}). Tạo lại: `python PROJECTS/clone-studio/workspace_map.py`._\n")
     L.append("## Đây là gì\n")
     L.append("Thư mục này là kho làm video quảng cáo: tư liệu (video/ảnh) của các sản phẩm, nhạc, kho quảng cáo mẫu, "
-             "và chương trình **Clone Studio** (mã nguồn + dự án + thư viện). Có thể cắm ổ này vào Windows hoặc Mac, hoặc chép nguyên thư mục sang máy khác. "
+             "và chương trình **HV Studio** (mã nguồn + dự án + thư viện). Có thể cắm ổ này vào Windows hoặc Mac, hoặc chép nguyên thư mục sang máy khác. "
              "Mọi đường dẫn lưu trong dự án đều **tính từ thư mục này**, nên đổi ổ hay đổi máy vẫn mở được.\n")
     L.append("## Sản phẩm (tư liệu mỗi sản phẩm để riêng)\n")
     L.append("| Sản phẩm | Mã | Thư mục tư liệu | Video | Ảnh | Dung lượng |\n|---|---|---|---|---|---|")
     for pid, p in m["products"].items():
         L.append(f"| {p['label']} | `{pid}` | `{p['sources']}/` | {p['videos']:,} | {p['images']:,} | {gb(p['bytes'])} |")
-    L.append("\nClone Studio chặn việc lấy tư liệu của sản phẩm này đưa vào video của sản phẩm kia (lưu/xuất sẽ báo lỗi 409). "
+    L.append("\nHV Studio chặn việc lấy tư liệu của sản phẩm này đưa vào video của sản phẩm kia (lưu/xuất sẽ báo lỗi 409). "
              "Khi thêm clip mới, bỏ vào đúng thư mục sản phẩm.\n")
     for pid, p in m["products"].items():
         L.append(f"### {p['label']} — `{p['sources']}/`\n")
@@ -133,7 +133,7 @@ def markdown(m):
     L.append("- Video đã xuất bản hoàn thiện nằm ở `OUTPUTS/`.\n")
     L.append("## Chạy trên máy nào\n")
     L.append("- **Windows:** bấm đúp `MO-CLONE-STUDIO-WINDOWS.bat` (lần đầu tự cài Python/FFmpeg nếu thiếu).")
-    L.append("- **Mac (khuyên dùng):** cài `DISTRIBUTION/Clone-Studio-<số bản>.dmg` (kéo vào Applications, lần đầu chuột phải → Open). "
+    L.append("- **Mac (khuyên dùng):** cài `DISTRIBUTION/HV-Studio-<số bản>.dmg` (kéo vào Applications, lần đầu chuột phải → Open). "
              "App tự tìm ổ có thư mục `CreativeVideoFactory` rồi dùng tư liệu, dự án và kho mẫu ở đó. "
              "Có thể đổi kho bằng nút **Kho tư liệu** trên đầu trang.")
     L.append("- **Mac (không cài app):** `MO-CLONE-STUDIO-MAC.command`.")
@@ -146,7 +146,7 @@ def markdown(m):
     return "\n".join(L) + "\n"
 
 
-CLAUDE_MD = """# Workspace làm video quảng cáo (Clone Studio)
+CLAUDE_MD = """# Workspace làm video quảng cáo (HV Studio)
 
 Đọc `WORKSPACE-MAP.md` trước: nó mô tả thư mục, các sản phẩm (tư liệu TÁCH RIÊNG), cách chạy trên Windows/Mac.
 
@@ -158,8 +158,9 @@ CLAUDE_MD = """# Workspace làm video quảng cáo (Clone Studio)
 """
 
 
-# bản cũ từng tự ghi đoạn mở đầu này vào kho của người dùng; agent_kit gỡ nó đi
-OLD_CLAUDE_MD = CLAUDE_MD.replace("các sản phẩm (tư liệu TÁCH RIÊNG)", "hai sản phẩm (Fordyce / Kelo Scar, tư liệu TÁCH RIÊNG)")
+# bản cũ từng tự ghi các đoạn mở đầu này vào kho của người dùng; agent_kit gỡ chúng đi
+_TEN_CU = CLAUDE_MD.replace("(HV Studio)", "(Clone Studio)")   # trước khi app đổi tên
+OLD_CLAUDE_MDS = (_TEN_CU, _TEN_CU.replace("các sản phẩm (tư liệu TÁCH RIÊNG)", "hai sản phẩm (Fordyce / Kelo Scar, tư liệu TÁCH RIÊNG)"))
 
 
 def write(root, products=None):

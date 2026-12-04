@@ -1,9 +1,11 @@
-"""Mục "Xóa chữ": người dùng kéo video vào, Studio xóa chữ chèn trên hình. Mỗi lần một video (card đồ họa chỉ kham một).
+"""Mục "Tách" (trang /tach): người dùng kéo video/ảnh vào, Studio TÁCH CHỮ (xóa chữ chèn trên hình, kind "text") hoặc
+TÁCH NỀN (giữ người, nền trong suốt, kind "bg"). Mỗi lần một file (máy chỉ kham một việc nặng).
 
-Bộ xịn (PaddleOCR dò chữ + ProPainter lấp, cần card NVIDIA) là thư mục riêng ngoài app: biến CLONE_STUDIO_TEXT_ENGINE,
+Xóa chữ bộ xịn (PaddleOCR dò chữ + ProPainter lấp, cần card NVIDIA) là thư mục riêng ngoài app: biến CLONE_STUDIO_TEXT_ENGINE,
 "text_engine" trong studio_paths.json, hoặc ~/tools/text-removal (có venv/ và vsr/). Máy không có thì dùng bản nhanh
-(textengine/fast.py). Video gốc của người dùng không bị đụng tới: Studio làm trên bản chép trong data/erase/, kết quả
-chép thêm ra <kho>/OUTPUTS/XOA_CHU."""
+(textengine/fast.py); ảnh luôn dùng bản nhanh. Tách nền: textengine/cutout.py (mô hình u2net_human_seg, chạy CPU).
+File gốc của người dùng không bị đụng tới: Studio làm trên bản chép trong data/erase/, kết quả chép ra
+<kho>/OUTPUTS/XOA_CHU hoặc OUTPUTS/TACH_NEN rồi tự vào kho clip của sản phẩm (nhóm "Người tách nền" / "Khác")."""
 import importlib.util
 import io
 import json
@@ -28,6 +30,8 @@ JOBS_DIR = HERE / "data" / "erase"
 SCRIPTS = HERE / "textengine"
 LIMIT = 1024 * 1024 * 1024
 OUT_PARTS = ("OUTPUTS", "XOA_CHU")
+BG_PARTS = ("OUTPUTS", "TACH_NEN")
+KINDS = ("text", "bg")
 CODEC = ["-c:v", "libx264", "-crf", "18"]   # server đổi theo bộ mã hóa của máy (bind)
 LOCK = threading.RLock()
 LIVE = {}        # mã -> trạng thái đang chạy / đang chờ trong lần mở này
@@ -64,6 +68,21 @@ def best_mode():
     return "pro" if engine_dir() else "fast" if fast_ready() else ""
 
 
+def cutout_ready():
+    sys.path.insert(0, str(SCRIPTS))
+    try:
+        import cutout
+    finally:
+        sys.path.remove(str(SCRIPTS))
+    return importlib.util.find_spec("onnxruntime") is not None and cutout.model_path() is not None
+
+
+def mode_for(kind, image):
+    if kind == "bg":
+        return "cutout" if cutout_ready() else ""
+    return "fast" if image and fast_ready() else "" if image else best_mode()
+
+
 # ------------------------------------------------------------------ danh sách việc
 def folder(jid):
     if not re.fullmatch(r"[0-9a-f]{10}", str(jid)):
@@ -83,15 +102,17 @@ def save(job):
 
 
 def public(job):
-    out = {k: job.get(k) for k in ("id", "name", "state", "stage", "pct", "mode", "msg", "at", "kept")}
+    out = {k: job.get(k) for k in ("id", "name", "state", "stage", "pct", "mode", "msg", "at", "kept", "item")}
+    out.update(kind=job.get("kind", "text"), image=bool(job.get("image")))
     if job["id"] == CURRENT["id"]:   # chỉ báo xong sau khi hàng đợi đã ghi và nhả việc, không thì "Làm lại" bị từ chối
         out["state"] = "running"
     if out["state"] == "done":
         out["saved"] = job.get("saved", "")
+        out["file"] = Path(job.get("saved", "")).name
     return out
 
 
-def state():
+def state(kind=""):
     jobs = []
     with LOCK:
         for item in JOBS_DIR.iterdir() if JOBS_DIR.is_dir() else []:
@@ -102,20 +123,23 @@ def state():
             if job["state"] in ("queued", "running") and job["id"] not in LIVE:   # Studio tắt giữa chừng
                 job.update(state="error", msg="Studio đã tắt giữa chừng. Bấm Làm lại.")
                 save(job)
-            jobs.append(public(job))
-    mode = best_mode()
-    return {"mode": mode, "jobs": sorted(jobs, key=lambda j: -j["at"])}
+            if not kind or job.get("kind", "text") == kind:
+                jobs.append(public(job))
+    return {"mode": best_mode(), "image": fast_ready(), "bg": cutout_ready(), "jobs": sorted(jobs, key=lambda j: -j["at"])}
 
 
-def add(stream, length, filename):
+def add(stream, length, filename, kind="text", product=""):
     name = Path(urllib.parse.unquote(filename or "")).name
     suffix = Path(name).suffix.lower()
-    if suffix not in index_library.VID:
-        raise ValueError("Chọn một file video (MP4, MOV…).")
+    kind = kind if kind in KINDS else "text"
+    image = suffix in index_library.IMG
+    if suffix not in index_library.VID and not image:
+        raise ValueError("Chọn video (MP4, MOV…) hoặc ảnh (JPG, PNG).")
     if not 0 < length <= LIMIT:
-        raise ValueError("Video tối đa 1 GB.")
-    if not best_mode():
-        raise ValueError("Máy này chưa có bộ xóa chữ.")
+        raise ValueError("File tối đa 1 GB.")
+    mode = mode_for(kind, image)
+    if not mode:
+        raise ValueError("Máy này chưa có bộ tách nền." if kind == "bg" else "Máy này chưa có bộ xóa chữ.")
     jid = uuid.uuid4().hex[:10]
     work = folder(jid)
     work.mkdir(parents=True)
@@ -131,8 +155,8 @@ def add(stream, length, filename):
     except Exception:
         shutil.rmtree(work, ignore_errors=True)
         raise
-    job = {"id": jid, "name": name, "source": "in" + suffix, "at": time.time()}
-    queue(job, best_mode())
+    job = {"id": jid, "name": name, "source": "in" + suffix, "at": time.time(), "kind": kind, "image": image, "product": product}
+    queue(job, mode)
     return public(job)
 
 
@@ -158,9 +182,9 @@ def _work():
             if not job or job.get("cancel"):
                 continue
             CURRENT["id"] = jid
-            job.update(state="running", stage="Đang mở bộ xóa chữ…")
+            job.update(state="running", stage="Đang mở bộ tách nền…" if job["mode"] == "cutout" else "Đang mở bộ xóa chữ…")
         try:
-            (run_pro if job["mode"] == "pro" else run_fast)(job)
+            {"pro": run_pro, "cutout": run_cutout}.get(job["mode"], run_fast)(job)
         except Exception as error:  # noqa: BLE001 — một video lỗi không làm đứng hàng đợi
             if not job.get("cancel"):
                 job.update(state="error", msg=str(error)[:300])
@@ -246,19 +270,37 @@ def run_pro(job):
     finish(job, out)
 
 
+def app_python():
+    python = Path(sys.executable)
+    return python.with_name("python.exe") if python.name.lower() == "pythonw.exe" else python
+
+
+def out_path(job):
+    """File kết quả trong thư mục làm việc: video .mp4 (xóa chữ) / .webm trong suốt (tách nền), ảnh .png."""
+    ext = ".png" if job.get("image") else ".webm" if job.get("kind") == "bg" else ".mp4"
+    return folder(job["id"]) / ("out" + ext)
+
+
 def run_fast(job):
     work = folder(job["id"])
-    source, out = work / job["source"], work / "out.mp4"
+    source, out = work / job["source"], out_path(job)
     out.unlink(missing_ok=True)
-    python = Path(sys.executable)
-    if python.name.lower() == "pythonw.exe":
-        python = python.with_name("python.exe")
     env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1")
-    tail = stream(job, [str(python), "-u", str(SCRIPTS / "fast.py"), "--src", str(source), "--out", str(out), "--codec", json.dumps(CODEC)],
+    tail = stream(job, [str(app_python()), "-u", str(SCRIPTS / "fast.py"), "--src", str(source), "--out", str(out), "--codec", json.dumps(CODEC)],
                   env, [(r"^DO (\d+)/(\d+)", "Đang dò chữ…", 2, 60), (r"^XOA (\d+)/(\d+)", "Đang xóa chữ…", 60, 99)])
     if "KHONGCHU" in tail:
-        job.update(state="nothing", msg="Không thấy chữ chèn trên video này.")
+        job.update(state="nothing", msg="Không thấy chữ chèn trên " + ("ảnh" if job.get("image") else "video") + " này.")
         return
+    finish(job, out)
+
+
+def run_cutout(job):
+    work = folder(job["id"])
+    source, out = work / job["source"], out_path(job)
+    out.unlink(missing_ok=True)
+    env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1")
+    stream(job, [str(app_python()), "-u", str(SCRIPTS / "cutout.py"), "--src", str(source), "--out", str(out)],
+           env, [(r"^TACH (\d+)/(\d+)", "Đang tách người khỏi nền…", 2, 99)])
     finish(job, out)
 
 
@@ -266,15 +308,22 @@ def finish(job, out):
     if job.get("cancel"):
         return
     if not out.is_file() or not out.stat().st_size:
-        raise RuntimeError("Không tạo được video kết quả.")
-    target = paths.ROOT.joinpath(*OUT_PARTS)
+        raise RuntimeError("Không tạo được file kết quả.")
+    bg = job.get("kind") == "bg"
+    target = paths.ROOT.joinpath(*(BG_PARTS if bg else OUT_PARTS))
     target.mkdir(parents=True, exist_ok=True)
     stem = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", Path(job["name"]).stem)[:100].strip(" .") or "video"
-    saved, number = target / (stem + "_xoa_chu.mp4"), 2
+    tail = "_tach_nen" if bg else "_xoa_chu"
+    saved, number = target / (stem + tail + out.suffix), 2
     while saved.exists():
-        saved, number = target / f"{stem}_xoa_chu_{number}.mp4", number + 1
+        saved, number = target / f"{stem}{tail}_{number}{out.suffix}", number + 1
     shutil.copyfile(out, saved)
     job.update(state="done", stage="Xong", pct=100, saved=str(saved), msg="")
+    if job.get("product"):   # kết quả tự vào kho clip của sản phẩm để dùng lại trong video
+        try:
+            keep_job(job, job["product"])
+        except (ValueError, OSError) as error:
+            job["msg"] = "Chưa thêm được vào kho clip: " + str(error)[:160]
 
 
 # ------------------------------------------------------------------ nút trên giao diện
@@ -307,13 +356,13 @@ def retry(jid, mode=""):
         job = load(jid)
         if jid in LIVE:
             raise ValueError("Video này đang được xử lý.")
-    mode = mode if mode == "fast" and fast_ready() else best_mode()
+    mode = mode if mode == "fast" and fast_ready() and job.get("kind", "text") == "text" else mode_for(job.get("kind", "text"), job.get("image"))
     if not mode:
-        raise ValueError("Máy này chưa có bộ xóa chữ.")
+        raise ValueError("Máy này chưa có bộ tách nền." if job.get("kind") == "bg" else "Máy này chưa có bộ xóa chữ.")
     if not (folder(jid) / job["source"]).is_file():
         raise ValueError("Không còn video gốc. Kéo video vào lại nhé.")
-    job.pop("saved", None)
-    job.pop("kept", None)
+    for key in ("saved", "kept", "item"):
+        job.pop(key, None)
     queue(job, mode)
     return public(job)
 
@@ -328,8 +377,9 @@ def remove(jid):
 
 
 def video(jid, which):
+    """Đường dẫn file trước / sau (video hoặc ảnh) để trang xem lại."""
     job = load(jid)
-    path = folder(jid) / ("out.mp4" if which == "out" else job["source"])
+    path = out_path(job) if which == "out" else folder(jid) / job["source"]
     return str(path) if which == "in" or job["state"] == "done" else ""
 
 
@@ -342,20 +392,54 @@ def saved_file(jid):
 
 
 def keep(jid, product):
-    """Đưa video đã sạch chữ vào kho clip của sản phẩm đang chọn."""
-    import source_import
-    job, path = saved_file(jid)
-    headers = {"X-Filename": urllib.parse.quote(path.name),
-               "X-Media-Meta": urllib.parse.quote(json.dumps({"product": product, "cat": "other"}))}
-    with open(path, "rb") as stream_:
-        source_import.receive(stream_, path.stat().st_size, headers)
-    job["kept"] = True
+    """Đưa kết quả vào kho clip của sản phẩm đang chọn."""
+    job, _ = saved_file(jid)
+    keep_job(job, product)
     save(job)
     return {"ok": True}
 
 
-def open_folder(jid=""):
-    target = saved_file(jid)[1].parent if jid else paths.ROOT.joinpath(*OUT_PARTS)
+def keep_job(job, product):
+    import source_import
+    path = Path(job.get("saved") or "")
+    bg = job.get("kind") == "bg"
+    headers = {"X-Filename": urllib.parse.quote(path.name),
+               "X-Media-Meta": urllib.parse.quote(json.dumps({"product": product, "cat": "cutout" if bg else "other"}))}
+    with open(path, "rb") as stream_:
+        item = source_import.receive(stream_, path.stat().st_size, headers)
+    if bg:
+        checker_thumb(path, Path(index_library.THUMBS) / (item["id"] + ".jpg"))
+    job.update(kept=True, item=item["id"])
+
+
+def checker_thumb(path, thumb):
+    """Ảnh nhỏ trong kho: người trên nền ô cờ (đọc kênh trong suốt; ảnh nhỏ thường của video webm mất phần này)."""
+    import cv2
+    import numpy as np
+    if path.suffix.lower() == ".png":
+        rgba = cv2.imdecode(np.fromfile(str(path), np.uint8), cv2.IMREAD_UNCHANGED)
+    else:
+        raw = subprocess.run(["ffmpeg", "-v", "error", "-c:v", "libvpx-vp9", "-ss", "1", "-i", str(path), "-frames:v", "1",
+                              "-vf", "scale=180:-2", "-f", "rawvideo", "-pix_fmt", "bgra", "-"], capture_output=True,
+                             creationflags=NO_WINDOW).stdout
+        probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height",
+                                "-of", "csv=p=0", str(path)], capture_output=True, text=True, creationflags=NO_WINDOW).stdout
+        w, h = (int(v) for v in probe.strip().split(",")[:2])
+        th = int(180 * h / w) // 2 * 2
+        if len(raw) < 180 * th * 4:
+            return
+        rgba = np.frombuffer(raw[:180 * th * 4], np.uint8).reshape(th, 180, 4)
+    if rgba is None or rgba.ndim != 3 or rgba.shape[2] != 4:
+        return
+    rgba = cv2.resize(rgba, (180, int(180 * rgba.shape[0] / rgba.shape[1])))
+    yy, xx = np.indices(rgba.shape[:2])
+    board = np.where(((yy // 12 + xx // 12) % 2)[..., None] == 0, 236, 200).astype(np.float32).repeat(3, 2)
+    a = rgba[..., 3:4].astype(np.float32) / 255
+    cv2.imwrite(str(thumb), (rgba[..., :3] * a + board * (1 - a)).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 75])
+
+
+def open_folder(jid="", kind="text"):
+    target = saved_file(jid)[1].parent if jid else paths.ROOT.joinpath(*(BG_PARTS if kind == "bg" else OUT_PARTS))
     target.mkdir(parents=True, exist_ok=True)
     if os.name == "nt":
         os.startfile(target)  # noqa: S606 — thư mục do Studio tạo
@@ -375,5 +459,5 @@ def handle(action, body):
     if action == "keep":
         return keep(jid, str(body.get("product") or ""))
     if action == "open":
-        return open_folder(jid)
+        return open_folder(jid, str(body.get("kind") or "text"))
     raise ValueError("not found")

@@ -275,6 +275,8 @@ def check_products(project):
         walk(slot.get('clip'))
         for layer in slot.get('layers', []):
             walk(layer.get('clip'))
+        walk((slot.get('talkerView') or {}).get('clip'))
+    walk(project.get('talker'))
     walk(project.get('music'))
     walk(project.get('soundClips'))
     if foreign:

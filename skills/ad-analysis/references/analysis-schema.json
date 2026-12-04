@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Unified creative analysis v1.0 — Spy / Clone Studio / local file",
+  "title": "Unified creative analysis v1.0 — Kho sáng tạo / HV Studio / local file",
   "type": "object",
   "additionalProperties": false,
   "required": [

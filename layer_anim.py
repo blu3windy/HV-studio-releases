@@ -50,12 +50,23 @@ def eval_layer(L, t, base):
     return dict(base)
 
 
+def _alpha_video(path):
+    """Tên bộ giải mã giữ kênh trong suốt cho WebM có alpha (mục Tách nền), "" nếu không phải."""
+    if not path.lower().endswith(".webm"):
+        return ""
+    import subprocess
+    out = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=codec_name:stream_tags=alpha_mode",
+                          "-of", "default=nw=1", path], capture_output=True, text=True).stdout.lower()
+    return ("libvpx-vp9" if "vp9" in out else "libvpx") if "alpha_mode=1" in out else ""
+
+
 class _Src:
     """Sequential frame reader for a video (looping), or a single still image."""
 
     def __init__(self, path, in_t):
         self.img = None
         self.cap = None
+        self.pipe = None
         if path.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
             self.img = cv2.imdecode(np.fromfile(path, dtype=np.uint8), cv2.IMREAD_UNCHANGED)
             if self.img is None:
@@ -65,6 +76,16 @@ class _Src:
             if self.img.ndim == 2:
                 self.img = cv2.cvtColor(self.img, cv2.COLOR_GRAY2BGR)
             self.h, self.w = self.img.shape[:2]
+        elif _alpha_video(path):   # WebM trong suốt (mục Tách nền): cv2 bỏ kênh trong suốt, đọc qua ffmpeg
+            import subprocess
+            info = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,r_frame_rate",
+                                   "-of", "csv=p=0", path], capture_output=True, text=True).stdout.strip().split(",")
+            self.w, self.h = int(info[0]), int(info[1])
+            num, _, den = info[2].partition("/")
+            self.fps = float(num) / float(den or 1) or 30
+            self.in_t, self.cur, self.last = in_t, -1, None
+            self.pipe = subprocess.Popen(["ffmpeg", "-v", "error", "-c:v", _alpha_video(path), "-ss", f"{in_t:.3f}", "-i", path,
+                                          "-f", "rawvideo", "-pix_fmt", "bgra", "-"], stdout=subprocess.PIPE)
         else:
             self.cap = cv2.VideoCapture(path)
             self.fps = self.cap.get(cv2.CAP_PROP_FPS) or 30
@@ -78,6 +99,15 @@ class _Src:
     def frame(self, t):
         if self.img is not None:
             return self.img
+        if self.pipe:   # đọc lần lượt (render_frames đi tới, không lùi); hết video thì giữ khung cuối
+            target, size = int(t * self.fps), self.w * self.h * 4
+            while self.cur < target:
+                raw = self.pipe.stdout.read(size)
+                if len(raw) < size:
+                    break
+                self.last = np.frombuffer(raw, np.uint8).reshape(self.h, self.w, 4)
+                self.cur += 1
+            return self.last if self.last is not None else np.zeros((self.h, self.w, 4), np.uint8)
         target = int((self.in_t + t) * self.fps) % self.n
         if target < self.cur or self.cur < 0:
             self.cap.set(cv2.CAP_PROP_POS_FRAMES, target)
@@ -94,6 +124,9 @@ class _Src:
     def close(self):
         if self.cap:
             self.cap.release()
+        if self.pipe:
+            self.pipe.kill()
+            self.pipe.wait()
 
 
 def render_frames(L, outdir, W, H, fps, t0, t1, sw=None, sh=None):

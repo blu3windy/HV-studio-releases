@@ -9,8 +9,8 @@ chrome.action.onClicked.addListener(async () => {
   await chrome.tabs.create({ url });
 });
 
-/* ---- Clone Studio bridge (thêm vào 26Flow 0.5.2) ----
-   Trang Clone Studio (127.0.0.1 / localhost) gửi lệnh qua studio-page.js; service worker chuyển cho tab muse.ai đã đăng nhập
+/* ---- HV Studio bridge (thêm vào 26Flow 0.5.2) ----
+   Trang HV Studio (127.0.0.1 / localhost) gửi lệnh qua studio-page.js; service worker chuyển cho tab muse.ai đã đăng nhập
    (muse-bridge.js có sẵn) và trả kết quả về đúng khung trang. */
 const STUDIO_MUSE = ["https://muse.ai/*", "https://*.muse.ai/*"];
 const studioMuseTabs = () => chrome.tabs.query({ url: STUDIO_MUSE });
@@ -141,7 +141,7 @@ async function studioOp(m, sender) {
 
 chrome.runtime.onMessage.addListener((m, sender, send) => {
   if (!m || !m.op || !sender?.tab) return;   // tin nhắn khác của 26Flow (không có op) bỏ qua
-  if (!studioIsPage(sender)) { send({ ok: false, error: "Chỉ nhận lệnh từ Clone Studio." }); return; }
+  if (!studioIsPage(sender)) { send({ ok: false, error: "Chỉ nhận lệnh từ HV Studio." }); return; }
   if (m.op === "tabs.send") {   // lượt tạo ảnh/video lâu: báo nhận ngay, kết quả gửi lại sau cho đúng khung trang
     const a = m.args || {};
     if (!STUDIO_ALLOWED.has(a.message?.type)) { send({ ok: false, error: "Loại lệnh Muse không hợp lệ." }); return; }

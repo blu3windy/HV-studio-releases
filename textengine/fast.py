@@ -124,6 +124,31 @@ def remove(source, out, ffmpeg, codec):
     print("XONG", flush=True)
 
 
+IMAGES = (".jpg", ".jpeg", ".png", ".webp")
+
+
+def remove_image(source, out):
+    """Ảnh: dò một lần, không có khung lân cận để đối chiếu nên chỉ lọc chữ nằm ngang, dài."""
+    from rapidocr_onnxruntime import RapidOCR
+    picture = cv2.imdecode(np.fromfile(source, np.uint8), cv2.IMREAD_COLOR)
+    if picture is None:
+        raise SystemExit("Khong doc duoc anh.")
+    found, _ = RapidOCR()(picture, use_det=True, use_cls=False, use_rec=False)
+    boxes = [b[:4] for b in (box_of(p) for p in (found or [])) if abs(b[4]) <= MAX_ANGLE and b[2] - b[0] >= MIN_RATIO * (b[3] - b[1])]
+    print("DO 1/1", flush=True)
+    if not boxes:
+        print("KHONGCHU", flush=True)
+        return
+    height, width = picture.shape[:2]
+    mask = mask_for(0, {0: boxes}, width, height)
+    ok, data = cv2.imencode(os.path.splitext(out)[1] or ".png", fill(picture, mask))
+    if not ok:
+        raise SystemExit("Khong ghi duoc anh.")
+    data.tofile(out)
+    print("XOA 1/1", flush=True)
+    print("XONG", flush=True)
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument("--src", required=True)
@@ -133,4 +158,7 @@ if __name__ == "__main__":
     a = parser.parse_args()
     if os.path.abspath(a.src) == os.path.abspath(a.out):
         sys.exit("Dau ra trung file nguon.")
-    remove(a.src, a.out, a.ffmpeg, json.loads(a.codec))
+    if a.src.lower().endswith(IMAGES):
+        remove_image(a.src, a.out)
+    else:
+        remove(a.src, a.out, a.ffmpeg, json.loads(a.codec))

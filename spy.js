@@ -97,7 +97,7 @@ function card(ad){
  ${ad.note?'<div class="card-note">'+esc(ad.note)+'</div>':""}
  <div class="card-footer"><div class="card-meta"><span>Bắt đầu <strong>${formatDate(ad.start)}</strong></span><span title="CTA: ${esc(ad.cta||"Chưa ghi")}">CTA <strong>${esc(ad.cta||"Chưa ghi")}</strong></span></div>
  <div class="card-actions"><button class="primary open-ad" data-action="open" title="Xem quảng cáo ngay tại đây">Xem quảng cáo</button>
- <button class="vote-ad vote-up" data-action="save" aria-pressed="${saved}" aria-label="${saved?"Bỏ lưu ý tưởng":"Lưu ý tưởng"}" title="${saved?"Bỏ lưu khỏi kho ý tưởng":"Lưu vào kho ý tưởng"}">👍</button>
+ <button class="vote-ad vote-up" data-action="save" aria-pressed="${saved}" aria-label="${saved?"Bỏ lưu ý tưởng":"Lưu ý tưởng"}" title="${saved?"Bỏ lưu khỏi Kho sáng tạo":"Lưu vào Kho sáng tạo"}">👍</button>
  <button class="vote-ad vote-down" data-action="reject" aria-pressed="${inTrash}" aria-label="${inTrash?"Khôi phục quảng cáo":"Loại quảng cáo"}" title="${inTrash?"Khôi phục về bộ sưu tập":"Loại quảng cáo"}">👎</button>
  ${inTrash&&ad.custom?'<button class="delete-ad" data-action="delete" aria-label="Xóa vĩnh viễn quảng cáo" title="Xóa vĩnh viễn quảng cáo tự thêm">🗑</button>':""}</div></div></article>`;
 }
@@ -140,7 +140,7 @@ function updatePreviewVotes(){
  if(!previewAd)return;
  $("#previewLike").setAttribute("aria-pressed",String(state[previewAd.id]==="vault"));
  $("#previewReject").setAttribute("aria-pressed",String(state[previewAd.id]==="trash"));
- $("#previewLike").title=state[previewAd.id]==="vault"?"Bỏ lưu ý tưởng":"Lưu vào kho ý tưởng";
+ $("#previewLike").title=state[previewAd.id]==="vault"?"Bỏ lưu ý tưởng":"Lưu vào Kho sáng tạo";
  $("#previewReject").title=state[previewAd.id]==="trash"?"Khôi phục về Chờ duyệt":"Loại quảng cáo";
  updateCloneAction();
 }
@@ -274,18 +274,21 @@ form.onsubmit=event=>{
  }catch(error){$("#formError").textContent=error.message}
 };
 $("#exportButton").onclick=()=>{
- const blob=new Blob([JSON.stringify({ads:custom,state},null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="spy_ads_custom.json";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify("Đã xuất dữ liệu tự thêm và cách phân loại quảng cáo.");
+ const blob=new Blob([JSON.stringify({ads:custom,state},null,2)],{type:"application/json"}),url=URL.createObjectURL(blob),link=document.createElement("a");link.href=url;link.download="kho_sang_tao.json";link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);notify("Đã xuất dữ liệu tự thêm và cách phân loại quảng cáo.");
 };
 $("#importButton").onclick=()=>$("#importFile").click();
-$("#addInstagramLink").onclick=async()=>{
- const url=prompt("Dán link Reel hoặc bài viết Instagram:");if(!url?.trim())return;
- const button=$("#addInstagramLink");button.disabled=true;button.textContent="Đang lưu link…";
+$("#addLink").onclick=async()=>{
+ const url=prompt("Dán link quảng cáo Meta Ad Library (hoặc số ID thư viện), hoặc link Reel Instagram:")?.trim();if(!url)return;
+ // Quảng cáo đã có sẵn trong bộ sưu tập thì gửi kèm thông tin đang có, để lúc tải video không bị mất.
+ const libraryId=/^\d+$/.test(url)?url:/facebook\.com\/ads\/library/i.test(url)?url.match(/[?&]id=(\d+)/)?.[1]:null;
+ const known=libraryId?allAds().find(ad=>ad.id===libraryId):undefined;
+ const button=$("#addLink");button.disabled=true;button.textContent="Đang tải video…";
  try{
-  const response=await fetch("/api/spy/import-link",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url:url.trim()})});
+  const response=await fetch("/api/spy/import-link",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({url,known})});
   const result=await response.json();if(!response.ok||result.error)throw Error(result.error||"Không lưu được link.");
   persist(custom,{...state,[result.id]:"vault"});await refreshAgentCatalog();view="vault";render();
   notify(result.warning||"Đã tải video và lưu vào mục Đã lưu 👍.");
- }catch(error){notify(error.message)}finally{button.disabled=false;button.textContent="＋ Thêm link Instagram"}
+ }catch(error){notify(error.message)}finally{button.disabled=false;button.textContent="＋ Thêm từ link"}
 };
 $("#importFile").onchange=async event=>{
  const file=event.target.files[0];if(!file)return;

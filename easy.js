@@ -1,4 +1,4 @@
-/* Clone Studio - chế độ đơn giản. Chỉ gọi /api/easy/* và /api/library; bản đầy đủ nằm ở /pro. */
+/* HV Studio - chế độ đơn giản. Chỉ gọi /api/easy/* và /api/library; bản đầy đủ nằm ở /pro. */
 "use strict";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -25,7 +25,7 @@ function toast(msg, good) {
 const fail = e => toast(e.message || "Có lỗi, thử lại nhé.");
 const mmss = s => { s = Math.round(s); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0") };
 const niceName = n => {
-  let m = /^spy_(\d+)_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})/.exec(n); if (m) return `Làm theo mẫu ${m[1].slice(-4)} · ${m[4]}/${m[3]} ${m[5]}:${m[6]}`;
+  let m = /^(?:mau|spy)_(\d+)_(\d{4})(\d{2})(\d{2})_(\d{2})(\d{2})/.exec(n); if (m) return `Làm theo mẫu ${m[1].slice(-4)} · ${m[4]}/${m[3]} ${m[5]}:${m[6]}`;
   m = /^easy_clips_(\d{2})(\d{2})_(\d{2})(\d{2})/.exec(n); if (m) return `Từ clip của tôi · ${m[2]}/${m[1]} ${m[3]}:${m[4]}`;
   m = /^easy_\w+?_(\d{2})(\d{2})_(\d{2})(\d{2})/.exec(n); if (m) return `Làm theo mẫu · ${m[2]}/${m[1]} ${m[3]}:${m[4]}`;
   return n;
@@ -101,10 +101,9 @@ async function home() {
    <button class="big rec" id="c1" type="button"><span class="tagrec">Bắt đầu từ đây</span><span class="ico">🎬</span><b>Làm theo video mẫu</b><span>Chọn 1 video quảng cáo mẫu. Tool tự ghép clip của mình vào đúng nhịp.</span><span class="n" id="n1"></span></button>
    <button class="big" id="c2" type="button"><span class="ico">🎞️</span><b>Làm từ clip của mình</b><span>Chọn vài clip hoặc ảnh. Tool nối lại thành 1 video dọc.</span><span class="n" id="n2"></span></button>
    <button class="big" id="c3" type="button"><span class="ico">📁</span><b>Video đã làm</b><span>Xem lại, sửa tiếp hoặc tải về.</span><span class="n" id="n3"></span></button>
-   <button class="big" id="c4" type="button"><span class="ico">🧽</span><b>Xóa chữ trên video</b><span>Kéo video từ máy vào, tool tìm chữ chèn và xóa. File gốc giữ nguyên.</span></button>
+   <button class="big" id="c4" type="button"><span class="ico">◩</span><b>Tách nền / tách chữ</b><span>Kéo video hoặc ảnh vào: giữ người bỏ nền, hoặc xóa chữ chèn. Kết quả tự vào kho clip.</span></button>
   </div>`;
-  $("#c1").onclick = pickRef; $("#c2").onclick = pickClips; $("#c3").onclick = myVideos; $("#c4").onclick = () => eraseScreen();
-  dropZone(app, files => { if ($("#c4") && usable(files, VIDEO_TYPES).length) eraseScreen(files) });
+  $("#c1").onclick = pickRef; $("#c2").onclick = pickClips; $("#c3").onclick = myVideos; $("#c4").onclick = () => location.href = "/tach";
   homeInfo($("#c1")).catch(fail);
 }
 async function homeInfo(mark) {
@@ -260,7 +259,7 @@ async function openProject(name, fresh) {
   if (fresh || !pv) renderPreview(); else setPlayer(pv.url);
   if (st.project.preview && st.project.preview.final) st.finalFile = st.project.preview.final;
   drawFinal();
-  if (st.project.aiMode && !st.project.scenes.some(s => s.ai)) toast("Mẫu này là video AI. Bấm “⚡ Tự làm cả video” để Muse tạo lại.", true);
+  if (st.project.aiMode && !st.project.scenes.some(s => s.ai)) toast("Mẫu này là video AI. Bấm “✨ Dựng lại cả video bằng AI” để Muse tạo lại.", true);
 }
 function drawResult() {
   const p = st.project;
@@ -274,9 +273,9 @@ function drawResult() {
       <button class="pill ${p.audio === "none" ? "on" : ""}" data-a="none" type="button">Không tiếng</button></div>
     ${p.hasReference ? `<details class="aibox ${p.aiMode ? "rec" : ""}" ${p.aiMode ? "open" : ""}><summary>✨ Tạo cảnh bằng AI <span class="note">(không bắt buộc · cần tài khoản Muse)</span></summary>
       <p class="note" style="margin:8px 0">${p.aiMode ? "Video mẫu này là video AI — clip thật bên dưới chỉ là tạm. Hãy để Muse tạo lại các cảnh." : "Nếu video mẫu là video AI (không phải người thật quay), đừng dùng clip thật: để Muse tạo lại từng cảnh."}</p>
-      <div class="row"><button class="btn sm pri" id="aiAuto" type="button">⚡ Tự làm cả video</button><button class="btn sm" id="aiAll" type="button">✨ Xem kịch bản AI trước</button><label class="chk"><input type="checkbox" id="aiModeCb" ${p.aiMode ? "checked" : ""}> Mẫu này là video AI</label></div></details>` : ""}
+      <div class="row"><button class="btn sm pri" id="aiAll" type="button">✨ Dựng lại cả video bằng AI</button><label class="chk"><input type="checkbox" id="aiModeCb" ${p.aiMode ? "checked" : ""}> Mẫu này là video AI</label></div></details>` : ""}
     ${p.study ? `<div id="study">${studyBox(p.study)}</div>` : ""}
-    <h2>Từng cảnh (${p.scenes.length})</h2><p class="note" style="margin-top:-6px">Không ưng cảnh nào thì bấm “Đổi clip”${p.hasReference ? " hoặc “Tạo bằng AI”" : ""}. Có thể gõ chữ hiện trên video.</p>
+    <h2>Từng cảnh (${p.scenes.length})</h2><p class="note" style="margin-top:-6px">Không ưng cảnh nào thì bấm “Đổi clip”${p.hasReference ? " hoặc “Dựng lại bằng AI”" : ""}. Có thể gõ chữ hiện trên video.</p>
     <div class="scenes">${p.scenes.map(s => sceneRow(s)).join("")}</div></div></div>`;
   $("#bk").onclick = home;
   $("#again").onclick = () => edit({ action: "shuffle", slot: null });
@@ -291,7 +290,6 @@ function drawResult() {
     else pickOne(i);
   };
   const all = $("#aiAll"); if (all) all.onclick = () => aiDirector(p.scenes.map(s => s.i));
-  const auto = $("#aiAuto"); if (auto) auto.onclick = () => autoVideo();
   const cb = $("#aiModeCb"); if (cb) cb.onchange = async () => {
     try { const v = await api("/api/easy/ai-mode", { name: p.name, on: cb.checked }); st.project.aiMode = v.aiMode; toast(v.aiMode ? "Đã đánh dấu: mẫu này là video AI." : "Đã bỏ đánh dấu.", true); const bx = $(".aibox"); if (bx) bx.classList.toggle("rec", !!v.aiMode) } catch (e) { cb.checked = !cb.checked; fail(e) }
   };
@@ -367,12 +365,12 @@ function showPrompt(text, title) {
 function aiTag(s) {
   const a = s.ai; if (!a) return "";
   if (a.outputs.some(o => o.using)) return `<span class="aitag on">✔ Đang dùng cảnh AI</span>`;
-  if (a.outputs.length) return `<span class="aitag got">✨ Có ${a.outputs.length} kết quả AI — bấm “AI” để chọn</span>`;
-  if (a.problem) return `<span class="aitag" style="background:var(--bad);color:#fff">⚠ Muse chưa tạo được — bấm “Tạo bằng AI” để thử lại</span>`;
+  if (a.outputs.length) return `<span class="aitag got">✨ Có ${a.outputs.length} kết quả AI — bấm “Dựng lại bằng AI” để chọn</span>`;
+  if (a.problem) return `<span class="aitag" style="background:var(--bad);color:#fff">⚠ Muse chưa tạo được — bấm “Dựng lại bằng AI” để thử lại</span>`;
   return `<span class="aitag wait">⏳ Đã gửi Muse, đang chờ…</span>`;
 }
 function sceneRow(s) {
-  const ai = st.project.hasReference ? `<button class="btn sm ai" data-act="ai" data-i="${s.i}" type="button">✨ Tạo bằng AI</button>` : "";
+  const ai = st.project.hasReference ? `<button class="btn sm ai" data-act="ai" data-i="${s.i}" type="button">✨ Dựng lại bằng AI</button>` : "";
   return `<div class="scene"><img src="${esc(s.thumb)}" alt=""><div><div class="t">Cảnh ${s.i + 1} · ${(s.b - s.a).toFixed(1)} giây <span id="at${s.i}">${aiTag(s)}</span></div><div id="ref${s.i}">${st.project.study ? refLine(s.i) : ""}</div>
    <input data-i="${s.i}" maxlength="140" placeholder="Chữ hiện trên video (có thể để trống)" value="${esc(s.text)}">
    <div class="row"><button class="btn sm" data-act="swap" data-i="${s.i}" type="button">🔀 Đổi clip</button><button class="btn sm" data-act="pick" data-i="${s.i}" type="button">Chọn clip…</button>${s.b - s.a >= 1 ? `<button class="btn sm" data-act="split" data-i="${s.i}" type="button">✂ Tách cảnh</button>` : ""}${ai}</div></div></div>`;
@@ -394,8 +392,8 @@ function splitScene(i) {
 let aiT = null;
 function stopAi() { clearInterval(aiT); aiT = null }
 function aiPending() { return st.project && st.project.scenes.some(s => s.ai && !s.ai.finished) }
-function startAiPoll(onTick) {   // every 5 s while some scene waits for Muse; only the small status tags are redrawn (the player keeps playing)
-  stopAi(); if (!aiPending() && !onTick) return;
+function startAiPoll() {   // every 5 s while some scene waits for Muse; only the small status tags are redrawn (the player keeps playing)
+  stopAi(); if (!aiPending()) return;
   aiT = setInterval(async () => {
     if (!st.project) return stopAi();
     try {
@@ -403,161 +401,29 @@ function startAiPoll(onTick) {   // every 5 s while some scene waits for Muse; o
       if (!st.project || v.name !== st.project.name) return;
       st.project.scenes = v.scenes; st.project.aiMode = v.aiMode;
       st.project.scenes.forEach(s => { const el = $("#at" + s.i); if (el) el.innerHTML = aiTag(s) });
-      if (onTick) onTick();
-      if (!aiPending() && !onTick) stopAi();
+      if (!aiPending()) stopAi();
     } catch (e) { }
   }, 5000);
 }
-async function aiDirector(idxs) {
-  const p = st.project, single = idxs.length === 1, i0 = idxs[0];
-  modal(`<h3>✨ Dựng lại ${single ? "cảnh " + (i0 + 1) : "tất cả " + idxs.length + " cảnh"} bằng AI</h3>
-   <ol class="how" style="margin:0 0 12px"><li><b>1</b><span><em>AI bạn chọn</em> viết prompt vào flow</span></li><li><b>2</b><span><em>Flow 26Flow</em> — bạn xem/sửa rồi bấm Chạy</span></li><li><b>3</b><span><em>Muse</em> tạo ảnh → video, Studio tự nhận file về</span></li></ol>
-   <div id="aiPre"></div><div class="aiframes" id="aiFr"></div>
-   <p class="note" style="margin:12px 0 6px">Muốn làm khác đi thế nào? (không bắt buộc — để trống thì AI tự quyết theo cảnh mẫu)</p>
-   <textarea class="search" id="aiNotes" rows="3" style="max-width:none;width:100%" placeholder="Ví dụ: người dẫn là bác sĩ nữ, ánh sáng ấm, cầm tuýp thuốc gần camera"></textarea>
-   <div class="chips" id="aiChips">${["Giữ đúng bố cục mẫu", "Ánh sáng sáng, sạch", "Cận cảnh hơn", "Chuyển động chậm, êm", "Người dẫn khác"].map(t => `<button class="chip" type="button">${t}</button>`).join("")}</div>
-   <p class="note" style="margin:14px 0 6px">Chọn AI viết prompt (chạy ngay trên máy này):</p>
-   <div class="agents" id="aiAgents"><span class="note">Đang kiểm tra AI trên máy…</span></div>
-   <div class="row"><button class="btn pri" id="aiGo" type="button" disabled>✨ Tạo flow</button><button class="btn" id="cl" type="button">Đóng</button></div>
-   <div id="aiAfter"></div>`);
-  $("#cl").onclick = closeModal;
-  $("#aiChips").onclick = e => { const b = e.target.closest(".chip"); if (!b) return; const t = $("#aiNotes"); t.value = (t.value.trim() ? t.value.trim() + ". " : "") + b.textContent };
-  if (single) api("/api/easy/ai-frames?name=" + encodeURIComponent(p.name) + "&slot=" + i0).then(r => { const f = $("#aiFr"); if (f) f.innerHTML = r.frames.map(u => `<img src="${esc(u)}" alt="">`).join("") }).catch(() => { });
-  api("/api/easy/ai-ready").then(r => {
-    const pre = $("#aiPre"); if (!pre) return;
-    if (!r.ready) { pre.innerHTML = `<div class="empty" style="margin-bottom:12px">Sản phẩm này chưa được thiết lập cho AI.<br><span class="note">${esc(r.why)}</span><br><span class="note">Thiết lập một lần ở <b>Nâng cao → ⚙ Cài đặt → Muse</b>. Không dùng AI vẫn làm video bình thường.</span></div>`; $("#aiGo").disabled = true }
-  }).catch(() => { });
-  const showAgents = () => {
-    const host = $("#aiAgents"); if (!host) return;
-    const saved = lsGet("studioAiAgent"), ready = agentList.filter(a => a.state === "ready"), pick = (ready.find(a => a.id === saved) || ready[0] || {}).id;
-    host.innerHTML = agentList.map(a => `<label class="agent ${a.state}"><input type="radio" name="aiAgent" value="${a.id}" ${a.state === "ready" ? "" : "disabled"} ${a.id === pick ? "checked" : ""}><b>${esc(a.label)}</b><span class="note">${a.state === "ready" ? "sẵn sàng" : esc(a.hint)}</span>${a.state === "login" ? `<button class="btn sm" type="button" data-connect="${a.id}">Kết nối</button>` : ""}</label>`).join("");
-    host.onclick = e => { const c = e.target.closest("[data-connect]"); if (c) { e.preventDefault(); connectAgent(c.dataset.connect, () => host.isConnected, showAgents) } };
-    if (!ready.length) host.insertAdjacentHTML("beforeend", `<p class="note" style="grid-column:1/-1">Máy này chưa có AI nào dùng được. Cài và kết nối ít nhất 1 trong 3.</p>`);
-    else $("#aiGo").disabled = !!$("#aiPre .empty");
-  };
-  api("/api/easy/ai-agents").then(r => { agentList = r.agents; showAgents() }).catch(() => { const h = $("#aiAgents"); if (h) h.textContent = "Không kiểm tra được AI trên máy." });
-  $("#aiGo").onclick = async () => {
-    const pickEl = document.querySelector('input[name="aiAgent"]:checked'); if (!pickEl) return toast("Chọn 1 AI trước.");
-    const b = $("#aiGo"); b.disabled = true; b.textContent = "Đang giao cho AI…"; lsSet("studioAiAgent", pickEl.value);
-    try {
-      const r = await api("/api/easy/ai-plan", { name: p.name, slots: idxs, notes: $("#aiNotes").value, agent: pickEl.value });
-      const label = pickEl.parentElement.querySelector("b").textContent;
-      const after = $("#aiAfter"); after.innerHTML = `<p class="note" id="aiPlanMsg" style="margin-top:14px"><span class="spin" style="width:14px;height:14px;display:inline-block;vertical-align:-2px"></span> ${esc(label)} đang xem cảnh và viết prompt… (thường 20–90 giây)</p><div id="aiRes"></div>`;
-      for (; ;) {
-        await new Promise(ok => setTimeout(ok, 2000));
-        if (!$("#aiPlanMsg")) return;   // đóng hộp thì thôi theo dõi (AI vẫn chạy nền)
-        const s = await api("/api/easy/ai-plan-status?task=" + r.task);
-        if (s.state === "running") { $("#aiPlanMsg").lastChild.textContent = ` ${s.message} (${s.seconds}s)`; continue }
-        if (s.state === "error") { b.disabled = false; b.textContent = "✨ Tạo lại flow"; $("#aiPlanMsg").innerHTML = `⚠ ${esc(s.message)}`; return }
-        b.textContent = "✔ Flow đã sẵn sàng";
-        $("#aiPlanMsg").outerHTML = `<div class="empty" style="margin-top:14px;text-align:left">✔ ${esc(s.message)}${s.summary ? `<br><span class="note">${esc(s.summary)}</span>` : ""}</div>
-          <div class="empty" style="margin-top:10px;text-align:left">ℹ Dùng Chrome đã cài tiện ích 26Flow, mở sẵn một tab muse.ai đã đăng nhập (Muse chỉ chạy với mạng Mỹ). Bấm Chạy là Studio tự gửi từng cảnh sang Muse.</div>
-          <div class="row" style="margin-top:12px"><button class="btn pri" id="aiOpenFlow" type="button">▶ Mở flow &amp; chạy bằng Muse</button></div>
-          <p class="note">Trong flow: xem/sửa prompt từng node, rồi bấm <b>Chạy bằng Muse</b>. Ảnh/video tự về đây để bạn duyệt.</p><div id="aiRes"></div>`;
-        $("#aiOpenFlow").onclick = () => openFlow(i0, s.scope);
-        const draw = () => aiResults(idxs); draw(); startAiPoll(draw);
-        return;
-      }
-    } catch (e) { b.disabled = false; b.textContent = "✨ Tạo flow"; fail(e) }
-  };
-}
-/* ⚡ Một nút ra video: AI viết flow → canvas tự chạy Muse → gắn clip vào từng cảnh → xuất 1080p. */
-let auto = null;   // lượt đang chạy: { name, scope, idxs }
-function autoBox(html) { if (!$("#autoMsg")) modal(`<h3>⚡ Tự làm cả video</h3><div id="autoMsg"></div><div class="row" style="margin-top:14px"><button class="btn" id="cl" type="button">Ẩn</button></div>`); $("#autoMsg").innerHTML = html; $("#cl").onclick = () => { if (auto) auto.hidden = true; closeModal() } }
-const autoWait = t => { if (auto && auto.hidden) return; autoBox(`<p><span class="spin" style="width:14px;height:14px;display:inline-block;vertical-align:-2px"></span> ${esc(t)}</p>`) };
-function autoFail(why) {
-  const a = auto; auto = null; $("#studioFlowDlg")?.close();
-  autoBox(`<div class="empty" style="text-align:left;border-color:var(--warn)">⚠ ${esc(why)}</div>${a && a.scope ? `<div class="row" style="margin-top:12px"><button class="btn pri" id="autoMore" type="button">⚡ Chạy tiếp phần còn thiếu</button></div>` : ""}`);
-  const m = $("#autoMore"); if (m) m.onclick = () => { auto = a; closeModal(); openFlow(a.idxs[0], a.scope, true) };
-}
-async function autoVideo() {
-  if (auto) { auto.hidden = false; const d = $("#studioFlowDlg"); if (auto.scope && d && !d.open) d.showModal(); return toast("Đang có 1 lượt tự động chạy.") }
-  const p = st.project, idxs = p.scenes.map(s => s.i);
-  auto = { name: p.name, idxs, scope: null };
-  try {
-    autoWait("Kiểm tra hồ sơ sản phẩm và AI…");
-    const ready = await api("/api/easy/ai-ready"); if (!ready.ready) return autoFail("Hồ sơ sản phẩm chưa sẵn sàng: " + ready.why);
-    const agents = (await api("/api/easy/ai-agents")).agents.filter(a => a.state === "ready"), saved = lsGet("studioAiAgent");
-    const agent = agents.find(a => a.id === saved) || agents[0]; if (!agent) return autoFail("Máy này chưa có AI nào đăng nhập (Claude / Codex / Antigravity).");
-    const r = await api("/api/easy/ai-plan", { name: p.name, slots: idxs, notes: "", agent: agent.id });
-    for (; ;) {
-      const s = await api("/api/easy/ai-plan-status?task=" + r.task);
-      if (s.state === "error") return autoFail(s.message);
-      if (s.state !== "running") { auto.scope = s.scope; break }
-      autoWait(`1/3 · ${agent.label} đang viết flow… (${s.seconds}s)`);
-      await new Promise(ok => setTimeout(ok, 2000));
-    }
-    closeModal(); openFlow(idxs[0], auto.scope, true);
-  } catch (e) { autoFail(e.message) }
-}
-async function autoFinish(m) {
-  const a = auto; if (!a) return;
-  if (!m.ok) return autoFail(`Muse mới xong ${m.done}/${m.total} node. ${m.message}`);
-  try {
-    $("#studioFlowDlg")?.close();
-    if (!st.project || st.project.name !== a.name) await openProject(a.name);
-    autoWait("3/3 · Gắn clip vào từng cảnh…");
-    let v;
-    for (let t = 0; t < 30; t++) {
-      v = await api("/api/easy/ai?name=" + encodeURIComponent(a.name));
-      if (a.idxs.every(i => v.scenes[i].ai && v.scenes[i].ai.outputs.some(o => !o.img))) break;
-      await new Promise(ok => setTimeout(ok, 2000));
-    }
-    for (const i of a.idxs) {
-      const out = v.scenes[i].ai?.outputs.find(o => !o.img);
-      if (!out) return autoFail(`Cảnh ${i + 1} chưa thấy video trong thư viện.`);
-      st.project = await api("/api/easy/ai-use", { name: a.name, slot: i, output: out.id });
-    }
-    st.finalFile = null; stopAi(); drawResult(); drawFinal();
-    autoWait("3/3 · Đang xuất video 1080p…");
-    let j;
-    for (let tries = 0; tries < 60; tries++) {
-      try { j = await runJob("final", x => autoWait(`3/3 · Đang xuất video 1080p… ${x.pct || 0}%`)); break }
-      catch (e) { if (e.status === 409 && /đang làm|đang render/i.test(e.message)) { await new Promise(ok => setTimeout(ok, 2500)); continue } throw e }
-    }
-    if (!j) return autoFail("Việc xuất video bị ngắt. Bấm “Xuất video đẹp”.");
-    auto = null; st.finalFile = { url: j.url, name: j.url.split("/").pop(), check: j.textCheck }; closeModal(); drawFinal(); setPlayer(j.url); overlay(""); toast("⚡ Xong! Video đã xuất, bấm Tải về.", true);
-  } catch (e) { autoFail(e.message) }
-}
-
-/* Canvas 26Flow (nhúng) — Chạy ở đây = Studio đẩy từng node sang Muse qua tiện ích 26Flow trong Chrome Profile 13, file về lại Studio. */
-async function openFlow(scene, scope, autoRun) {
-  try {
-    const c = await api("/api/muse/product");
-    let d = $("#studioFlowDlg");
-    if (!d) {
-      d = document.createElement("dialog"); d.id = "studioFlowDlg"; d.className = "flowdlg";
-      d.innerHTML = `<header><strong id="sfTitle">26Flow</strong><small>AI viết prompt → bạn chỉnh → Muse tạo ảnh/video</small><span id="sfMsg" class="note"></span><button class="btn" id="sfClose" type="button">✕ Đóng</button></header><iframe id="sfFrame" title="Canvas 26Flow" allow="clipboard-write"></iframe>`;
-      document.body.append(d);
-      $("#sfClose").onclick = () => d.close();
-      window.addEventListener("message", async ev => {
-        const f = $("#sfFrame"); if (!f || ev.source !== f.contentWindow || !ev.data || ev.data.type !== "studio26flow") return;
-        const m = ev.data;
-        if (m.action === "auto") autoFinish(m);
-        else if (m.action === "error") $("#sfMsg").textContent = m.message;
-        else if (m.action === "save") { try { await api("/api/ai/flow/save", { project: m.project, scope: m.scope, flow: m.flow }); $("#sfMsg").textContent = "Đã lưu flow." } catch (e) { $("#sfMsg").textContent = e.message } }
-      });
-    }
-    const url = new URL("/26flow/app.html", location.href);
-    for (const [k, v] of Object.entries({ project: st.project.name, scope, product: c.product_id, context: c.context_hash, scene, parent_origin: location.origin })) url.searchParams.set(k, v);
-    $("#sfTitle").textContent = "26Flow · " + c.name + " · " + (scope === "all" ? "Cả video" : "Cảnh " + (scene + 1));
-    if (autoRun) url.searchParams.set("auto", "1");
-    $("#sfMsg").textContent = autoRun ? "2/3 · Muse tạo ảnh trước, bạn duyệt 1 lần, rồi tự tạo video và xuất." : ""; $("#sfFrame").src = url.href; d.showModal();
-  } catch (e) { if (autoRun) autoFail(e.message); else fail(e) }
-}
-function aiResults(idxs) {
-  const host = $("#aiRes"); if (!host) return stopAi();
-  const rows = idxs.map(i => st.project.scenes[i]).filter(s => s && s.ai);
-  const stuck = rows.filter(s => !s.ai.outputs.length && s.ai.problem);
-  const waiting = rows.filter(s => !s.ai.outputs.length).length;
-  host.innerHTML = stuck.map(s => `<div class="empty" style="margin:10px 0;border-color:var(--warn);text-align:left">⚠ <b>Cảnh ${s.i + 1}:</b> ${esc(s.ai.problem)}<br><span class="note">Đóng hộp này, bấm “✨ Tạo bằng AI” ở cảnh đó và ghi hướng khác (ví dụ: “tay cầm tuýp trên nền trơn”).</span></div>`).join("") + (waiting ? `<p class="note">⏳ Đang chờ Muse… (${rows.length - waiting}/${rows.length} cảnh đã có kết quả)</p>` : `<p class="note">✔ Muse đã gửi kết quả cho cả ${rows.length} cảnh. Xem rồi bấm “Dùng cho cảnh này”.</p>`) +
-    rows.filter(s => s.ai.outputs.length).map(s => `<h2 style="font-size:17px;margin:14px 0 6px">Cảnh ${s.i + 1}</h2><div class="grid" style="grid-template-columns:repeat(auto-fill,minmax(120px,1fr))">${s.ai.outputs.map(o => `<div><img class="pic" style="width:100%;aspect-ratio:9/16;object-fit:cover;border-radius:10px" src="${esc(o.thumb)}" alt=""><div class="note">${o.img ? "Ảnh" : "Video " + (o.dur ? o.dur.toFixed(1) + " giây" : "")}</div>
-      <button class="btn sm ${o.using ? "ok" : "pri"}" data-use="${s.i}|${esc(o.id)}" type="button" ${o.using ? "disabled" : ""}>${o.using ? "✔ Đang dùng" : "Dùng cho cảnh này"}</button></div>`).join("")}</div>`).join("");
-  host.onclick = async e => {
-    const b = e.target.closest("button[data-use]"); if (!b) return; const [slot, output] = b.dataset.use.split("|"); b.disabled = true;
-    try { const v = await api("/api/easy/ai-use", { name: st.project.name, slot: +slot, output }); st.project = v; st.finalFile = null; stopAi(); closeModal(); drawResult(); drawFinal(); renderSoon(); toast("Đã dùng cảnh AI. Đang dựng lại…", true) }
-    catch (err) { b.disabled = false; fail(err) }
-  };
+/* Cả hộp thoại nằm ở studio-ai-scene.js; ở đây chỉ nối dự án đang mở vào. */
+function aiDirector(idxs) {
+  const name = st.project.name, product = st.product, mine = () => st.project && st.project.name === name;
+  StudioAI.open({
+    project: name, product, scenes: idxs,
+    async onJobs() {
+      if (!mine()) return;
+      const v = await api("/api/easy/ai?name=" + encodeURIComponent(name));
+      if (!mine()) return;
+      st.project.scenes = v.scenes; v.scenes.forEach(s => { const el = $("#at" + s.i); if (el) el.innerHTML = aiTag(s) }); startAiPoll();
+    },
+    async apply(scene, output) { const v = await api("/api/easy/ai-use", { product, name, slot: scene.i, output }); if (mine()) st.project = v },
+    applied() {
+      if (!mine()) return toast("Đã gắn video AI vào dự án.", true);
+      st.finalFile = null; stopAi(); drawResult(); drawFinal(); renderSoon(); toast("Đã dùng video AI. Đang dựng lại bản xem thử…", true);
+    },
+    connect: connectAgent,
+    setup() { location.href = "/pro#muse" }
+  });
 }
 function pickOne(i) {
   cp.sel = []; cp.q = ""; cp.cat = ""; cp.kind = "";
@@ -650,77 +516,6 @@ async function myVideos() {
   };
 }
 
-/* ---------- xóa chữ trên video ---------- */
-const ERASE_NOTE = { pro: "✓ Dùng bộ xóa chữ xịn trên card đồ họa. Làm kỹ nên chậm: video 15 giây mất khoảng 10 phút.", fast: "Máy này chưa có bộ xóa chữ xịn: đang dùng bản nhanh, chỗ xóa hơi mờ.", "": "Máy này chưa xóa chữ được." };
-let eraseT = null;
-function eraseScreen(files) {
-  stopPolling(); closeModal(); st.project = null; app.onclick = null;
-  app.innerHTML = `<button class="back" type="button" id="bk">← Quay lại</button><h1>Xóa chữ trên video</h1><p class="sub">Tool tự tìm chữ chèn trên video và xóa. File gốc trên máy bạn giữ nguyên.</p>
-   <div class="drop" id="erDrop"><button class="btn pri" type="button" id="erAdd">➕ Chọn video</button><p class="note">hoặc kéo thả video vào đây, thả nhiều cái cũng được</p><p class="note" id="erUp"></p></div>
-   <p class="note" id="erMode" style="margin:0 0 12px"></p><div class="list" id="erList"></div>`;
-  $("#bk").onclick = home;
-  $("#erAdd").onclick = () => chooseFiles(VIDEO_TYPES, true, eraseAdd);
-  dropZone(app, list => { if ($("#erDrop")) eraseAdd(list) });
-  $("#erList").onclick = eraseClick;
-  eraseRefresh();
-  if (files && files.length) eraseAdd(files);
-}
-async function eraseAdd(files) {
-  const list = usable(files, VIDEO_TYPES), msg = $("#erUp");
-  if (!list.length) return files.length && toast("Hãy chọn file video (MP4, MOV…).");
-  for (const [k, f] of list.entries()) {
-    const say = p => { msg.textContent = `Đang chép ${k + 1}/${list.length}: ${f.name} · ${p}%` }; say(0);
-    try { await sendFile("/api/easy/erase-upload", f, {}, say); eraseRefresh() } catch (e) { toast(`${f.name}: ${e.message}`) }
-  }
-  msg.textContent = "";
-}
-async function eraseRefresh() {
-  const host = $("#erList"); if (!host) return;
-  clearTimeout(eraseT);
-  let d;
-  try { d = await api("/api/easy/erase") } catch (e) { if (host.isConnected) eraseT = setTimeout(eraseRefresh, 3000); return }
-  if (!host.isConnected) return;
-  clearTimeout(eraseT);
-  $("#erMode").textContent = ERASE_NOTE[d.mode]; $("#erAdd").disabled = !d.mode;
-  const ids = new Set(d.jobs.map(j => j.id));
-  [...host.children].forEach(el => { if (!ids.has(el.dataset.id)) el.remove() });
-  d.jobs.forEach((j, i) => {   // chỉ vẽ lại thẻ đổi trạng thái: video đang xem không bị giật về đầu
-    const sign = `${j.state}|${j.mode}|${j.kept ? 1 : 0}`;
-    let el = host.querySelector(`[data-id="${j.id}"]`);
-    if (!el || el.dataset.sign !== sign) {
-      const fresh = document.createElement("div"); fresh.className = "er"; fresh.dataset.id = j.id; fresh.dataset.sign = sign; fresh.innerHTML = eraseCard(j);
-      if (el) el.replaceWith(fresh); else host.insertBefore(fresh, host.children[i] || null);
-      el = fresh;
-    }
-    const stage = el.querySelector("[data-f=stage]"), bar = el.querySelector(".erbar i");
-    if (stage) stage.textContent = j.state === "running" ? `${j.stage} ${j.pct}%` : j.state === "queued" ? "Đang xếp hàng…" : j.msg || "";
-    if (bar) bar.style.width = j.pct + "%";
-  });
-  if (d.jobs.some(j => j.state === "queued" || j.state === "running")) eraseT = setTimeout(eraseRefresh, 1500);
-}
-function eraseCard(j) {
-  const button = (act, text, kind, off) => `<button class="btn sm ${kind || ""}" type="button" data-act="${act}" ${off ? "disabled" : ""}>${text}</button>`;
-  const name = j.name.replace(/\.\w+$/, "") + "_xoa_chu.mp4", url = w => `/erase/${j.id}/${w}`;
-  const head = `<div class="erhead"><b>${esc(j.name)}</b><span class="note" data-f="stage"></span></div>`;
-  if (j.state === "queued" || j.state === "running") return `${head}<div class="erbar"><i></i></div><div class="row">${button("cancel", "Dừng")}</div>`;
-  if (j.state === "done") return `${head}<div class="erpair">${[["in", "Trước"], ["out", "Sau"]].map(([w, t]) => `<figure><video src="${url(w)}" controls preload="metadata" playsinline></video><figcaption class="note">${t}</figcaption></figure>`).join("")}</div>
-    <div class="row"><a class="btn sm pri" href="${url("out")}" download="${esc(name)}">⬇ Tải về</a>${button("open", "📂 Mở thư mục")}${button("keep", j.kept ? "✓ Đã vào kho clip" : "➕ Thêm vào kho clip", "", j.kept)}${button("remove", "🗑 Bỏ khỏi danh sách")}</div>`;
-  if (j.state === "nothing") return `${head}<div class="row">${button("remove", "🗑 Bỏ khỏi danh sách")}</div>`;
-  return `${head}<div class="row">${button("retry", "Làm lại", "pri")}${j.state === "error" && j.mode === "pro" ? button("fast", "Thử bản nhanh") : ""}${button("remove", "🗑 Bỏ khỏi danh sách")}</div>`;
-}
-async function eraseClick(e) {
-  const b = e.target.closest("[data-act]"); if (!b) return;
-  const id = b.closest("[data-id]").dataset.id, act = b.dataset.act;
-  if (act === "remove" && !confirm("Bỏ video này khỏi danh sách? Kết quả đã lưu trong thư mục vẫn còn.")) return;
-  if (act === "cancel" && !confirm("Dừng xử lý video này?")) return;
-  b.disabled = true;
-  try {
-    await api("/api/easy/erase/" + (act === "fast" ? "retry" : act), { id, product: st.product, mode: act === "fast" ? "fast" : "" });
-    if (act === "keep") toast("Đã thêm vào kho clip của " + (st.products.find(p => p.id === st.product)?.label || "sản phẩm đang chọn"), true);
-  } catch (er) { b.disabled = false; return fail(er) }
-  if (act !== "open") eraseRefresh(); else b.disabled = false;
-}
-
 /* ---------- modal ---------- */
 function modal(html) { const m = $("#modal"); m.innerHTML = `<div class="sheet">${html}</div>`; m.hidden = false; m.onclick = e => { if (e.target === m) closeModal() } }
 function closeModal() { const m = $("#modal"); m.hidden = true; m.innerHTML = ""; if (st.project) startAiPoll(); else stopAi() }
@@ -766,6 +561,21 @@ async function restartAfter(url, body, title) {
   setTimeout(wait, 900);
 }
 $("#wsBtn").onclick = wsOpen;
+
+/* ---------- đổi màu: mặc định → Hồng Kẹo → Bông Sen. Cùng khóa cs_theme với bản Nâng cao ---------- */
+const CUTE = { candy: "🎀 Hồng Kẹo", lotus: "🌸 Bông Sen" };
+$("#lookBtn").onclick = () => {
+  const root = document.documentElement, now = root.dataset.theme || "";
+  const next = now === "candy" ? "lotus" : now === "lotus" ? "" : "candy";
+  let use = next;
+  try {
+    if (next === "candy") localStorage.setItem("cs_theme_before", now);   // nhớ màu cũ của bản Nâng cao để trả lại
+    if (!next) { use = localStorage.getItem("cs_theme_before") || ""; if (CUTE[use]) use = "" }
+    if (use) localStorage.setItem("cs_theme", use); else localStorage.removeItem("cs_theme");
+  } catch (e) { /* trình duyệt chặn lưu: vẫn đổi màu lần này */ }
+  if (use) root.dataset.theme = use; else delete root.dataset.theme;
+  toast("Giao diện: " + (CUTE[next] || "Mặc định"), true);
+};
 
 /* ---------- thiết lập: kết nối AI -> chọn thư mục -> AI sắp xếp (app tự chạy hoặc dán prompt) -> xem lại -> áp dụng ---------- */
 const cleanPath = p => String(p || "").trim().replace(/^"|"$/g, "");
@@ -936,7 +746,7 @@ function setupReview(r, task) {
     st.setupNeeded = !!d.setup; st.root = d.root || "";
   } catch (e) { st.products = []; toast("Không kết nối được Studio. Hãy mở lại ứng dụng.") }
   drawProducts();
-  const wanted = new URLSearchParams(location.search).get("open");   // mở thẳng 1 video (từ Kho ý tưởng)
+  const wanted = new URLSearchParams(location.search).get("open");   // mở thẳng 1 video (từ Kho sáng tạo)
   if (wanted) {
     history.replaceState(null, "", "/");
     try { const v = await api("/api/easy/view?name=" + encodeURIComponent(wanted)); st.product = v.product; drawProducts(); await openProject(wanted, !(v.preview && v.preview.preview)) }
@@ -972,7 +782,7 @@ async function offerUpdate() {
           const state = await api("/api/app/update/status").catch(() => ({}));
           if (state.phase === "error") throw Object.assign(new Error(state.message), { prompt: state.prompt });
         }
-        throw new Error("App chưa mở lại. Đóng rồi mở Clone Studio.");
+        throw new Error("App chưa mở lại. Đóng rồi mở HV Studio.");
       } catch (e) { fail(e); if (e.prompt) showPrompt(e.prompt, "Nhờ AI ghép bản mới"); button.disabled = false; button.textContent = "Thử lại" }
     };
   } catch (e) { /* mất mạng: bỏ qua, vẫn dùng bản đang có */ }

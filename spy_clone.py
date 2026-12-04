@@ -1,4 +1,4 @@
-"""Start a Studio project from downloaded SPY media and count unique used ideas."""
+"""Start a Studio project from downloaded Kho sáng tạo media and count unique used ideas."""
 from datetime import datetime, timezone
 import json
 import os
@@ -56,7 +56,7 @@ def create(body, data_root, project_root, reference_root, project_factory):
                 and (Path(project_root) / (existing + ".json")).is_file()):
             return {"project": existing, "url": "/?project=" + existing, "reused": True, "count": len(history)}
         reference = add_reference(source, data_root=data_root, reference_root=reference_root)
-        name = "spy_" + ad_id + "_" + datetime.now().strftime("%Y%m%d_%H%M%S") + "_" + os.urandom(2).hex()
+        name = "mau_" + ad_id + "_" + datetime.now().strftime("%Y%m%d_%H%M%S") + "_" + os.urandom(2).hex()
         project = project_factory(reference, name)
         project["_projectGeneration"] = os.urandom(16).hex()
         project["spySource"] = {"adId": ad_id, "page": ad["page"], "mediaFile": media["file"],

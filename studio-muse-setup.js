@@ -73,3 +73,37 @@ document.addEventListener('keydown',event=>{if(event.key==='Escape'&&flowDialog.
 function requestFlowAction(action){const frame=$('#studioFlowFrame');frame.contentWindow.postMessage({type:'studio26flow-request',action},new URL(frame.src).origin)}
 $('#saveStudioFlow').onclick=()=>requestFlowAction('save');$('#runStudioFlow').onclick=()=>requestFlowAction('run');
 window.addEventListener('message',async event=>{const frame=$('#studioFlowFrame');if(event.source!==frame.contentWindow||!frame.src||event.origin!==new URL(frame.src).origin||event.data?.type!=='studio26flow')return;const m=event.data;if(m.action==='ready'){$('#studioFlowMessage').textContent='Quy trình đã mở. Có thể kéo, nối, sửa yêu cầu và ảnh tham chiếu. Mỗi quy trình gắn với sản phẩm đang hiển thị.';return}if(m.action==='error'){$('#studioFlowMessage').textContent=m.message;return}if(!activeFlow||m.project!==activeFlow.project||String(m.scope)!==activeFlow.scope)return;if(!['save','run'].includes(m.action)||flowActionBusy)return;flowActionBusy=true;$('#saveStudioFlow').disabled=$('#runStudioFlow').disabled=true;$('#studioFlowMessage').textContent=m.action==='run'?'Đang đóng gói quy trình và chuẩn bị yêu cầu cho Muse…':'Đang lưu quy trình…';try{const body={project:m.project,scope:m.scope,flow:m.flow,target_node:m.targetId||null,notes:$('#aiNotes').value};if(m.action==='save'){await directorRequest('/api/ai/flow/save',body);$('#studioFlowMessage').textContent='Đã lưu quy trình và kiểm tra hồ sơ/ảnh bao bì đúng sản phẩm.'}else if(m.action==='run'){if(dirty)await save();const r=await directorRequest('/api/ai/flow/publish',body);P=r.project;dirty=false;if(!await copyDirectorJob(r.master_job))throw Error('Đã tạo job nhưng chưa chép được prompt. Mở lại AI Đạo diễn để chép lệnh hoặc kiểm tra hồ sơ sản phẩm.');$('#studioFlowMessage').textContent='Đã tạo tác vụ theo quy trình và chép yêu cầu đầy đủ. Dán sang Muse để bắt đầu. Kết quả sẽ chờ bạn duyệt trước khi dùng.';buildTL();renderSlot()}}catch(e){$('#studioFlowMessage').textContent=e.message}finally{flowActionBusy=false;$('#saveStudioFlow').disabled=$('#runStudioFlow').disabled=false}});
+/* Dựng lại cảnh bằng AI: một hộp, một nút (studio-ai-scene.js). Hộp AI Đạo diễn cũ chỉ còn là "cách thủ công". */
+const aiManual=()=>aiOpen();
+const aiSameScene=(x,y)=>Math.abs(x.a-y.a)<.01&&Math.abs(x.b-y.b)<.01;
+async function aiMergeJobs(name){   // mã việc mới nằm ở bản dự án trên đĩa: chỉ lấy phần AI, giữ nguyên chỉnh sửa đang mở
+  const remote=await directorRequest('/api/project?name='+encodeURIComponent(name));
+  if(!P||P.name!==name)return;
+  for(const slot of P.slots){const found=remote.slots.find(x=>aiSameScene(x,slot));if(found?.ai)slot.ai=found.ai}
+  if(remote.museFlow)P.museFlow=remote.museFlow;
+}
+function aiWizard(index=sel,whole=false){
+  if(!P){status('Tạo hoặc mở dự án trước.');return}
+  if(!window.StudioAI||new URL(document.baseURI).origin!==location.origin){aiManual();return}   // bản web đặt ở tên miền khác không điều khiển được canvas: giữ cách cũ
+  const name=P.name,here=()=>P&&P.name===name;
+  const need=()=>{if(!here())throw Error('Bạn đang mở dự án khác. Mở lại dự án “'+name+'” rồi thử lại.')};
+  StudioAI.open({project:name,product:P.product||curProduct(),scenes:whole?P.slots.map((s,i)=>i):[index],
+    switchLabel:whole?'Chỉ dựng cảnh đang chọn':'Dựng cả video ('+P.slots.length+' cảnh) thay vì 1 cảnh',
+    switchScope:P.slots.length>1?()=>aiWizard(index,!whole):null,
+    async beforeStart(){need();if(dirty)await save()},
+    async beforeJobs(){if(here()&&dirty)await save()},
+    async onJobs(){if(!here())return;await aiMergeJobs(name);buildTL();renderSlot()},
+    async apply(scene,output){
+      need();await aiMergeJobs(name);
+      const i=P.slots.findIndex(s=>aiSameScene(s,scene)),slot=P.slots[i];if(!slot?.ai?.job)throw Error('Không tìm thấy cảnh này trong dự án.');
+      const job=await directorRequest('/api/ai/job?id='+slot.ai.job),item=[...(job.outputs||[]),...(slot.ai.outputs||[])].find(o=>o.id===output);
+      if(!item?.path)throw Error('Không tìm thấy file trong thư viện.');
+      assignSceneSource(slot,item);clearLayerSelection();sel=i},
+    async applied(){need();dirty=true;buildTL();renderSlot();seekSel();await save();status('Đã gắn video AI vào cảnh. Bấm Xem thử để dựng lại.')},
+    setup(){openStudioSettings('muse')},
+    advanced:aiManual});
+}
+$('#tAI').onclick=()=>aiWizard(sel);
+$('#tAI').title='Dựng lại cảnh đang chọn bằng AI (Muse)';
+$('#slotEd').addEventListener('click',event=>{if(event.target.closest('#sceneAi'))aiWizard(sel)});
+if(location.hash==='#muse'){history.replaceState(null,'',location.pathname+location.search);setTimeout(()=>openStudioSettings('muse'),800)}

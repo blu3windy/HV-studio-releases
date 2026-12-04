@@ -25,6 +25,7 @@ HERE = Path(__file__).resolve().parent
 SKILLS = HERE / "skills"
 MARKER = ".clone-studio-skill.json"
 PROFILE = "ho-so-may.md"
+RENAMED = {"spy-ads": "kho-sang-tao"}   # tên cũ -> tên mới: dọn bản cũ do chính app cài, người dùng đã sửa thì để nguyên
 TEXT = {".md", ".txt", ".json", ".py", ".ps1", ".sh", ".mjs", ".js", ".cjs", ".ts", ".yaml", ".yml", ".html", ".css"}
 NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 SKIP_COPY = ("__pycache__", "*.pyc", ".git", "node_modules", ".env", ".env.*", "*.log", ".DS_Store", MARKER)
@@ -83,6 +84,14 @@ def _files(folder):
         relative = path.relative_to(folder)
         if path.is_file() and "__pycache__" not in relative.parts and path.suffix != ".pyc" and path.name != MARKER:
             yield relative.as_posix(), path
+
+
+def retire(destination):
+    """Gỡ một skill tên cũ, chỉ khi đúng là bản app đã cài và chưa ai đụng vào (không thiếu, không thêm, không sửa)."""
+    old = _read_json(destination / MARKER, {}).get("files")
+    if not old or {r: _digest(p.read_bytes()) for r, p in _files(destination)} != old:
+        return
+    shutil.rmtree(destination, ignore_errors=True)
 
 
 def description(skill):
@@ -223,7 +232,7 @@ Không ghi mật khẩu, token hay số thẻ vào đây. Bản cập nhật và
 
 
 def _workspace_block(app, data, url, skills):
-    rows = ["## Clone Studio trên máy này",
+    rows = ["## HV Studio trên máy này",
             "- App: `" + app + "` · dữ liệu: `" + data + "` · mở: " + url,
             "- Sản phẩm và tài khoản của máy này: `" + data + "/" + PROFILE + "` (đọc trước khi làm việc gắn tài khoản).",
             "- Làm hoặc sửa video: theo skill `studio-rules`.",
@@ -238,7 +247,7 @@ def map_workspace(workspace, block):
     import workspace_map
     written = []
     header = "# Kho làm video\n\nCó WORKSPACE-MAP.md thì đọc trước.\n"
-    old = [t.strip() for t in (workspace_map.CLAUDE_MD, workspace_map.OLD_CLAUDE_MD)]   # tự ghi cho kho không có mã nguồn: đường dẫn trong đó sai
+    old = [t.strip() for t in (workspace_map.CLAUDE_MD, *workspace_map.OLD_CLAUDE_MDS)]   # tự ghi cho kho không có mã nguồn: đường dẫn trong đó sai
     for name in ("CLAUDE.md", "AGENTS.md"):
         path = Path(workspace) / name
         try:
@@ -284,6 +293,9 @@ def sync(app=HERE, home=None, workspace=None, port=8780, force=False):
                                                   home / ".clone-studio-backup" / agent)
             except OSError as error:
                 report["errors"].append(agent + "/" + skill.name + ": " + str(error)[:200])
+        for former, current in RENAMED.items():
+            if any(s.name == current for s in skills) and not any(s.name == former for s in skills):
+                retire(folder / former)
         if agent == "Claude":
             listing = [(s.name, (folder / s.name).as_posix(), description(s)) for s in skills]
     if workspace and Path(workspace).is_dir():

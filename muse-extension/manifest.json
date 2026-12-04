@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "Clone Studio · Muse",
+  "name": "HV Studio · Muse",
   "version": "1.0.0",
-  "description": "Cầu nối Clone Studio với tab Muse đã đăng nhập: Studio đẩy từng node ảnh/video sang Muse và nhận file về.",
+  "description": "Cầu nối HV Studio với tab Muse đã đăng nhập: Studio đẩy từng node ảnh/video sang Muse và nhận file về.",
   "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
   "background": { "service_worker": "background.js" },
   "permissions": ["tabs", "scripting", "debugger"],

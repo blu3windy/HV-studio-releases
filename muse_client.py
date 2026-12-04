@@ -1,4 +1,4 @@
-"""Client for the Clone Studio muse API (stdlib only; run this ON the muse machine).
+"""Client for the HV Studio muse API (stdlib only; run this ON the muse machine).
   set STUDIO_URL=http://<studio-tailscale-ip>:8781      set STUDIO_TOKEN=<token from the studio's "Kết nối Muse" panel>
   python muse_client.py ping
   python muse_client.py list                       -> pending jobs (id, duration, type, text, notes)

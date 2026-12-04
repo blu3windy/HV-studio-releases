@@ -188,7 +188,7 @@ def make_from_ref(body):
 
 
 def prepare_spy(name):
-    """Dự án vừa tạo từ Kho ý tưởng: cắt cảnh đúng nhịp mẫu, ghép tạm clip, rồi xem kỹ mẫu ở chạy ngầm."""
+    """Dự án vừa tạo từ Kho sáng tạo: cắt cảnh đúng nhịp mẫu, ghép tạm clip, rồi xem kỹ mẫu ở chạy ngầm."""
     project = _load(name)
     video = studio_paths.ref_video(S["SPY"], project["comp"])
     scenes = _scenes_of(video)
@@ -737,7 +737,7 @@ def pick_folder(body):
 import ai_scene
 import muse_setup
 
-MUSE_CMD = "Xử lý job mới của Clone Studio"
+MUSE_CMD = "Xử lý job mới của HV Studio"
 FLAGS_FILE = "spy_flags.json"
 
 
@@ -958,7 +958,7 @@ def get(path, q):
     if path == "/api/easy/workspaces":
         return workspaces()
     if path == "/api/easy/erase":
-        return text_erase.state()
+        return text_erase.state((q.get("kind") or [""])[0])
     if path in ("/api/easy/setup", "/api/easy/setup/status"):
         return setup("state" if path.endswith("setup") else "status", {"task": (q.get("task") or [""])[0], "agents": bool(q.get("agents")), "fresh": bool(q.get("fresh"))})
     if path == "/api/easy/view":

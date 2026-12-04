@@ -514,13 +514,13 @@ def pending(root):
 
 def handoff_prompt(root, url):
     folder = pack_folder(root)
-    return f"""Clone Studio đang chạy trên máy này tại {url}. Thư mục video/ảnh của tôi (cũng là nơi làm việc của tool): {root}
+    return f"""HV Studio đang chạy trên máy này tại {url}. Thư mục video/ảnh của tôi (cũng là nơi làm việc của tool): {root}
 
 Hãy phân tích và sắp xếp tư liệu trong đó giúp tôi:
 1. Đọc file {folder / GUIDE_FILE} rồi làm đúng theo đó: xem hết các ảnh ghép cùng thư mục, nhận ra từng sản phẩm và từng loại tư liệu.
 2. Ghi kết quả vào file {folder / ANSWER}.
 
-Không di chuyển, đổi tên hay xóa file nào của tôi: việc đó tôi bấm trong Studio. Xong thì nhắc tôi quay lại Clone Studio để xem và bấm Áp dụng."""
+Không di chuyển, đổi tên hay xóa file nào của tôi: việc đó tôi bấm trong Studio. Xong thì nhắc tôi quay lại HV Studio để xem và bấm Áp dụng."""
 
 
 def _pack_work(tid, url):
@@ -539,7 +539,7 @@ def _pack_work(tid, url):
         sheets = contact_sheets(task["root"], asked, str(folder))
         large = [] if task["names"] else closeups(task["root"], asked, str(folder))
         guide = prompt_for(asked, sheets, task["names"], task["root"].name or str(task["root"]), large, to_file=True)
-        (folder / GUIDE_FILE).write_text("# Chia nhóm tư liệu cho Clone Studio\n\n" + guide + "\n", encoding="utf-8")
+        (folder / GUIDE_FILE).write_text("# Chia nhóm tư liệu cho HV Studio\n\n" + guide + "\n", encoding="utf-8")
         atomic(folder / ITEMS, {**meta, "units": units})
         task.update(state="waiting", message="Đang đợi AI trả lời…", prompt=handoff_prompt(task["root"], url))
     except Exception as error:

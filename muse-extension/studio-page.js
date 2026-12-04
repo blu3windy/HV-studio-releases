@@ -1,4 +1,4 @@
-/* Chạy trong trang Clone Studio (127.0.0.1 / localhost): chuyển yêu cầu của canvas 26Flow sang service worker và trả kết quả về. */
+/* Chạy trong trang HV Studio (127.0.0.1 / localhost): chuyển yêu cầu của canvas 26Flow sang service worker và trả kết quả về. */
 (() => {
   if (window.__studioMuseBridge) return;
   window.__studioMuseBridge = true;

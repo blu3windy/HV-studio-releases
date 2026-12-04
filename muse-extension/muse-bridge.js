@@ -12,7 +12,7 @@
       generate(message,controller.signal).then(sendResponse, error => sendResponse({ ok: false, code:error.code||'MUSE_ERROR', error: error.message || String(error) })).finally(()=>activeGenerations.delete(message.requestId));
       return true;
     }
-    // Clone Studio: lượt tạo chạy ngay trong tab Muse, Studio hỏi thăm từng vài giây (không giữ 1 lệnh chờ nhiều phút qua service worker MV3, dễ bị Chrome tắt giữa chừng)
+    // HV Studio: lượt tạo chạy ngay trong tab Muse, Studio hỏi thăm từng vài giây (không giữ 1 lệnh chờ nhiều phút qua service worker MV3, dễ bị Chrome tắt giữa chừng)
     if(message?.type==='STUDIO_START'){
       const inner=message.message,controller=new AbortController(),job={state:'running'};
       activeGenerations.set(inner.requestId,controller);studioJobs.set(inner.requestId,job);
