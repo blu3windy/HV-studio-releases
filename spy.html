@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kho ý tưởng · Clone Studio</title>
+<link rel="stylesheet" href="/spy.css?v=kho-y-tuong-1">
+<script src="/spy-data.js" defer></script><script src="/spy.js?v=kho-y-tuong-1" defer></script>
+</head>
+<body>
+<header class="page-head">
+  <a class="studio-link" href="/">← Clone Studio</a><a class="studio-link" href="/huong-dan#kho" target="_blank" rel="noopener">📖 Hướng dẫn</a>
+  <div class="head-actions"><button id="addInstagramLink" class="primary">＋ Thêm link Instagram</button><button id="importButton">Nhập JSON</button><button id="exportButton">Xuất dữ liệu</button><button id="addButton" class="primary">＋ Thêm quảng cáo</button></div>
+</header>
+<main class="workspace">
+  <section class="intro"><div><p class="eyebrow">NGHIÊN CỨU QUẢNG CÁO</p><h1>Kho <span>ý tưởng</span></h1><p>Tìm góc quảng cáo hay. Lưu ý tưởng cho video tiếp theo.</p></div><span class="collection-label">Bộ sưu tập của bạn</span></section>
+  <section class="ai-search" aria-labelledby="aiSearchTitle">
+    <div class="ai-search-head"><h2 id="aiSearchTitle">🔎 Tìm thêm ý tưởng bằng AI</h2><a href="/huong-dan#ai" target="_blank" rel="noopener">Cách dùng</a></div>
+    <form id="aiSearchForm">
+      <label class="grow">Từ khóa<input id="aiKeyword" required maxlength="120" placeholder="Ví dụ: HOA HỒNG" autocomplete="off"></label>
+      <label>Nguồn<select id="aiSource"><option value="meta">Meta Ad Library</option><option value="tiktok">TikTok Creative Center</option><option value="instagram">Instagram</option></select></label>
+      <label>Thị trường<select id="aiCountry"><option value="ALL">Mọi nước</option><option value="VN">Việt Nam</option><option value="US">Mỹ</option><option value="MX">Mexico</option><option value="ES">Tây Ban Nha</option><option value="PH">Philippines</option><option value="TH">Thái Lan</option><option value="ID">Indonesia</option><option value="GB">Anh</option></select></label>
+      <label>Số video<input id="aiCount" type="number" min="1" max="50" value="10"></label>
+      <button class="primary" type="submit">Tạo prompt</button>
+    </form>
+    <div id="aiResult" hidden><textarea id="aiPrompt" readonly rows="9" aria-label="Prompt để dán vào AI"></textarea>
+      <div class="ai-search-actions"><button id="aiCopy" class="primary" type="button">📋 Chép prompt</button><span id="aiCopyNote">Dán vào Claude (tab Code trong app Claude) hoặc Codex trên máy này. Bài tìm được sẽ tự hiện ở Chờ duyệt.</span></div></div>
+  </section>
+  <section id="stats" class="stats" aria-label="Tổng quan bộ sưu tập"></section>
+  <div class="collection-layout">
+    <aside class="filters" aria-label="Bộ lọc quảng cáo">
+      <div class="filter-heading"><h2>Bộ lọc</h2><button id="toggleFilters" class="quiet" aria-expanded="false" aria-controls="pageFilter statusFilter topicFilter">Hiện bộ lọc</button><button id="resetFilters" class="quiet">Đặt lại</button></div>
+      <label>Page / thương hiệu<select id="pageFilter"><option value="">Tất cả page</option></select></label>
+      <label>Trạng thái quảng cáo<select id="statusFilter"><option value="">Tất cả trạng thái</option><option value="Active">Đang chạy</option><option value="Inactive">Đã tắt</option></select></label>
+      <label>Chủ đề<select id="topicFilter"><option value="">Tất cả chủ đề</option></select></label>
+      <div class="filter-note"><strong>Dữ liệu đã lưu</strong><p>Trạng thái theo bộ dữ liệu, chưa tự cập nhật từ Meta. Bộ dữ liệu ban đầu: 25/11/2026.</p></div>
+      <p class="local-note">Quảng cáo tự thêm và phân loại 👍 / 👎 lưu trong trình duyệt này. Dùng <b>Xuất dữ liệu</b> để sao lưu.</p>
+    </aside>
+    <section class="collection" aria-label="Danh sách quảng cáo">
+      <nav id="viewTabs" class="view-tabs" aria-label="Phân loại quảng cáo"><button data-view="all" class="active">Chờ duyệt <span></span></button><button data-view="vault">Đã lưu <span></span></button><button data-view="trash">Đã loại <span></span></button></nav>
+      <div class="search-row"><label class="search"><span class="sr-only">Tìm quảng cáo</span><input id="search" type="search" placeholder="Tìm hook, thương hiệu, ghi chú hoặc ID…" autocomplete="off"></label><select id="sort" aria-label="Sắp xếp"><option value="recent">Mới bắt đầu nhất</option><option value="longest">Chạy lâu nhất</option><option value="variants">Nhiều biến thể nhất</option><option value="brand">Tên thương hiệu A–Z</option></select></div>
+      <div class="results-bar"><p id="resultCount" role="status"></p><span class="list-indicator" title="Dạng danh sách" aria-label="Hiển thị dạng danh sách">☰</span></div>
+      <div id="cards" class="cards list"></div>
+    </section>
+  </div>
+</main>
+<dialog id="addDialog"><form id="addForm"><div class="dialog-head"><div><p class="eyebrow">BỘ SƯU TẬP</p><h2>Thêm quảng cáo</h2></div><button type="button" id="closeDialog" aria-label="Đóng">✕</button></div>
+  <label>Library ID hoặc link Meta Ad Library<input name="id" required placeholder="1234567890123456 hoặc dán link quảng cáo" autocomplete="off"></label>
+  <div class="form-row"><label>Page / thương hiệu<input name="page" required list="pageNames" placeholder="Ví dụ: Bee Balm"></label><label>Chủ đề<select name="topic"><option>Môi</option><option>Mắt</option><option>Khác</option></select></label></div><datalist id="pageNames"></datalist>
+  <div class="form-row"><label>Trạng thái<select name="status"><option value="Active">Đang chạy</option><option value="Inactive">Đã tắt</option></select></label><label>Số biến thể<input name="variants" type="number" min="1" step="1" placeholder="Chưa biết"></label></div>
+  <div class="form-row"><label>Ngày bắt đầu<input name="start" type="date" required></label><label>Ngày kết thúc<input name="end" type="date"></label></div>
+  <label>Hook / nội dung quảng cáo<textarea name="hook" rows="4" required placeholder="Dán lời mở đầu hoặc nội dung quảng cáo…"></textarea></label>
+  <label>CTA<input name="cta" placeholder="Ví dụ: Shop now"></label><label>Ghi chú<textarea name="note" rows="2" placeholder="Điểm đáng học: hook, nhịp dựng, âm thanh…"></textarea></label>
+  <p id="formError" class="error" role="alert"></p><div class="dialog-actions"><button type="button" id="cancelDialog">Hủy</button><button type="submit" class="primary">Thêm vào bộ sưu tập</button></div>
+</form></dialog>
+<dialog id="previewDialog" aria-labelledby="previewTitle">
+ <div class="dialog-head"><div><p class="eyebrow">QUẢNG CÁO THAM KHẢO</p><h2 id="previewTitle"></h2></div><button id="closePreview" aria-label="Đóng quảng cáo">✕</button></div>
+ <p id="previewFeedback" class="preview-feedback" role="status" aria-live="polite"></p>
+ <div class="preview-layout"><div><div id="previewMedia"></div><div class="preview-nav"><button id="previousMedia" aria-label="Media trước">←</button><span id="mediaPosition"></span><button id="nextMedia" aria-label="Media tiếp theo">→</button></div></div><div class="preview-detail"><p id="previewMeta"></p><p id="previewHook"></p><p id="previewNote"></p><div class="preview-actions"><button id="previewLike" class="vote-ad" aria-label="Lưu ý tưởng">👍</button><button id="previewReject" class="vote-ad" aria-label="Loại quảng cáo">👎</button><button id="previewFacebook">Xem trên Facebook ⧉</button></div></div></div>
+ <div id="previewDone" class="preview-done" hidden><span aria-hidden="true">✓</span><h3>Đã duyệt hết danh sách này</h3><p>Các lựa chọn đã được lưu. Bạn có thể đổi bộ lọc hoặc mở mục Đã lưu để xem lại.</p><button id="finishPreview" class="primary">Đóng bảng</button></div>
+ <div class="clone-action"><button id="previewClone" class="primary">Dựng theo trong Studio ↗</button><button id="previewFolder" type="button">📁 Mở thư mục video</button><span id="previewCloneHint"></span><a id="previewProjectLink" target="_blank" rel="noopener" hidden>Mở dự án trong Studio ↗</a></div>
+</dialog>
+<input id="importFile" type="file" accept="application/json,.json" hidden>
+<div id="toast" class="toast" role="status" hidden><span></span><button id="undoButton" hidden>Hoàn tác</button><button id="dismissToast" aria-label="Ẩn thông báo">✕</button></div>
+</body></html>

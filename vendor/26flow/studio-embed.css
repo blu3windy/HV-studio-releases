@@ -1,0 +1,3 @@
+/* Local visual integration; upstream canvas remains editable and source is included. */
+#buyCoffeeBtn,#settingsBtn,#timelineExportBtn,#timelineExportFormat,#timelineExportStopBtn,#resetBtn{display:none!important}
+.toolbar{gap:8px;flex-wrap:wrap}.toolbar-actions{gap:5px}.toolbar button{font-size:11px;padding:7px 9px}.brand{min-width:120px}.brand-logo{width:24px}.statusbar{font-size:11px}.brand-version:after{content:' · Studio'}

@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Clone Studio</title>
+<link rel="stylesheet" href="/easy.css">
+</head>
+<body>
+<header class="top">
+  <button class="brand" id="goHome" type="button"><span class="dot"></span>Clone Studio <small class="ver" id="appVer"></small></button>
+  <div class="seg" id="productSeg" role="tablist" aria-label="Sản phẩm"></div>
+  <a class="adv" href="/spy" target="_blank" rel="noopener" title="Quảng cáo mẫu đã lưu và tìm thêm bằng AI">💡 Kho ý tưởng</a>
+  <a class="adv" href="/huong-dan" target="_blank" rel="noopener" title="Cách dùng các công cụ">📖 Hướng dẫn</a>
+  <button class="adv" id="wsBtn" type="button" title="Đổi thư mục chứa video/ảnh">📂 Thư mục</button>
+  <a class="adv" href="/pro" title="Mở bản đầy đủ cho người dựng chuyên nghiệp">Nâng cao</a>
+</header>
+
+<div class="updatebar" id="updateBar" role="status" hidden></div>
+<main id="app" aria-live="polite"></main>
+
+<div class="toast" id="toast" role="status" hidden></div>
+<div class="modal" id="modal" hidden></div>
+
+<script src="/studio-schema.js"></script>
+<script src="/easy.js"></script>
+</body>
+</html>

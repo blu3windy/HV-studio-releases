@@ -1,0 +1,15 @@
+{
+  "manifest_version": 3,
+  "name": "Clone Studio · Muse",
+  "version": "1.0.0",
+  "description": "Cầu nối Clone Studio với tab Muse đã đăng nhập: Studio đẩy từng node ảnh/video sang Muse và nhận file về.",
+  "icons": { "16": "icons/icon16.png", "32": "icons/icon32.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
+  "background": { "service_worker": "background.js" },
+  "permissions": ["tabs", "scripting", "debugger"],
+  "host_permissions": ["https://muse.ai/*", "https://*.muse.ai/*", "http://127.0.0.1/*", "http://localhost/*"],
+  "optional_host_permissions": ["https://*/*"],
+  "content_scripts": [
+    { "matches": ["https://muse.ai/*", "https://*.muse.ai/*"], "js": ["muse-bridge.js"], "run_at": "document_idle" },
+    { "matches": ["http://127.0.0.1/*", "http://localhost/*"], "js": ["studio-page.js"], "run_at": "document_start", "all_frames": true }
+  ]
+}

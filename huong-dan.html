@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Hướng dẫn · Clone Studio</title>
+<style>
+:root{color-scheme:dark;--bg:#0f1020;--card:#1b1e3c;--line:#33386a;--text:#f2f3ff;--mute:#b3b6da;--acc:#7c6cff;--acc2:#4cc9f0}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.65 "Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
+main{max-width:860px;margin:0 auto;padding:24px 18px 80px}
+a{color:var(--acc2)}
+h1{font-size:28px;margin:4px 0}
+h2{font-size:21px;margin:0 0 10px}
+h3{font-size:17px;margin:18px 0 4px}
+section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:20px 22px;margin-top:18px;scroll-margin-top:12px}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+nav a{border:1px solid var(--line);border-radius:999px;padding:6px 13px;text-decoration:none;font-size:14px;color:var(--text)}
+nav a:hover{border-color:var(--acc)}
+ol,ul{padding-left:22px;margin:8px 0}
+li{margin:4px 0}
+b{color:#fff}
+.key{display:inline-block;border:1px solid var(--line);border-radius:7px;padding:0 7px;background:#262a52;font-size:14px;white-space:nowrap}
+.tip{border-left:3px solid var(--acc);padding:6px 12px;margin:12px 0 0;color:var(--mute);background:#7c6cff14;border-radius:0 8px 8px 0}
+code{background:#0a0b18;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:14px}
+table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
+th,td{border-bottom:1px solid var(--line);text-align:left;padding:8px 6px;vertical-align:top}
+th{color:var(--mute);font-weight:600}
+.scroll{overflow-x:auto}
+.top{display:flex;gap:16px;flex-wrap:wrap;font-size:14px}
+body.embed .top{display:none}
+body.embed main{padding:6px 4px 30px}
+body.embed h1{display:none}
+</style>
+</head>
+<body>
+<main>
+<div class="top"><a href="/">← Clone Studio</a><a href="/spy">💡 Kho ý tưởng</a><a href="/pro">Nâng cao</a></div>
+<h1>📖 Hướng dẫn dùng Clone Studio</h1>
+<nav>
+ <a href="#bat-dau">Bắt đầu</a><a href="#mau">Làm theo video mẫu</a><a href="#kho">Kho ý tưởng</a><a href="#ai">Tìm ý tưởng bằng AI</a>
+ <a href="#clip">Clip &amp; thư mục</a><a href="#xoa-chu">Xóa chữ</a><a href="#muse">Tạo cảnh bằng AI</a><a href="#nang-cao">Nâng cao</a><a href="#tu-sua">Tự sửa &amp; cập nhật</a><a href="#skill">Skill cho AI</a><a href="#loi">Gặp lỗi</a>
+</nav>
+
+<section id="bat-dau">
+<h2>1. Bắt đầu</h2>
+<ol>
+ <li>Chọn <b>sản phẩm</b> ở góc trên. Mỗi sản phẩm có kho clip riêng, không lẫn nhau.</li>
+ <li>Chưa có clip: bấm <span class="key">📂 Thư mục</span> → <span class="key">✨ Thiết lập thư mục mới</span>, hoặc thêm clip ngay trong màn chọn clip.</li>
+ <li>Bấm <span class="key">Làm theo video mẫu</span> → chọn 1 video → chỉnh → <span class="key">⬇ Xuất video đẹp (1080p)</span> → <span class="key">Tải về</span>.</li>
+</ol>
+</section>
+
+<section id="mau">
+<h2>2. Làm theo video mẫu</h2>
+<ol>
+ <li>Chọn mẫu trong danh sách, hoặc <span class="key">➕ Thêm video mẫu từ máy</span> (kéo thả cũng được).</li>
+ <li>Bấm <span class="key">Dùng mẫu này</span>. App cắt cảnh đúng nhịp của mẫu và ghép tạm clip của bạn.</li>
+ <li>App <b>xem kỹ video mẫu</b> (nghe lời, đọc chữ). Việc này mất vài phút, bạn cứ chỉnh bình thường. Mẫu chưa được xem thì bấm <span class="key">🔍 Xem kỹ video mẫu</span>.</li>
+ <li>Xem xong, dưới mỗi cảnh hiện mẫu <b>nói gì, ghi chữ gì</b>. Lúc đó có:
+  <ul>
+   <li><span class="key">🪄 Ghép lại clip theo mẫu</span>: cảnh nào đoán được loại (trước/sau, sản phẩm, kêu gọi mua…) thì lấy clip đúng loại đó.</li>
+   <li><span class="key">📋 Chép prompt cho Claude / ChatGPT</span>: nhờ AI mở xem từng cảnh, chọn clip hợp nhất và báo cảnh nào kho còn thiếu.</li>
+   <li><span class="key">📁 Phiếu và ảnh từng cảnh</span>: mở thư mục chứa bảng phân cảnh của mẫu.</li>
+  </ul></li>
+ <li>Chỉnh từng cảnh: <span class="key">🔀 Đổi clip</span>, <span class="key">Chọn clip…</span>, <span class="key">✂ Tách cảnh</span>, gõ chữ hiện trên video.</li>
+ <li>Chọn âm thanh: tiếng gốc của mẫu, nhạc nền hoặc không tiếng.</li>
+ <li>Xuất video đẹp. App tự soi chữ; mở <b>phiếu soi chữ</b> để xem chữ có che mặt hay sản phẩm không.</li>
+</ol>
+<p class="tip">Muốn giống mẫu nhất: để app xem xong mẫu, rồi dùng nút <b>Chép prompt</b>. Máy đoán loại cảnh chỉ dựa vào lời và chữ; AI thì nhìn được hình.</p>
+</section>
+
+<section id="kho">
+<h2>3. Kho ý tưởng</h2>
+<p>Nơi gom quảng cáo hay để học. Mở bằng <span class="key">💡 Kho ý tưởng</span> trên thanh đầu.</p>
+<ul>
+ <li>Ba mục: <b>Chờ duyệt</b>, <b>Đã lưu</b> (bấm 👍), <b>Đã loại</b> (bấm 👎).</li>
+ <li><span class="key">Xem quảng cáo</span> để phát video, rồi <span class="key">Dựng theo trong Studio ↗</span> để làm video theo nó.</li>
+ <li><span class="key">＋ Thêm link Instagram</span>: dán link Reel, app tự tải về. <span class="key">＋ Thêm quảng cáo</span>: điền tay.</li>
+ <li>Phân loại 👍 / 👎 và bài tự thêm lưu trong trình duyệt này. Sao lưu bằng <span class="key">Xuất dữ liệu</span>, khôi phục bằng <span class="key">Nhập JSON</span>.</li>
+</ul>
+</section>
+
+<section id="ai">
+<h2>4. Tìm ý tưởng mới bằng AI</h2>
+<p>App soạn sẵn lời nhờ (prompt), AI trên máy bạn đi tìm, tải video và bỏ vào kho.</p>
+<ol>
+ <li>Mở <b>Kho ý tưởng</b>, ô <span class="key">🔎 Tìm thêm ý tưởng bằng AI</span>.</li>
+ <li>Gõ từ khóa, ví dụ <code>HOA HỒNG</code>. Chọn nguồn (Meta Ad Library, TikTok, Instagram), thị trường và số video.</li>
+ <li>Bấm <span class="key">Tạo prompt</span>: prompt được chép sẵn.</li>
+ <li>Mở <b>app Claude → tab Code</b> (hoặc <b>Codex</b> của ChatGPT) trên chính máy này, tạo phiên mới, dán vào, gửi.</li>
+ <li>AI hỏi xin quyền mở trang hay chạy lệnh thì đồng ý. Bài tải được tự hiện ở <b>Chờ duyệt</b> sau khoảng 15 giây.</li>
+</ol>
+<p class="tip">Chat trên web (claude.ai, chatgpt.com) không ghi được vào kho trên máy: nó chỉ trả danh sách link, bạn tự thêm. TikTok và Instagram thường cần bạn đăng nhập sẵn trong trình duyệt mà AI dùng.</p>
+<h3>Câu lệnh gõ tay cũng được</h3>
+<ul>
+ <li><code>Vào http://127.0.0.1:8780/spy tìm thêm video về từ khóa "HOA HỒNG"</code></li>
+ <li><code>Mổ video C:\Videos\mau.mp4</code>: ra bảng phân cảnh, lời, chữ, nhịp cắt.</li>
+ <li><code>Phân tích quảng cáo này và đề xuất cách test</code></li>
+</ul>
+</section>
+
+<section id="clip">
+<h2>5. Clip và thư mục</h2>
+<ul>
+ <li><span class="key">Làm từ clip của mình</span>: chọn clip hoặc ảnh theo thứ tự, chọn 2–4 giây mỗi cảnh, bấm <span class="key">Tạo video</span>.</li>
+ <li><span class="key">➕ Thêm clip / ảnh từ máy</span> hoặc kéo thả để đưa tư liệu vào kho của sản phẩm đang chọn.</li>
+ <li><span class="key">📂 Thư mục</span>: đổi nơi chứa tư liệu, hoặc nhờ AI sắp xếp một thư mục lộn xộn: kết nối Claude / Codex / Antigravity, chọn thư mục, rồi <b>Lấy prompt</b> dán vào AI hoặc bấm <b>Chạy ngay</b>. Chuyển file xong vẫn hoàn tác được.</li>
+ <li><span class="key">Video đã làm</span>: mở lại để sửa, tải về hoặc xóa.</li>
+</ul>
+</section>
+
+<section id="xoa-chu">
+<h2>6. Xóa chữ trên video</h2>
+<ol>
+ <li>Ở trang chủ bấm <span class="key">🧽 Xóa chữ trên video</span>, kéo video từ máy vào (nhiều cái cũng được, chạy lần lượt).</li>
+ <li>Đợi xong, so hai bản <b>Trước / Sau</b>, rồi <span class="key">⬇ Tải về</span> hoặc <span class="key">➕ Thêm vào kho clip</span>.</li>
+</ol>
+<p class="tip">App chỉ xóa chữ chèn lên video (nằm ngang, đứng yên); chữ in trên bao bì được cố giữ lại. Máy có card NVIDIA và bộ xóa chữ riêng thì ra đẹp; máy khác dùng bản nhanh, xong trong chốc lát nhưng chỗ xóa còn vết mờ. Bản đẹp làm chậm: video 15 giây mất khoảng 10 phút. Xóa xong nên xem lại, logo nhỏ trên sản phẩm thỉnh thoảng bị xóa lây. Video gốc không bị đụng tới.</p>
+</section>
+
+<section id="muse">
+<h2>7. Tạo cảnh bằng AI (Muse) — không bắt buộc</h2>
+<p>Dùng khi mẫu là video AI, hoặc kho không có cảnh phù hợp. Cần: tài khoản Muse, Chrome đã cài tiện ích 26Flow, mạng Mỹ.</p>
+<ol>
+ <li>Thiết lập một lần: <b>Nâng cao → ⚙ Cài đặt → Muse</b>.</li>
+ <li>Trong video đang làm, bấm <span class="key">✨ Tạo bằng AI</span> ở một cảnh.</li>
+ <li>Chọn AI viết prompt → <span class="key">✨ Tạo flow</span> → <span class="key">▶ Mở flow &amp; chạy bằng Muse</span>.</li>
+ <li>Ảnh và video tự về app để bạn chọn. Muốn làm hết một lượt: <span class="key">⚡ Tự làm cả video</span>.</li>
+</ol>
+</section>
+
+<section id="nang-cao">
+<h2>8. Bản Nâng cao và Cài đặt</h2>
+<p><span class="key">Nâng cao</span> mở bản dựng đầy đủ: dòng thời gian, nhiều lớp, hiệu ứng, kiểu chữ, giọng đọc, âm thanh.</p>
+<div class="scroll"><table>
+ <tr><th>Mục trong ⚙ Cài đặt</th><th>Dùng để</th></tr>
+ <tr><td>Giao diện</td><td>Đổi màu giao diện.</td></tr>
+ <tr><td>Muse</td><td>Kết nối máy và tài khoản Muse.</td></tr>
+ <tr><td>Thư mục</td><td>Khai sản phẩm, thư mục tư liệu, nơi lưu video xong; xem tệp đã xuất.</td></tr>
+ <tr><td>Cập nhật app</td><td>Kiểm tra và cài bản mới.</td></tr>
+ <tr><td>Hướng dẫn</td><td>Trang bạn đang đọc.</td></tr>
+</table></div>
+</section>
+
+<section id="tu-sua">
+<h2>9. Tự sửa app và cập nhật (bản cài Windows)</h2>
+<ol>
+ <li><b>Muốn thêm hoặc đổi chức năng:</b> mở Claude (tab Code) hoặc Codex trong thư mục app (<span class="key">%LOCALAPPDATA%\Programs\Clone Studio\app</span>) rồi nói điều bạn muốn. AI đọc sẵn hướng dẫn trong đó, làm trên một nhánh riêng và lưu lại.</li>
+ <li><b>Bấm Cập nhật:</b> app tự lưu chỗ bạn đang sửa, ghép bản mới vào, cài thêm thư viện nếu cần rồi tự mở lại.</li>
+ <li><b>Nếu hai bên sửa cùng một chỗ:</b> app giữ nguyên bản bạn đang dùng và đưa một prompt. Dán vào AI để nó ghép.</li>
+ <li><b>Gửi tính năng của bạn cho người làm app:</b> bảo AI "gói nhánh này thành file để gửi", rồi gửi file đó.</li>
+ <li><b>Cài đè bằng file cài mới</b> cũng ghép như trên, không xóa chỗ bạn sửa.</li>
+</ol>
+</section>
+
+<section id="skill">
+<h2>10. Skill cho AI (đi kèm bộ cài)</h2>
+<p>Bản cài tự đưa các skill này vào Claude và Codex trên máy khi mở app. Bạn chỉ cần nói việc muốn làm.</p>
+<div class="scroll"><table>
+ <tr><th>Skill</th><th>Làm gì</th><th>Nói với AI</th></tr>
+ <tr><td>ad-analysis</td><td>Mổ video: điểm cắt, lời, chữ, bảng phân cảnh; phân tích góc bán hàng.</td><td>"mổ video …", "phân tích video này"</td></tr>
+ <tr><td>spy-ads</td><td>Tìm quảng cáo tham khảo, tải về, bỏ vào Kho ý tưởng.</td><td>"tìm thêm ý tưởng về …"</td></tr>
+ <tr><td>ads-check</td><td>Kiểm tra quảng cáo Meta đang chạy.</td><td>"check ads"</td></tr>
+ <tr><td>studio-rules</td><td>Luật dựng và giao video; AI tự đọc khi làm video.</td><td>—</td></tr>
+ <tr><td>dung-video-tho</td><td>Dựng video từ clip quay thô: cắt, chữ, nhạc.</td><td>"dựng video thô …"</td></tr>
+ <tr><td>reverse-any-video</td><td>Dựng lại một video thành dự án sửa được.</td><td>"dựng lại y video này"</td></tr>
+ <tr><td>style-sampling</td><td>Làm tập mới theo một phong cách có sẵn.</td><td>"làm một tập theo style …"</td></tr>
+ <tr><td>hyperframes, hyperframes-cli, hyperframes-registry, media-use</td><td>Làm đồ họa động, chuyển cảnh, nhạc, giọng; AI tự dùng khi cần.</td><td>"làm video đồ họa …"</td></tr>
+ <tr><td>agent-reach</td><td>Giúp AI đọc nội dung trên các nền tảng.</td><td>dán link rồi bảo "đọc"</td></tr>
+</table></div>
+</section>
+
+<section id="loi">
+<h2>11. Gặp lỗi</h2>
+<ul>
+ <li><b>"Máy chưa đo được: lời nói"</b>: bấm <span class="key">⬇ Tải bộ nghe lời</span> (khoảng 500 MB, tải một lần).</li>
+ <li><b>Clip ghép không hợp cảnh</b>: bấm Đổi clip, hoặc dùng nút Chép prompt để AI chọn. Kho thiếu loại clip đó thì cần quay hoặc tạo thêm.</li>
+ <li><b>Lời, chữ của mẫu sai vài từ</b>: máy nghe và đọc có thể nhầm, nhất là tên thương hiệu.</li>
+ <li><b>Bấm Xem trên Facebook không mở</b>: cho phép cửa sổ bật lên (pop-up) cho Studio.</li>
+ <li><b>Trang không phản hồi hoặc thiếu nút mới</b>: đóng rồi mở lại Clone Studio.</li>
+</ul>
+</section>
+</main>
+<script>if(new URLSearchParams(location.search).has("embed")){document.body.classList.add("embed");for(const a of document.querySelectorAll('a[href^="/"]'))a.target="_top"}</script>
+</body>
+</html>

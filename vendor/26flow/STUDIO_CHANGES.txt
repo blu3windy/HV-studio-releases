@@ -1,0 +1,2 @@
+26Flow 0.5.2 canvas source from https://github.com/bynne2602/museflow . Copyright retained; GPL-2.0 LICENSE included.
+Clone Studio changes: browser storage/session shim, product/project-scoped media database, portable snapshot API, in-page per-node job creation and result upload to Studio (/api/ai/flow/publish, /api/ext/output), relay to the installed 26Flow extension for Muse calls, disabled upstream update checks and standalone timeline render in embedded mode. Original editable JavaScript and CSS are included here.

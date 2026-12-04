@@ -1,0 +1,43 @@
+{
+  "pain_point": {
+    "lip-dryness": "Môi khô/bong tróc",
+    "lip-lines": "Nếp nhăn/rãnh môi",
+    "lip-volume": "Mong muốn môi đầy hơn",
+    "lip-spots-appearance": "Đốm/hạt nhìn thấy ở môi",
+    "irritation-discomfort": "Kích ứng/khó chịu",
+    "cost": "Chi phí",
+    "complex-routine": "Quy trình bất tiện",
+    "confidence": "Thiếu tự tin về ngoại hình",
+    "other": "Khác, mô tả trong nhận xét",
+    "unknown": "Chưa xác định"
+  },
+  "angle": {
+    "problem-solution": "Vấn đề → giải pháp",
+    "education": "Giải thích/nhận diện vấn đề",
+    "comparison": "So sánh lựa chọn",
+    "alternative-to-procedure": "Giải pháp thay cho thủ thuật",
+    "cost-value": "Chi phí/giá trị",
+    "quick-convenient": "Nhanh/tiện",
+    "gentle-comfort": "Dịu nhẹ/dễ chịu",
+    "visible-transformation": "Thay đổi nhìn thấy được",
+    "confidence": "Sự tự tin",
+    "routine": "Thói quen chăm sóc",
+    "social-proof-led": "Lập luận dựa trên trải nghiệm người dùng",
+    "expert-led": "Lập luận dựa trên chuyên gia",
+    "offer-led": "Ưu đãi làm trọng tâm",
+    "other": "Khác, mô tả trong nhận xét",
+    "unknown": "Chưa xác định"
+  },
+  "format": {
+    "ugc": "UGC/người dùng nói trực tiếp",
+    "expert-explainer": "Chuyên gia giải thích",
+    "product-demo": "Demo sản phẩm",
+    "testimonial": "Kể trải nghiệm",
+    "before-after": "Trước/sau",
+    "text-led": "Chữ dẫn dắt",
+    "montage": "Ghép nhiều hình/clip",
+    "mixed": "Kết hợp nhiều format",
+    "other": "Khác",
+    "unknown": "Chưa xác định"
+  }
+}

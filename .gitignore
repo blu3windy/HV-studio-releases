@@ -1,0 +1,20 @@
+# du lieu cua nguoi dung va file sinh ra khi chay: khong dua vao Git
+/data/
+/out/
+/build/
+/dist/
+/media/
+/studio_paths.json
+/.venv/
+/BUILD_ID
+/.build_id
+__pycache__/
+*.py[cod]
+*.new
+*.log
+*.err
+*.env
+.env.*
+*.mp4
+*.mov
+*.bundle

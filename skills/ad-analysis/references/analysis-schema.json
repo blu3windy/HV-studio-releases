@@ -1,0 +1,924 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Unified creative analysis v1.0 — Spy / Clone Studio / local file",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema_version",
+    "source",
+    "summary",
+    "audience",
+    "pain_point",
+    "angle",
+    "hook",
+    "structure",
+    "persuasion",
+    "execution",
+    "adaptation",
+    "effectiveness_hypothesis",
+    "test_plan",
+    "evidence",
+    "unknowns"
+  ],
+  "properties": {
+    "schema_version": {
+      "const": "1.0"
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "id",
+        "media_sha256",
+        "duration_s",
+        "coverage",
+        "audio_reviewed",
+        "language"
+      ],
+      "properties": {
+        "kind": {
+          "enum": [
+            "spy",
+            "studio",
+            "file"
+          ]
+        },
+        "id": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]{1,128}$"
+        },
+        "media_sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[a-f0-9]{64}$"
+        },
+        "duration_s": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "exclusiveMinimum": 0
+        },
+        "coverage": {
+          "enum": [
+            "full",
+            "partial",
+            "metadata_only"
+          ]
+        },
+        "audio_reviewed": {
+          "type": "boolean"
+        },
+        "language": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "summary": {
+      "type": "string",
+      "minLength": 1
+    },
+    "audience": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "basis",
+        "evidence_ids"
+      ],
+      "properties": {
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "basis": {
+          "enum": [
+            "observed",
+            "inferred",
+            "unknown"
+          ]
+        },
+        "evidence_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^E[1-9][0-9]*$"
+          }
+        }
+      }
+    },
+    "pain_point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "basis",
+        "evidence_ids",
+        "key"
+      ],
+      "properties": {
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "basis": {
+          "enum": [
+            "observed",
+            "inferred",
+            "unknown"
+          ]
+        },
+        "evidence_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^E[1-9][0-9]*$"
+          }
+        },
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        }
+      }
+    },
+    "angle": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "basis",
+        "evidence_ids",
+        "key"
+      ],
+      "properties": {
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "basis": {
+          "enum": [
+            "observed",
+            "inferred",
+            "unknown"
+          ]
+        },
+        "evidence_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^E[1-9][0-9]*$"
+          }
+        },
+        "key": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+        }
+      }
+    },
+    "hook": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "spoken_quote",
+        "onscreen_quote",
+        "evidence_ids",
+        "visual",
+        "audio",
+        "reason_to_watch"
+      ],
+      "properties": {
+        "spoken_quote": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "onscreen_quote": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "evidence_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^E[1-9][0-9]*$"
+          }
+        },
+        "visual": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text",
+            "basis",
+            "evidence_ids"
+          ],
+          "properties": {
+            "text": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "basis": {
+              "enum": [
+                "observed",
+                "inferred",
+                "unknown"
+              ]
+            },
+            "evidence_ids": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^E[1-9][0-9]*$"
+              }
+            }
+          }
+        },
+        "audio": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text",
+            "basis",
+            "evidence_ids"
+          ],
+          "properties": {
+            "text": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "basis": {
+              "enum": [
+                "observed",
+                "inferred",
+                "unknown"
+              ]
+            },
+            "evidence_ids": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^E[1-9][0-9]*$"
+              }
+            }
+          }
+        },
+        "reason_to_watch": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text",
+            "basis",
+            "evidence_ids"
+          ],
+          "properties": {
+            "text": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "basis": {
+              "enum": [
+                "observed",
+                "inferred",
+                "unknown"
+              ]
+            },
+            "evidence_ids": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^E[1-9][0-9]*$"
+              }
+            }
+          }
+        }
+      }
+    },
+    "structure": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "role",
+          "start_s",
+          "end_s",
+          "description",
+          "evidence_ids"
+        ],
+        "properties": {
+          "role": {
+            "enum": [
+              "hook",
+              "problem",
+              "solution",
+              "explanation",
+              "demonstration",
+              "proof",
+              "objection",
+              "offer",
+              "cta",
+              "other"
+            ]
+          },
+          "start_s": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "end_s": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence_ids": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^E[1-9][0-9]*$"
+            }
+          }
+        }
+      }
+    },
+    "persuasion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "promise",
+        "mechanism",
+        "proof",
+        "objections",
+        "offer",
+        "cta"
+      ],
+      "properties": {
+        "promise": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text",
+            "basis",
+            "evidence_ids"
+          ],
+          "properties": {
+            "text": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "basis": {
+              "enum": [
+                "observed",
+                "inferred",
+                "unknown"
+              ]
+            },
+            "evidence_ids": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^E[1-9][0-9]*$"
+              }
+            }
+          }
+        },
+        "mechanism": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text",
+            "basis",
+            "evidence_ids"
+          ],
+          "properties": {
+            "text": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "basis": {
+              "enum": [
+                "observed",
+                "inferred",
+                "unknown"
+              ]
+            },
+            "evidence_ids": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^E[1-9][0-9]*$"
+              }
+            }
+          }
+        },
+        "proof": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text",
+            "basis",
+            "evidence_ids"
+          ],
+          "properties": {
+            "text": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "basis": {
+              "enum": [
+                "observed",
+                "inferred",
+                "unknown"
+              ]
+            },
+            "evidence_ids": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^E[1-9][0-9]*$"
+              }
+            }
+          }
+        },
+        "objections": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text",
+            "basis",
+            "evidence_ids"
+          ],
+          "properties": {
+            "text": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "basis": {
+              "enum": [
+                "observed",
+                "inferred",
+                "unknown"
+              ]
+            },
+            "evidence_ids": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^E[1-9][0-9]*$"
+              }
+            }
+          }
+        },
+        "offer": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text",
+            "basis",
+            "evidence_ids"
+          ],
+          "properties": {
+            "text": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "basis": {
+              "enum": [
+                "observed",
+                "inferred",
+                "unknown"
+              ]
+            },
+            "evidence_ids": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^E[1-9][0-9]*$"
+              }
+            }
+          }
+        },
+        "cta": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text",
+            "basis",
+            "evidence_ids"
+          ],
+          "properties": {
+            "text": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "basis": {
+              "enum": [
+                "observed",
+                "inferred",
+                "unknown"
+              ]
+            },
+            "evidence_ids": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^E[1-9][0-9]*$"
+              }
+            }
+          }
+        }
+      }
+    },
+    "execution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "visual",
+        "editing",
+        "text",
+        "sound"
+      ],
+      "properties": {
+        "format": {
+          "type": "string"
+        },
+        "visual": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text",
+            "basis",
+            "evidence_ids"
+          ],
+          "properties": {
+            "text": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "basis": {
+              "enum": [
+                "observed",
+                "inferred",
+                "unknown"
+              ]
+            },
+            "evidence_ids": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^E[1-9][0-9]*$"
+              }
+            }
+          }
+        },
+        "editing": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text",
+            "basis",
+            "evidence_ids"
+          ],
+          "properties": {
+            "text": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "basis": {
+              "enum": [
+                "observed",
+                "inferred",
+                "unknown"
+              ]
+            },
+            "evidence_ids": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^E[1-9][0-9]*$"
+              }
+            }
+          }
+        },
+        "text": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text",
+            "basis",
+            "evidence_ids"
+          ],
+          "properties": {
+            "text": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "basis": {
+              "enum": [
+                "observed",
+                "inferred",
+                "unknown"
+              ]
+            },
+            "evidence_ids": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^E[1-9][0-9]*$"
+              }
+            }
+          }
+        },
+        "sound": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "text",
+            "basis",
+            "evidence_ids"
+          ],
+          "properties": {
+            "text": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "basis": {
+              "enum": [
+                "observed",
+                "inferred",
+                "unknown"
+              ]
+            },
+            "evidence_ids": {
+              "type": "array",
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "pattern": "^E[1-9][0-9]*$"
+              }
+            }
+          }
+        }
+      }
+    },
+    "adaptation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "target_product",
+        "fit",
+        "reuse",
+        "change",
+        "needs_verification"
+      ],
+      "properties": {
+        "target_product": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "fit": {
+          "enum": [
+            "relevant",
+            "partial",
+            "not_relevant",
+            "unknown"
+          ]
+        },
+        "reuse": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "change": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "needs_verification": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "effectiveness_hypothesis": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "basis",
+        "evidence_ids"
+      ],
+      "properties": {
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "basis": {
+          "enum": [
+            "observed",
+            "inferred",
+            "unknown"
+          ]
+        },
+        "evidence_ids": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^E[1-9][0-9]*$"
+          }
+        }
+      }
+    },
+    "test_plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "status",
+        "hypothesis",
+        "variable",
+        "variants",
+        "keep_constant",
+        "primary_metric",
+        "missing_inputs"
+      ],
+      "properties": {
+        "status": {
+          "enum": [
+            "ready",
+            "needs_input"
+          ]
+        },
+        "hypothesis": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "variable": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "variants": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "keep_constant": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "primary_metric": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "missing_inputs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "evidence": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "kind",
+          "start_s",
+          "end_s",
+          "quote",
+          "description"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^E[1-9][0-9]*$"
+          },
+          "kind": {
+            "enum": [
+              "visual",
+              "speech",
+              "onscreen_text",
+              "audio",
+              "metadata"
+            ]
+          },
+          "start_s": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "end_s": {
+            "type": [
+              "number",
+              "null"
+            ],
+            "minimum": 0
+          },
+          "quote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "unknowns": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}
