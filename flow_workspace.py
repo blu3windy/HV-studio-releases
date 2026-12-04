@@ -9,6 +9,7 @@ import hashlib
 
 from app_manager import atomic,read
 import muse_setup
+import project_storage
 import studio_paths
 
 HERE=Path(__file__).resolve().parent
@@ -180,5 +181,5 @@ def publish(body):
         job=ai_scene.get_job(child['job']);job['master_job']=master['id'];ai_scene._save_job(job)
     for index,jid in scene_jobs.items():p['slots'][index]['ai']={'job':jid,'notes':body.get('notes',''),'outputs':[],'nOut':0,'finished':False,'result':None,'reviewRequired':True}
     p['museFlow']={'masterJob':master['id'],'product':c['product_id'],'context_hash':c['context_hash'],'status':'queued','scope':scope,'sceneCount':len(scene_jobs)}
-    atomic(HERE/'data/projects'/(name+'.json'),p)
+    project_storage.write(HERE/'data/projects'/(name+'.json'),p)
     return {'ok':True,'master_job':master['id'],'scene_jobs':scene_jobs,'children':children,'project':p}
