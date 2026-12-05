@@ -421,7 +421,6 @@ function aiDirector(idxs) {
       if (!mine()) return toast("Đã gắn video AI vào dự án.", true);
       st.finalFile = null; stopAi(); drawResult(); drawFinal(); renderSoon(); toast("Đã dùng video AI. Đang dựng lại bản xem thử…", true);
     },
-    connect: connectAgent,
     setup() { location.href = "/pro#muse" }
   });
 }
@@ -593,24 +592,40 @@ function drawAgents() {
     const on = a.id === pick;
     const buttons = a.state === "ready" ? (on ? "" : `<button class="btn sm" type="button" data-use="${a.id}">Dùng AI này</button>`) + (a.id === "antigravity" ? `<button class="btn sm" type="button" data-connect="${a.id}">Đăng nhập</button>` : "")
       : a.state === "login" ? `<button class="btn sm pri" type="button" data-connect="${a.id}">Kết nối</button>`
-        : `<a class="btn sm" href="${esc(a.get)}" target="_blank" rel="noopener">Tải về</a>`;
-    return `<div class="agentcard ${a.state} ${on ? "on" : ""}"><b>${esc(a.label)}</b><span class="note">${a.state === "ready" ? (on ? "✓ Đã kết nối, đang dùng" : "✓ Đã kết nối") : esc(a.hint)}</span><div class="row">${buttons}</div></div>`;
+        : (a.app_get ? `<a class="btn sm pri" href="${esc(a.app_get)}" target="_blank" rel="noopener" data-getapp="${a.id}">Cài app ${esc(a.app_name)}</a>` : "")
+          + (a.install ? `<button class="btn sm pri" type="button" data-connect="${a.id}" data-install="1">Cài tự động</button>` : "");
+    const ready = "✓ Đã kết nối" + (a.app ? " qua app" : "") + (on ? ", đang dùng" : "");
+    return `<div class="agentcard ${a.state} ${on ? "on" : ""}"><b>${esc(a.label)}</b><span class="note">${a.state === "ready" ? ready : esc(a.hint)}</span><div class="row">${buttons}</div></div>`;
   }).join("");
   host.onclick = async e => {
-    const use = e.target.closest("[data-use]"), con = e.target.closest("[data-connect]");
+    const use = e.target.closest("[data-use]"), con = e.target.closest("[data-connect]"), get = e.target.closest("[data-getapp]");
+    if (get) watchApp(get.dataset.getapp, () => host.isConnected, drawAgents);
     if (use) { lsSet("studioAiAgent", use.dataset.use); drawAgents() }
-    if (con) connectAgent(con.dataset.connect, () => host.isConnected, drawAgents);
+    if (con) connectAgent(con.dataset.connect, () => host.isConnected, drawAgents, !!con.dataset.install);
   };
   drawWays();
 }
-/* Mở cửa sổ đăng nhập của AI đó rồi tự hỏi lại tới khi nhận. */
-async function connectAgent(id, alive, changed) {
-  try { await api("/api/easy/setup/connect", { agent: id }) } catch (e) { return fail(e) }
-  toast("Đăng nhập trong cửa sổ vừa mở. Xong tool tự nhận.", true);
-  for (let k = 0; k < 100 && alive(); k++) {
+/* Mở cửa sổ đăng nhập (hoặc cài rồi đăng nhập) của AI đó, rồi tự hỏi lại tới khi nhận. */
+async function connectAgent(id, alive, changed, install) {
+  try { await api("/api/easy/setup/connect", { agent: id, install: !!install }) } catch (e) { return fail(e) }
+  toast(install ? "Đang cài trong cửa sổ vừa mở. Cài xong thì đăng nhập, tool tự nhận." : "Đăng nhập trong cửa sổ vừa mở. Xong tool tự nhận.", true);
+  for (let k = 0; k < 200 && alive(); k++) {
     await sleep(3000);
     let list; try { list = (await api("/api/easy/setup?agents=1&fresh=1")).agents } catch (e) { continue }
     if (list.some(a => a.id === id && a.state === "ready")) { agentList = list; lsSet("studioAiAgent", id); if (alive()) changed(); return }
+  }
+}
+/* Người dùng đang tự cài app: hỏi lại, thấy AI đó đổi trạng thái thì vẽ lại. */
+async function watchApp(id, alive, changed) {
+  toast("Đang tải bộ cài. Mở file vừa tải để cài, rồi đăng nhập trong app.", true);
+  const look = list => { const a = list.find(x => x.id === id) || {}; return a.state + a.hint };
+  let last = look(agentList);
+  for (let k = 0; k < 120 && alive(); k++) {
+    await sleep(5000);
+    let list; try { list = (await api("/api/easy/setup?agents=1&fresh=1")).agents } catch (e) { continue }
+    if (look(list) === last || !alive()) continue;
+    last = look(list); agentList = list; changed();
+    if (list.some(a => a.id === id && a.state === "ready")) { lsSet("studioAiAgent", id); return changed() }
   }
 }
 function drawWays() {
@@ -621,7 +636,7 @@ function drawWays() {
 function setupScreen(path) {
   stopPolling(); closeModal(); st.project = null; app.onclick = null;
   app.innerHTML = `<button class="back" type="button" id="bk">← ${st.setupNeeded ? "Để sau" : "Quay lại"}</button><h1>Thiết lập thư mục làm việc</h1>
-   <h2>1. Kết nối AI</h2><p class="note" style="margin-bottom:8px">AI dùng tài khoản của bạn để xem và sắp xếp tư liệu.</p>
+   <h2>1. Kết nối AI</h2><p class="note" style="margin-bottom:8px">AI dùng tài khoản của bạn để xem và sắp xếp tư liệu. Máy đã có app ChatGPT (có Codex) hoặc app Claude thì Studio tự nhận.</p>
    <div class="agents" id="swAgents"><span class="note">Đang kiểm tra AI trên máy…</span></div>
    <div class="row" style="margin-top:8px"><button class="btn sm" type="button" id="swCheck">↻ Kiểm tra lại</button></div>
    <h2>2. Chọn thư mục chứa video / ảnh</h2><p class="note" style="margin-bottom:8px">Thư mục (hoặc ổ đĩa) này cũng là nơi làm việc của tool.</p>

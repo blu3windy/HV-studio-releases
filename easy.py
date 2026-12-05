@@ -701,7 +701,7 @@ def setup(action, body):
             return source_setup.state(body.get("agents"), body.get("fresh"))
         if action == "connect":
             import ai_plan
-            return ai_plan.connect(str(body.get("agent") or ""))
+            return ai_plan.connect(str(body.get("agent") or ""), body.get("install") is True)
         if action == "pack":
             return source_setup.pack(body.get("path"), body.get("names"), "http://127.0.0.1:%s" % S.get("PORT", 8780), bool(body.get("resume")))
         if action == "status":

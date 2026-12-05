@@ -1,8 +1,10 @@
-"""AI "prompt → flow": một AI lập trình (Claude / Codex / Antigravity, chạy ngầm bằng CLI đã cài + đăng nhập trên máy)
-xem khung hình cảnh gốc rồi viết prompt ảnh/video; Studio ghi vào các node của flow 26Flow.
+"""AI "prompt → flow": một AI lập trình (Claude / Codex / Antigravity) chạy ngầm bằng chương trình dòng lệnh trên máy
+(bản cài riêng, hoặc bản nằm sẵn trong app Claude / Codex; xem agent_runtime) xem khung hình cảnh gốc rồi viết
+prompt ảnh/video; Studio ghi vào các node của flow 26Flow.
 Vai trò: AI chỉ VIẾT PROMPT cho flow. Muse mới tạo ảnh/video, khi người dùng bấm Chạy trong flow (xem ext_link.py)."""
 import json
 import os
+import platform
 import re
 import shlex
 import shutil
@@ -66,19 +68,70 @@ def _agents_now():
     out = []
     for aid, label, cmd in AGENTS:
         exe = _exe(cmd)
+        app = bool(exe) and agent_runtime.from_app(cmd, exe)
+        app_get, can_install = "", False
         if not exe:
-            state, hint = "missing", "Studio chưa tìm thấy CLI trên máy này."
+            state = "missing"
+            hint, app_get, can_install = _missing(aid)
         elif not _logged_in(aid, exe):
-            state, hint = "login", "Chưa đăng nhập."
+            state, hint = "login", f"Đã thấy app {APP_NAME[aid]}. Bấm Kết nối, đăng nhập một lần là xong." if app else "Chưa đăng nhập."
         else:
             state, hint = "ready", ""
-        out.append({"id": aid, "label": label, "state": state, "hint": hint, "get": DOWNLOAD[aid]})
+        out.append({"id": aid, "label": label, "state": state, "hint": hint, "app": app, "get": DOWNLOAD[aid],
+                    "app_name": APP_NAME.get(aid, ""), "app_get": app_get, "install": can_install})
     return out
 
 
 DOWNLOAD = {"claude": "https://code.claude.com/docs/en/setup", "codex": "https://developers.openai.com/codex/cli",
             "antigravity": "https://antigravity.google/download"}
-LOGIN = {"claude": ["auth", "login"], "codex": ["login"], "antigravity": []}   # agy mở lên là tự hỏi đăng nhập
+APP_NAME = {"claude": "Claude", "codex": "ChatGPT"}   # app Codex nay là app ChatGPT, bên trong có Codex
+
+
+def app_download(agent):
+    """Bộ cài app giao diện thường, lấy thẳng từ trang tải của hãng. Rỗng: máy này không có app Studio dùng được."""
+    arm = platform.machine().lower() in ("arm64", "aarch64")
+    windows, mac = os.name == "nt", sys.platform == "darwin"
+    if agent == "claude" and windows:
+        return f"https://claude.ai/api/desktop/win32/{'arm64' if arm else 'x64'}/setup/latest/redirect"
+    if agent == "claude" and mac:
+        return "https://claude.ai/api/desktop/darwin/universal/dmg/latest/redirect"
+    if agent == "codex" and windows:
+        return "https://get.microsoft.com/installer/download/9PLM9XGG6VKS"
+    if agent == "codex" and mac and arm:   # hãng chỉ đăng bản cho chip Apple
+        return "https://persistent.oaistatic.com/codex-app-prod/Codex.dmg"
+    return ""
+
+
+def _missing(agent):
+    """AI chưa thấy trên máy: (lời nhắn, link bộ cài app, có nút "Cài tự động" không)."""
+    if agent == "antigravity":
+        return "Chưa có. App Antigravity không kèm phần Studio cần: bấm Cài tự động, rồi đăng nhập.", "", True
+    if agent == "claude" and agent_runtime.claude_app_installed():
+        return "Đã cài app Claude. Mở app, vào tab Code gửi thử một câu (cần gói trả phí), rồi kiểm tra lại.", "", False
+    link = app_download(agent)
+    if not link:
+        return "Máy này chưa có app dùng được: bấm Cài tự động, rồi đăng nhập.", "", True
+    if agent == "claude":
+        return "Chưa thấy. Cài app Claude, rồi vào tab Code gửi thử một câu (cần gói trả phí).", link, False
+    return "Chưa thấy. Cài app ChatGPT (có Codex), mở lên và đăng nhập.", link, False
+
+
+LOGIN ={"claude": ["auth", "login"], "codex": ["login"], "antigravity": []}   # agy mở lên là tự hỏi đăng nhập
+# Lệnh cài chính thức của từng hãng, và nơi lệnh đó đặt chương trình (Windows: dưới biến môi trường, Mac: ~/.local/bin).
+INSTALL = {
+    "claude": {"windows": "irm https://claude.ai/install.ps1 | iex", "mac": "curl -fsSL https://claude.ai/install.sh | bash",
+               "bin": ("USERPROFILE", r".local\bin\claude.exe")},
+    "codex": {"windows": "irm https://chatgpt.com/codex/install.ps1 | iex", "mac": "curl -fsSL https://chatgpt.com/codex/install.sh | sh",
+              "bin": ("LOCALAPPDATA", r"Programs\OpenAI\Codex\bin\codex.exe")},
+    "antigravity": {"windows": "irm https://antigravity.google/cli/install.ps1 | iex",
+                    "mac": "curl -fsSL https://antigravity.google/cli/install.sh | bash",
+                    "bin": ("LOCALAPPDATA", r"agy\bin\agy.exe")},
+}
+
+
+def _mac_terminal(line):
+    line = line.replace("\\", "\\\\").replace('"', '\\"')
+    subprocess.Popen(["osascript", "-e", f'tell application "Terminal" to do script "{line}"', "-e", 'tell application "Terminal" to activate'])
 
 
 def open_terminal(command):
@@ -88,20 +141,49 @@ def open_terminal(command):
                          cwd=os.path.expanduser("~"), env=agent_runtime.environment(command[0]))
     elif sys.platform == "darwin":
         env = agent_runtime.environment(command[0])
-        line = ("export PATH=" + shlex.quote(env["PATH"]) + "; " + shlex.join(command)).replace("\\", "\\\\").replace('"', '\\"')
-        subprocess.Popen(["osascript", "-e", f'tell application "Terminal" to do script "{line}"', "-e", 'tell application "Terminal" to activate'])
+        _mac_terminal("export PATH=" + shlex.quote(env["PATH"]) + "; " + shlex.join(command))
     else:
         raise ValueError("Mở Terminal rồi chạy: " + " ".join(shlex.quote(c) for c in command))
 
 
-def connect(agent):
+def install_script(agent, windows):
+    """Một đoạn lệnh: cài bằng bộ cài chính thức rồi mở luôn bước đăng nhập. Chỉ ghép từ hằng số ở trên."""
+    spec, label = INSTALL[agent], next(l for a, l, _ in AGENTS if a == agent)
+    login = " ".join(LOGIN[agent])
+    if windows:   # chỉ dùng nháy đơn; bộ cài chạy trong PowerShell con để lệnh exit của nó không đóng mất cửa sổ
+        variable, tail = spec["bin"]
+        return (f"$env:CODEX_NON_INTERACTIVE='1'; Write-Host 'HV Studio đang cài {label}, đợi vài phút...'; "
+                f"powershell -NoProfile -ExecutionPolicy Bypass -Command '{spec['windows']}'; "
+                f"$cli = Join-Path $env:{variable} '{tail}'; "
+                f"if (Test-Path -LiteralPath $cli) {{ Write-Host 'Cài xong. Giờ đăng nhập theo hướng dẫn bên dưới.'; & $cli {login}; "
+                f"Write-Host 'Xong thì quay lại HV Studio.' }} "
+                f"else {{ Write-Host 'Chưa cài được. Chụp cửa sổ này gửi người hỗ trợ.' }}")
+    name = next(c for a, _, c in AGENTS if a == agent)
+    return f'export CODEX_NON_INTERACTIVE=1; {spec["mac"]} && "$HOME/.local/bin/{name}" {login}'.rstrip()
+
+
+def install(agent):
+    if os.name == "nt":
+        subprocess.Popen(["powershell", "-NoExit", "-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", install_script(agent, True)],
+                         creationflags=subprocess.CREATE_NEW_CONSOLE, cwd=os.path.expanduser("~"))
+    elif sys.platform == "darwin":
+        _mac_terminal(install_script(agent, False))
+    else:
+        raise ValueError("Mở Terminal rồi chạy: " + INSTALL[agent]["mac"])
+
+
+def connect(agent, may_install=False):
+    """Có chương trình rồi thì mở bước đăng nhập; chưa có và người dùng bấm "Cài tự động" thì cài rồi đăng nhập."""
     row = next((a for a in AGENTS if a[0] == agent), None)
     if not row:
         raise ValueError("Chọn Claude, Codex hoặc Antigravity.")
     exe = _exe(row[2])
-    if not exe:
+    if exe:
+        open_terminal([exe, *LOGIN[agent]])
+    elif may_install:
+        install(agent)
+    else:
         raise ValueError(f"{row[1]} chưa được cài trên máy này.")
-    open_terminal([exe, *LOGIN[agent]])
     _AG_CACHE["at"] = 0
     return {"ok": True}
 

@@ -148,7 +148,7 @@ window.StudioAI = (() => {
     body.innerHTML = `<div id="saiWarn"></div><div class="sai-frames" id="saiFrames"></div><div id="saiOld"></div>
       <label for="saiNotes">Muốn khác video mẫu chỗ nào? <span class="sai-note">(để trống cũng được)</span></label>
       <textarea id="saiNotes" rows="3" placeholder="Ví dụ: người dẫn là nữ bác sĩ, cầm tuýp kem gần máy quay"></textarea>
-      <div class="sai-row"><span class="sai-note">Cách soạn prompt:</span><select id="saiAgent"><option value="template">Mẫu có sẵn của Studio</option></select><button type="button" data-sai="refresh-agents">Dò lại Claude / Codex</button></div>
+      <div class="sai-row"><span class="sai-note">Cách soạn prompt:</span><select id="saiAgent"><option value="template">Mẫu có sẵn của Studio</option></select><button type="button" data-sai="refresh-agents">Dò lại AI</button></div>
       <div id="saiAgentStatus" class="sai-note" role="status"></div>
       <div class="sai-row"><button type="button" class="sai-main" data-sai="start" disabled>✨ Bắt đầu</button></div>
       <p class="sai-note">Mất khoảng 5 phút mỗi cảnh. Bạn chỉ cần duyệt ảnh 1 lần rồi chọn video.</p>
@@ -175,7 +175,7 @@ window.StudioAI = (() => {
     const button = body.querySelector('[data-sai="refresh-agents"]'), info = body.querySelector("#saiAgentStatus");
     if (!button || button.disabled || !info) return;
     button.disabled = true;
-    info.textContent = "Đang kiểm tra CLI và đăng nhập…";
+    info.textContent = "Đang kiểm tra AI trên máy…";
     try {
       const {agents} = await request("/api/easy/ai-agents" + (force ? "?refresh=1" : ""));
       if (run !== mine || mine.phase !== "setup" || !info.isConnected) return;
@@ -188,20 +188,39 @@ window.StudioAI = (() => {
       for (const a of agents.filter(a => a.state !== "ready" && (a.id !== "antigravity" || a.state !== "missing"))) {
         const row = document.createElement("div");
         row.textContent = a.label + " · " + a.hint + " ";
-        if (a.state === "login" && mine.o.connect) {
+        if (a.state === "login" || a.install) {
           const link = document.createElement("button");
-          link.type = "button"; link.dataset.sai = "connect"; link.dataset.agent = a.id; link.textContent = "Đăng nhập";
+          link.type = "button"; link.dataset.sai = "connect"; link.dataset.agent = a.id;
+          link.textContent = a.state === "login" ? "Kết nối" : "Cài tự động";
+          if (a.install) link.dataset.install = "1";
           row.append(link);
-        } else if (a.state === "missing" && a.get) {
-          const link = document.createElement("a");
-          link.href = a.get; link.target = "_blank"; link.rel = "noopener"; link.textContent = "Cài CLI";
-          row.append(link);
+        }
+        if (a.app_get) {   // người dùng tự cài app như mọi app thường; cài xong bấm "Dò lại AI"
+          const app = document.createElement("a");
+          app.href = a.app_get; app.target = "_blank"; app.rel = "noopener"; app.textContent = "Cài app " + a.app_name;
+          row.append(app);
         }
         info.append(row);
       }
     } catch (e) {
-      info.textContent = "Không kiểm tra được CLI. Thử bấm Dò lại.";
+      info.textContent = "Không kiểm tra được AI trên máy. Thử bấm Dò lại.";
     } finally { button.disabled = false; }
+  }
+
+  // Mở cửa sổ đăng nhập (hoặc cài rồi đăng nhập), hỏi lại tới khi AI đó sẵn sàng thì chọn luôn.
+  async function connectAgent(mine, id, install) {
+    const here = () => !!root && run === mine && mine.phase === "setup";
+    const say = text => { const info = here() && body.querySelector("#saiAgentStatus"); if (info) info.insertAdjacentHTML("afterbegin", `<div class="sai-warn">${esc(text)}</div>`) };
+    try { await request("/api/easy/setup/connect", { agent: id, install }) } catch (e) { return say(e.message) }
+    say(install ? "Đang cài trong cửa sổ vừa mở. Cài xong thì đăng nhập, Studio tự nhận." : "Đăng nhập trong cửa sổ vừa mở. Xong Studio tự nhận.");
+    for (let k = 0; k < 200 && here(); k++) {
+      await sleep(3000);
+      let list; try { list = (await request("/api/easy/ai-agents?refresh=1")).agents } catch (e) { continue }
+      if (here() && list.some(a => a.id === id && a.state === "ready")) {
+        try { localStorage.setItem("studioAiAgent", id) } catch (e) { }
+        return refreshAgents(mine);
+      }
+    }
   }
 
   function friendly(message) {
@@ -314,7 +333,7 @@ window.StudioAI = (() => {
     if (what === "quit") return close();
     if (what === "scope") { const o = run.o; close(); return o.switchScope() }
     if (what === "refresh-agents") return refreshAgents(run, true);
-    if (what === "connect") { const mine = run; return mine.o.connect(button.dataset.agent, () => !!root && run === mine && mine.phase === "setup", () => refreshAgents(mine, true)) }
+    if (what === "connect") { button.disabled = true; return connectAgent(run, button.dataset.agent, !!button.dataset.install) }
     if (what === "start") {
       run.notes = body.querySelector("#saiNotes").value.trim(); run.agent = body.querySelector("#saiAgent").value;
       try { localStorage.setItem("studioAiAgent", run.agent) } catch (e) { }
