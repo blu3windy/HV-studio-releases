@@ -106,8 +106,8 @@ def configure(here, port):
     if desktop.is_dir() and os.environ.get("CLONE_STUDIO_RECOVERY_NO_SHORTCUT") != "1":
         if os.name == "nt":
             shortcut = desktop / "HV Studio - Recovery.cmd"
-            command = subprocess.list2cmdline([str(python), str(safe / "recovery.py")]).replace("%", "%%")
-            shortcut.write_bytes(("@echo off\r\nchcp 65001 >nul\r\n" + command +
+            command = f'"{python}" "{safe / "recovery.py"}"'.replace("%", "%%")
+            shortcut.write_bytes(("@echo off\r\nsetlocal DisableDelayedExpansion\r\nchcp 65001 >nul\r\n" + command +
                                   "\r\nif errorlevel 1 pause\r\n").encode("utf-8"))
         else:
             shortcut = desktop / "HV Studio - Recovery.command"
@@ -314,6 +314,7 @@ def recover(safe, runtime):
 def main():
     safe = Path(__file__).resolve().parent
     config = json.loads((safe / "config.json").read_text(encoding="utf-8"))
+    os.environ["CLONE_STUDIO_HOME"] = config["home"]
     runtime = Runtime(config)
     automatic = len(sys.argv) == 3 and sys.argv[1] == "--from-studio"
     with _exclusive(safe / "recovery.lock"):
@@ -335,6 +336,10 @@ def main():
 
 
 if __name__ == "__main__":
+    if os.name == "nt":
+        for stream in (sys.stdout, sys.stderr):
+            if hasattr(stream, "reconfigure"):
+                stream.reconfigure(encoding="utf-8", errors="backslashreplace")
     try:
         main()
     except Exception as error:
