@@ -1,6 +1,7 @@
 """HV Studio - local server (127.0.0.1:8780).  Run: python server.py"""
 import asyncio
 import copy
+import faulthandler
 import hashlib
 import html
 import json
@@ -9,6 +10,7 @@ import mimetypes
 import os
 import random
 import re
+import signal
 import subprocess
 import sys
 import tempfile
@@ -1539,7 +1541,7 @@ class H(BaseHTTPRequestHandler):
                 if self.path == "/api/app/update/apply":
                     if ACTIVE_RENDER and JOBS.get(ACTIVE_RENDER, {}).get("status") == "running":
                         return self._json({"error": "Đợi render xong trước khi cập nhật app."}, 409)
-                    return self._json(app_manager.start_update(restart_app))
+                    return self._json(app_manager.start_update(restart_app, PORT))
                 if self.path == "/api/app/settings":
                     if ACTIVE_RENDER and JOBS.get(ACTIVE_RENDER, {}).get("status") == "running":
                         return self._json({"error": "Đợi render xong trước khi đổi thư mục."}, 409)
@@ -1564,6 +1566,16 @@ class H(BaseHTTPRequestHandler):
                 return self._json({"error": str(e)}, 400)
             except Exception as e:
                 return self._json({"error": str(e)}, 500)
+        if self.path == "/api/muse/extension-folder":
+            try:
+                folder = Path(HERE) / "muse-extension"
+                if not (folder / "manifest.json").is_file():
+                    return self._json({"error": "Thiếu tiện ích HV Studio · Muse. Cài lại bộ Studio đầy đủ."}, 404)
+                if json.loads(raw).get("open") is True:
+                    open_path(str(folder))
+                return self._json({"path": str(folder)})
+            except (ValueError, AttributeError, OSError) as error:
+                return self._json({"error": str(error)}, 400)
         if self.path == "/api/spy/open-folder":
             try:
                 path = spy_catalog.media_path(DATA, json.loads(raw)["file"])
@@ -1750,18 +1762,28 @@ def _auto_index():
     _index["waiting"] = False
 
 
-def restart_app(python=None):
+def restart_app(python=None, external=False):
     """Respond first, then release ports; a separate helper starts the new interpreter."""
     def stop():
-        app_manager.spawn_restart(PORT, python)
+        managed = os.environ.get("CLONE_STUDIO_LAUNCHD") == "1"
+        if not managed and not external:
+            app_manager.spawn_restart(PORT, python)
         time.sleep(.7)
+        print("Studio dừng để khởi động lại.", flush=True)
         srv.shutdown()
         srv.server_close()
-        os._exit(0)
+        os._exit(75 if managed and not external else 0)
     threading.Thread(target=stop, daemon=True).start()
 
 
 if __name__ == "__main__":
+    if os.name == "nt":  # redirected Windows log files otherwise inherit a legacy code page
+        for stream in (sys.stdout, sys.stderr):
+            if hasattr(stream, "reconfigure"):
+                stream.reconfigure(encoding="utf-8", errors="backslashreplace")
+    if sys.stderr is not None:
+        faulthandler.enable()
+    print(f"Studio bắt đầu: pid={os.getpid()}, cổng={PORT}, Python={sys.executable}", flush=True)
     load_lib()
     easy.bind(load_lib=load_lib, in_product=in_product, comps=comps, new_project=new_project, auto_fill=auto_fill, start_render=start_render,
               PROJ=PROJ, OUT=OUT, DATA=DATA, SPY=SPY, SND=SND, HERE=HERE, restart_app=restart_app, run=run, enc_args=enc_args, indexing=indexing, PORT=PORT)
@@ -1788,7 +1810,29 @@ if __name__ == "__main__":
         _index["waiting"] = True
         threading.Timer(3.0, _auto_index).start()
     srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
+    interrupted = []
+    def stop_on_signal(signum, frame):
+        print(f"Studio nhận {signal.Signals(signum).name}; đang đóng server.", flush=True)
+        interrupted.append(signum)
+        threading.Thread(target=srv.shutdown, daemon=True).start()
+    for sig in (signal.SIGTERM, signal.SIGINT, getattr(signal, "SIGHUP", None)):
+        if sig is None:
+            continue
+        signal.signal(sig, stop_on_signal)
     app_manager.finish_restart()
+    if app_manager.recovery.supported(HERE):
+        def prepare_recovery():
+            try:
+                app_manager.recovery.configure(HERE, PORT)
+            except Exception as error:
+                print(f"Chưa tạo được lối tắt khôi phục: {error}", flush=True)
+        threading.Thread(target=prepare_recovery, daemon=True).start()
     agent_api.start()  # restricted muse-only API, bound to this PC's Tailscale IP only
     print(f"HV Studio: http://localhost:{PORT}/  | muse agent: {agent_api.STATUS}", flush=True)
-    srv.serve_forever()
+    try:
+        srv.serve_forever()
+    finally:
+        srv.server_close()
+        print("Studio đã đóng server.", flush=True)
+    if interrupted and os.environ.get("CLONE_STUDIO_LAUNCHD") == "1":
+        sys.exit(128 + interrupted[0])

@@ -846,10 +846,13 @@ def ai_start(body):
     return {"jobs": list(r["scene_jobs"].values()), "master": r["master_job"], "scope": scope, "setup_id": prompt["setup_id"], "cmd": prompt["prompt"]}
 
 
-def ai_agents():
+def ai_agents(force=False):
     """Which of Claude / Codex / Antigravity can write the prompts on this computer (installed + signed in)."""
     import ai_plan
-    return {"agents": ai_plan.agents()}
+    if force:
+        import agent_kit
+        agent_kit.start(studio_paths.ROOT, S["PORT"])
+    return {"agents": ai_plan.agents(force=force)}
 
 
 def ai_plan_start(body):
@@ -966,7 +969,7 @@ def get(path, q):
     if path == "/api/easy/ai-frames":
         return ai_frames(q["name"][0], q["slot"][0])
     if path == "/api/easy/ai-agents":
-        return ai_agents()
+        return ai_agents(q.get("refresh") == ["1"])
     if path == "/api/easy/ai-plan-status":
         return ai_plan_status(q["task"][0])
     if path == "/api/easy/info":

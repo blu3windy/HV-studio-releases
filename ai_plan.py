@@ -13,6 +13,7 @@ import time
 import uuid
 
 import ai_scene
+import agent_runtime
 import clip_marks
 import flow_workspace
 import muse_setup
@@ -26,23 +27,13 @@ LOCK = threading.Lock()
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)
 
 
-def _exe(cmd):
-    found = shutil.which(cmd)
-    if found:
-        return found
-    extra = [os.path.expanduser("~/.local/bin"), "/usr/local/bin", "/opt/homebrew/bin", os.path.expandvars(r"%LOCALAPPDATA%\agy\bin"), os.path.expanduser("~/.agy/bin"),
-             os.path.expandvars(r"%LOCALAPPDATA%\Microsoft\WinGet\Links"), os.path.expandvars(r"%APPDATA%\npm")]   # cài xong khi Studio đang mở vẫn tìm thấy
-    for d in extra:
-        for name in (cmd, cmd + ".exe", cmd + ".cmd"):
-            p = os.path.join(d, name)
-            if os.path.isfile(p):
-                return p
-    return None
+_exe = agent_runtime.executable
 
 
 def _quick(cmd, timeout=12):
     try:
-        r = subprocess.run(cmd, capture_output=True, timeout=timeout, creationflags=NO_WINDOW)
+        r = subprocess.run(cmd, capture_output=True, timeout=timeout, creationflags=NO_WINDOW,
+                           env=agent_runtime.environment(cmd[0]))
         return r.returncode, r.stdout.decode("utf-8", "replace") + r.stderr.decode("utf-8", "replace")
     except Exception as e:
         return -1, str(e)
@@ -76,7 +67,7 @@ def _agents_now():
     for aid, label, cmd in AGENTS:
         exe = _exe(cmd)
         if not exe:
-            state, hint = "missing", "Chưa cài trên máy này."
+            state, hint = "missing", "Studio chưa tìm thấy CLI trên máy này."
         elif not _logged_in(aid, exe):
             state, hint = "login", "Chưa đăng nhập."
         else:
@@ -93,9 +84,11 @@ LOGIN = {"claude": ["auth", "login"], "codex": ["login"], "antigravity": []}   #
 def open_terminal(command):
     """Cửa sổ dòng lệnh người dùng nhìn thấy: đăng nhập diễn ra ở đó và trong trình duyệt, Studio không đụng mật khẩu."""
     if os.name == "nt":
-        subprocess.Popen(["cmd", "/k", "call", *command], creationflags=subprocess.CREATE_NEW_CONSOLE, cwd=os.path.expanduser("~"))
+        subprocess.Popen(["cmd", "/k", "call", *command], creationflags=subprocess.CREATE_NEW_CONSOLE,
+                         cwd=os.path.expanduser("~"), env=agent_runtime.environment(command[0]))
     elif sys.platform == "darwin":
-        line = " ".join(shlex.quote(c) for c in command).replace("\\", "\\\\").replace('"', '\\"')
+        env = agent_runtime.environment(command[0])
+        line = ("export PATH=" + shlex.quote(env["PATH"]) + "; " + shlex.join(command)).replace("\\", "\\\\").replace('"', '\\"')
         subprocess.Popen(["osascript", "-e", f'tell application "Terminal" to do script "{line}"', "-e", 'tell application "Terminal" to activate'])
     else:
         raise ValueError("Mở Terminal rồi chạy: " + " ".join(shlex.quote(c) for c in command))
@@ -158,7 +151,7 @@ def _run(agent, exe, workdir, prompt, images):
         cmd = [exe, "-p", prompt, "--output-format", "text"]
         stdin, out_file = None, None
     r = subprocess.run(cmd, input=stdin, capture_output=True, cwd=workdir, timeout=TIMEOUT, creationflags=NO_WINDOW,
-                       env={**os.environ, "NO_COLOR": "1"})
+                       env={**agent_runtime.environment(exe), "NO_COLOR": "1"})
     text = ""
     if out_file and os.path.isfile(out_file):
         text = open(out_file, encoding="utf-8", errors="replace").read()

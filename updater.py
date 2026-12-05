@@ -111,7 +111,19 @@ def _members(bundle):
         yield info, name.as_posix()
 
 
-def install(here, info, progress):
+def restore_snapshot(here, snapshot):
+    snapshot = Path(snapshot)
+    plan = _read(snapshot / "_recovery-plan.json").get("files", {})
+    for name, existed in plan.items():
+        target = Path(here) / name
+        if existed:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(snapshot / name, target)
+        else:
+            target.unlink(missing_ok=True)
+
+
+def install(here, info, progress, snapshot=None):
     """Tải, kiểm, rồi chép đè. Lỗi giữa chừng thì trả lại đúng các file cũ."""
     here = Path(here)
     progress("downloading", "Đang tải bản " + info["latest_version"] + "…")
@@ -132,14 +144,22 @@ def install(here, info, progress):
         if "server.py" not in names or str(_read(stage / "app_version.json").get("version")) != info["latest_version"]:
             raise ValueError("Gói cập nhật không đúng bản đã công bố.")
         progress("installing", "Đang cài bản " + info["latest_version"] + "…")
-        backup = here / "build" / "update-backup"
+        backup = Path(snapshot) if snapshot is not None else here / "build" / "update-backup"
         shutil.rmtree(backup, ignore_errors=True)
+        if snapshot is not None:
+            file_plan = {name: (here / name).is_file() for name in names}
+            backup.mkdir(parents=True, exist_ok=True)
+            for name, existed in file_plan.items():
+                if existed:
+                    (backup / name).parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(here / name, backup / name)
+            (backup / "_recovery-plan.json").write_text(json.dumps({"files": file_plan}), encoding="utf-8")
         changed = []
         try:
             for name in sorted(names, key=lambda n: n == "app_version.json"):   # số phiên bản đổi sau cùng
                 target = here / name
                 existed = target.is_file()
-                if existed:
+                if existed and snapshot is None:
                     (backup / name).parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(target, backup / name)
                 target.parent.mkdir(parents=True, exist_ok=True)

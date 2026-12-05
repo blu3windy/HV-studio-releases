@@ -7,6 +7,7 @@ const museWizardStyle=document.createElement('style');museWizardStyle.textConten
 const support=wsNode('a','studio-help','?');support.href='https://www.larksuite.com/invitation/page/add_contact/?token=c26re201-ac55-4f7e-a9ca-042cf5p228l0&unique_id=oO8ZO1NLJ2T9iLadahS-JA==';support.target='_blank';support.rel='noopener noreferrer';support.title='Cần hỗ trợ? Liên hệ Trần Anh Tài qua Lark';support.setAttribute('aria-label',support.title);const supportImage=wsNode('img');supportImage.src='/ui-assets/support-avatar.png';supportImage.alt='Liên hệ hỗ trợ';supportImage.width=40;supportImage.height=40;support.replaceChildren(supportImage);$('.settings-head').insertBefore(support,$('#settingsClose'));
 const musePanel=$('[data-settings-panel="muse"]');musePanel.innerHTML=`
 <h3>Thiết lập Muse cho sản phẩm</h3>
+<p>Dùng 26Flow trong cùng Chrome thì chỉ cần lưu hồ sơ và ảnh bao bì. Bước 3–4 dành cho luồng giao việc thủ công.</p>
 <div class="muse-steps"><span>1 · Chọn sản phẩm</span><span>2 · Khóa bao bì</span><span>3 · Sao chép yêu cầu</span><span>4 · Kiểm tra</span></div>
 <section class="muse-step"><h4>1. Chọn kho sản phẩm</h4><label for="museSetupProduct">Sản phẩm đang thiết lập</label><select id="museSetupProduct"></select><p id="museSetupFolder"></p><button id="museSetupFolders" type="button">Cấu hình thư mục sản phẩm</button></section>
 <section class="muse-step"><h4>2. Cho Muse biết đúng sản phẩm</h4><label for="museProductBrief">Mô tả sản phẩm, công dụng và giới hạn cần giữ</label><textarea id="museProductBrief" rows="4" maxlength="8000" placeholder="Tên đầy đủ, sản phẩm dùng ở đâu, thông tin đã xác nhận, điều không được tự suy diễn…"></textarea><label for="musePackageLock">Đặc điểm bao bì phải khớp</label><textarea id="musePackageLock" rows="2" maxlength="3000" placeholder="Màu tuýp/nắp, tên nhãn, kích thước, chi tiết không được thay…"></textarea><label for="museProductLanguage">Ngôn ngữ nội dung mới</label><select id="museProductLanguage"><option value="es">Tiếng Tây Ban Nha</option><option value="en">Tiếng Anh</option><option value="vi">Tiếng Việt</option></select><p>Chọn 1–8 ảnh bao bì thật. Muse phải xem những ảnh này trước khi tạo cảnh.</p><div id="museReferenceGrid" class="muse-reference-grid"></div><div class="settings-actions"><label style="display:block;margin:0"><input id="museReferenceUpload" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden><button id="museReferenceUploadButton" type="button">＋ Thêm ảnh bao bì</button></label><button id="saveMuseProduct" type="button" class="pri">Lưu hồ sơ sản phẩm</button></div><p id="museProfileStatus" class="muse-wizard-message" role="status"></p></section>
@@ -22,6 +23,61 @@ museSetupDialog.append(museProductEditor);document.body.append(museSetupDialog);
 musePanel.innerHTML='<div class="muse-overview-head"><span class="muse-overview-icon" aria-hidden="true">✦</span><div><h3>Muse cho từng sản phẩm</h3></div></div><button type="button" id="openMuseProducts" class="muse-products-launch"><span><strong>Sản phẩm &amp; thiết lập Muse</strong><small id="museProductsCount">Đang đọc danh sách sản phẩm…</small></span><b aria-hidden="true">›</b></button><p id="museOverviewState" class="muse-wizard-message" role="status"></p><aside class="muse-visual-example"><strong>Ví dụ: dựng video cho một sản phẩm</strong><div class="muse-example-steps"><div><span class="muse-example-art" aria-hidden="true">📁 <b>Sản phẩm A</b></span><b>1. Chọn đúng kho</b><small>Ảnh bao bì và tư liệu của nó</small></div><div><span class="muse-example-art muse-example-chat" aria-hidden="true">▤ <b>Yêu cầu</b></span><b>2. Dán sang Muse</b><small>Studio chuẩn bị sẵn hướng dẫn</small></div><div><span class="muse-example-art muse-example-check" aria-hidden="true">✓ <b>Đã xác nhận</b></span><b>3. Kiểm tra kết nối</b><small>Chỉ hiện xanh khi Muse xác nhận</small></div></div><p>Chuyển sang sản phẩm khác? Mở sản phẩm đó và chép yêu cầu của nó trước khi giao việc.</p></aside>';
 const packageExample=wsNode('aside','muse-inline-example');packageExample.innerHTML='<b>Ví dụ điền hồ sơ</b><p><strong>Mô tả:</strong> Kem dưỡng môi, tuýp 15 g, dùng hằng ngày.</p><p><strong>Bao bì:</strong> Tuýp xanh nhạt, nắp bạc; giữ đúng hình dáng và tên trên ảnh thật.</p>';
 $('#museProductBrief').before(packageExample);
+const museOnboarding=wsNode("section","muse-step");
+museOnboarding.innerHTML=`
+  <h4>Bắt đầu với Muse</h4>
+  <p>Bật proxy hoặc VPN của team ở Mỹ, Canada hoặc Anh, rồi đăng ký và đăng nhập Muse trong cùng hồ sơ Chrome với Studio.</p>
+  <div class="settings-actions">
+    <a href="https://muse.ai/join" target="_blank" rel="noopener noreferrer">Đăng ký Muse</a>
+    <a href="/huong-dan#muse" target="_blank" rel="noopener">Hướng dẫn và mã giới thiệu</a>
+  </div>
+  <p>Sau khi cài tiện ích một lần, Studio tự giao cảnh qua 26Flow. Dùng mục <a href="/huong-dan#muse-ket-noi" target="_blank" rel="noopener">Cách cài cầu nối</a> để chọn đúng thư mục trong Chrome.</p>
+  <div class="settings-actions">
+    <button type="button" id="museOpenExtension">Mở thư mục tiện ích</button>
+    <button type="button" id="museCopyExtension">Chép đường dẫn tiện ích</button>
+    <button type="button" id="museCheckBridge">Kiểm tra cầu nối</button>
+  </div>
+  <p id="museBridgeStatus" class="muse-wizard-message" role="status"></p>`;
+musePanel.querySelector(".muse-overview-head").after(museOnboarding);
+async function museExtensionFolder(open) {
+  const status=$("#museBridgeStatus");
+  try {
+    const {path}=await directorRequest("/api/muse/extension-folder",{open});
+    if (!open) await directorCopy(path);
+    status.textContent=(open?"Chọn thư mục này khi Chrome hỏi: ":"Đã chép đường dẫn: ")+path;
+  } catch (error) { status.textContent=error.message }
+}
+$("#museOpenExtension").onclick=()=>museExtensionFolder(true);
+$("#museCopyExtension").onclick=()=>museExtensionFolder(false);
+$("#museCheckBridge").onclick=event=>{
+  const button=event.currentTarget,status=$("#museBridgeStatus");
+  if (!["localhost","127.0.0.1"].includes(location.hostname)) {
+    status.textContent="Mở bản Studio chạy trên máy bằng Chrome để kiểm tra tiện ích.";
+    return;
+  }
+  if (!document.documentElement.dataset.studioMuse) {
+    status.textContent="Chrome này chưa thấy tiện ích HV Studio · Muse. Cài tiện ích trong cùng hồ sơ Chrome rồi tải lại Studio.";
+    return;
+  }
+  button.disabled=true;
+  status.textContent="Đang kiểm tra tiện ích và tab Muse…";
+  const id="muse-setup-"+crypto.randomUUID();
+  const complete=msg=>{
+    clearTimeout(timer);
+    window.removeEventListener("message",onReply);
+    button.disabled=false;
+    status.textContent=msg;
+  };
+  const onReply=({source,origin,data})=>{
+    if (source!==window||origin!==location.origin||data?.studioMuse!=="res"||data.id!==id) return;
+    complete(!data.ok?"Tiện ích chưa phản hồi đúng. Tải lại hai tab rồi kiểm tra lại.":
+      data.res?.museTabs?"Đã thấy tiện ích và tab Muse. Đăng nhập trong tab Muse, sau đó mở dự án và bấm Dựng lại bằng AI.":
+      "Đã thấy tiện ích. Mở muse.ai trong cùng hồ sơ Chrome, đăng nhập rồi kiểm tra lại.");
+  };
+  const timer=setTimeout(()=>complete("Tiện ích không phản hồi. Tải lại hai tab rồi kiểm tra lại."),4000);
+  window.addEventListener("message",onReply);
+  window.postMessage({studioMuse:"req",id,op:"ping",args:{}},location.origin);
+};
 const selectedRefs=wsNode('div','muse-selected-refs');selectedRefs.id='museSelectedReferences';selectedRefs.setAttribute('aria-label','Ảnh bao bì đã chọn');
 const referencePicker=wsNode('details','muse-reference-picker');referencePicker.innerHTML='<summary>Chọn / đổi ảnh bao bì từ kho</summary>';
 $('#museReferenceGrid').before(selectedRefs,referencePicker);referencePicker.append($('#museReferenceGrid'));

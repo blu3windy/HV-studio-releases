@@ -15,11 +15,14 @@ import hashlib
 import json
 import os
 import re
+import shlex
 import shutil
 import sys
 import threading
 import time
 from pathlib import Path
+
+import agent_runtime
 
 HERE = Path(__file__).resolve().parent
 SKILLS = HERE / "skills"
@@ -120,9 +123,9 @@ def targets(home, real=True):
     home = Path(home)
     config = os.environ.get("CLAUDE_CONFIG_DIR") if real else None
     found = [("Claude", (Path(config) if config else home / ".claude") / "skills")]
-    if (home / ".codex").is_dir() or (real and shutil.which("codex")):
+    if (home / ".codex").is_dir() or (real and agent_runtime.executable("codex")):
         found.append(("Codex", home / ".agents" / "skills"))
-    if (home / ".gemini" / "antigravity").is_dir() or (real and shutil.which("agy")):
+    if (home / ".gemini" / "antigravity").is_dir() or (real and agent_runtime.executable("agy")):
         found.append(("Antigravity", home / ".gemini" / "antigravity" / "skills"))
     if (home / ".gemini").is_dir():
         found.append(("Gemini", home / ".gemini" / "skills"))
@@ -149,8 +152,8 @@ def write_runner(data):
     runner = data / "studio-py.sh"
     lines = ["#!/bin/sh", "export PYTHONIOENCODING=utf-8"]
     if folder:
-        lines.append('export PATH="' + folder + ':$PATH"')
-    lines.append('exec "' + str(python) + '" "$@"')
+        lines.append('export PATH=' + shlex.quote(folder) + ':"$PATH"')
+    lines.append('exec ' + shlex.quote(str(python)) + ' "$@"')
     runner.write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
     runner.chmod(0o755)
     return '"' + str(runner) + '"'
@@ -310,8 +313,11 @@ def wanted_at_start():
     return switch == "1" or (switch != "0" and bool(os.environ.get("CLONE_STUDIO_HOME")))
 
 
+_sync_running = threading.Lock()
+
+
 def start(workspace, port):
-    if not wanted_at_start():
+    if not wanted_at_start() or not _sync_running.acquire(blocking=False):
         return None
 
     def work():
@@ -321,6 +327,8 @@ def start(workspace, port):
             print("Skill cho agent:", done, "| lỗi:", len(report["errors"]), flush=True)
         except Exception as error:   # skill hỏng không được làm app không mở
             print("Skill cho agent: chưa cài được:", error, flush=True)
+        finally:
+            _sync_running.release()
 
     thread = threading.Thread(target=work, daemon=True)
     thread.start()

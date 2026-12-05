@@ -4,6 +4,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import subprocess
 import sys
 import tarfile
@@ -14,6 +15,7 @@ import time
 import studio_paths as paths
 import updater
 import user_repo
+import recovery
 
 HERE=Path(__file__).resolve().parent
 MACHINE=HERE/'data/machine_settings.json'
@@ -27,11 +29,7 @@ def read(path, default=None):
     except (OSError,ValueError):return {} if default is None else default
 
 def atomic(path, value):
-    path=Path(path);path.parent.mkdir(parents=True,exist_ok=True)
-    with tempfile.NamedTemporaryFile('w',dir=path.parent,encoding='utf-8',delete=False) as f:
-        json.dump(value,f,ensure_ascii=False,indent=2);pending=Path(f.name)
-    try:os.replace(pending,path)
-    finally:pending.unlink(missing_ok=True)
+    recovery.write_json(path,value)
 
 def settings():
     saved=read(MACHINE)
@@ -136,9 +134,17 @@ def version_info():
     return info
 
 def check_update():
-    if user_repo.is_user_repo(HERE):return user_repo.check(HERE)
+    if user_repo.is_user_repo(HERE):
+        info=user_repo.check(HERE)
+        if recovery.blocked(HERE,info):
+            info.update(available=False,can_update=False,notes='Studio đã quay về bản chạy được. Đợi bản vá tiếp theo.')
+        return info
     info=version_info()
-    if not info['git_available']:return {**info,**updater.check(HERE),'git_available':False}
+    if not info['git_available']:
+        info={**info,**updater.check(HERE),'git_available':False}
+        if recovery.blocked(HERE,info):
+            info.update(available=False,can_update=False,notes='Studio đã quay về bản chạy được. Đợi bản vá tiếp theo.')
+        return info
     branch=info['channel']
     if not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_/-]*',branch):raise ValueError('Nhánh phát hành không hợp lệ.')
     if info['branch']!=branch:raise ValueError('App đang ở nhánh '+info['branch']+'. Chuyển về nhánh phát hành '+branch+' để cập nhật.')
@@ -158,7 +164,7 @@ def check_update():
 def update_status():return read(UPDATE_FILE,{'phase':'idle','message':'Chưa chạy cập nhật.'})
 def progress(phase,message,**extra):atomic(UPDATE_FILE,{'phase':phase,'message':message,'updated':time.time(),**extra})
 
-def start_update(restart):
+def start_update(restart, port=None):
     global RUNNING
     with LOCK:
         if RUNNING:raise ValueError('App đang cập nhật. Đợi lượt hiện tại hoàn tất.')
@@ -168,6 +174,15 @@ def start_update(restart):
         global RUNNING
         try:
             info=check_update()
+            if (port is not None and info.get('source') in ('repo','feed') and info.get('can_update')
+                    and recovery.supported(HERE)):
+                safe,python=recovery.configure(HERE,port)
+                token=secrets.token_urlsafe(24)
+                (safe/'update-request').write_text(token,encoding='ascii')
+                progress('restarting','Đang chuyển sang bộ cập nhật độc lập…')
+                recovery.hand_over(safe,python,token)
+                restart(external=True)
+                return
             if info.get('source')=='repo':
                 if not info['available']:progress('done','App đang ở bản mới nhất.',commit=info.get('commit'));return
                 target=user_repo.install(HERE,info,progress)

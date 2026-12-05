@@ -148,7 +148,8 @@ window.StudioAI = (() => {
     body.innerHTML = `<div id="saiWarn"></div><div class="sai-frames" id="saiFrames"></div><div id="saiOld"></div>
       <label for="saiNotes">Muốn khác video mẫu chỗ nào? <span class="sai-note">(để trống cũng được)</span></label>
       <textarea id="saiNotes" rows="3" placeholder="Ví dụ: người dẫn là nữ bác sĩ, cầm tuýp kem gần máy quay"></textarea>
-      <div class="sai-row"><span class="sai-note">Cách soạn prompt:</span><select id="saiAgent"><option value="template">Mẫu có sẵn của Studio</option></select></div>
+      <div class="sai-row"><span class="sai-note">Cách soạn prompt:</span><select id="saiAgent"><option value="template">Mẫu có sẵn của Studio</option></select><button type="button" data-sai="refresh-agents">Dò lại Claude / Codex</button></div>
+      <div id="saiAgentStatus" class="sai-note" role="status"></div>
       <div class="sai-row"><button type="button" class="sai-main" data-sai="start" disabled>✨ Bắt đầu</button></div>
       <p class="sai-note">Mất khoảng 5 phút mỗi cảnh. Bạn chỉ cần duyệt ảnh 1 lần rồi chọn video.</p>
       <div class="sai-row">${mine.o.switchScope ? `<button type="button" class="sai-link" data-sai="scope">${esc(mine.o.switchLabel)}</button>` : ""}<span style="flex:1"></span>${mine.o.advanced ? '<button type="button" class="sai-link" data-sai="advanced">Cách thủ công (tự dán lệnh cho Muse)</button>' : ""}</div>`;
@@ -166,18 +167,41 @@ window.StudioAI = (() => {
       const ready = await request("/api/easy/ai-ready");
       if (!ready.ready) { ok = false; warn(`<b>Chưa khai báo sản phẩm cho AI.</b><br>${esc(ready.why)}${mine.o.setup ? '<div class="sai-row"><button type="button" data-sai="setup">Khai báo sản phẩm</button></div>' : ""}`) }
       body.querySelector('[data-sai="start"]').disabled = !ok;
-      const all = await request("/api/easy/ai-agents").then(result => result.agents, () => []);
-      if (run !== mine || mine.phase !== "setup") return;
-      const agents = all.filter(a => a.state === "ready");
-      const pick = body.querySelector("#saiAgent"); let saved = ""; try { saved = localStorage.getItem("studioAiAgent") || "" } catch (e) { }
-      if (!agents.length) {
-        const links = mine.o.connect ? all.filter(a => a.state === "login").map(a => `<button type="button" data-sai="connect" data-agent="${esc(a.id)}">Đăng nhập ${esc(a.label)}</button>`).join("") : "";
-        if (links) warn(links);
-      } else {
-        pick.append(...agents.map(a => new Option(a.label, a.id)));
-        if (agents.some(a => a.id === saved)) pick.value = saved;
-      }
+      await refreshAgents(mine);
     } catch (e) { warn(esc(e.message)) }
+  }
+
+  async function refreshAgents(mine, force = false) {
+    const button = body.querySelector('[data-sai="refresh-agents"]'), info = body.querySelector("#saiAgentStatus");
+    if (!button || button.disabled || !info) return;
+    button.disabled = true;
+    info.textContent = "Đang kiểm tra CLI và đăng nhập…";
+    try {
+      const {agents} = await request("/api/easy/ai-agents" + (force ? "?refresh=1" : ""));
+      if (run !== mine || mine.phase !== "setup" || !info.isConnected) return;
+      const pick = body.querySelector("#saiAgent");
+      let saved = pick.value;
+      if (!force) try { saved = localStorage.getItem("studioAiAgent") || saved } catch (e) { }
+      pick.replaceChildren(new Option("Mẫu có sẵn của Studio", "template"), ...agents.filter(a => a.state === "ready").map(a => new Option(a.label, a.id)));
+      if ([...pick.options].some(o => o.value === saved)) pick.value = saved;
+      info.replaceChildren();
+      for (const a of agents.filter(a => a.state !== "ready" && (a.id !== "antigravity" || a.state !== "missing"))) {
+        const row = document.createElement("div");
+        row.textContent = a.label + " · " + a.hint + " ";
+        if (a.state === "login" && mine.o.connect) {
+          const link = document.createElement("button");
+          link.type = "button"; link.dataset.sai = "connect"; link.dataset.agent = a.id; link.textContent = "Đăng nhập";
+          row.append(link);
+        } else if (a.state === "missing" && a.get) {
+          const link = document.createElement("a");
+          link.href = a.get; link.target = "_blank"; link.rel = "noopener"; link.textContent = "Cài CLI";
+          row.append(link);
+        }
+        info.append(row);
+      }
+    } catch (e) {
+      info.textContent = "Không kiểm tra được CLI. Thử bấm Dò lại.";
+    } finally { button.disabled = false; }
   }
 
   function friendly(message) {
@@ -289,7 +313,8 @@ window.StudioAI = (() => {
     if (what === "advanced") { const o = run.o; close(); return o.advanced() }
     if (what === "quit") return close();
     if (what === "scope") { const o = run.o; close(); return o.switchScope() }
-    if (what === "connect") { return run.o.connect(button.dataset.agent, () => !!root && run?.phase === "setup", () => { delete body.dataset.run; paint() }) }
+    if (what === "refresh-agents") return refreshAgents(run, true);
+    if (what === "connect") { const mine = run; return mine.o.connect(button.dataset.agent, () => !!root && run === mine && mine.phase === "setup", () => refreshAgents(mine, true)) }
     if (what === "start") {
       run.notes = body.querySelector("#saiNotes").value.trim(); run.agent = body.querySelector("#saiAgent").value;
       try { localStorage.setItem("studioAiAgent", run.agent) } catch (e) { }

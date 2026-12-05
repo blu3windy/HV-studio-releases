@@ -178,7 +178,7 @@ def pip_install(here, python):
     return "" if not result.returncode else result.stderr.strip()[-400:]
 
 
-def merge(here, ref, progress, python=None):
+def merge(here, ref, progress, python=None, *, install_dependencies=True):
     """Ghép ref vào nhánh đang mở. Lỗi ở bước nào cũng trả code về đúng trạng thái trước khi ghép."""
     here, python = Path(here).resolve(), python or sys.executable
     _ready(here, python)
@@ -197,6 +197,8 @@ def merge(here, ref, progress, python=None):
                         help_prompt(here, "hai bên sửa cùng một chỗ" if files else (result.stderr or result.stdout)[-400:], files, python))
     try:
         if libraries() != old_libraries:
+            if not install_dependencies:
+                raise ValueError("Bản mới đổi thư viện đi kèm. Studio giữ runtime hiện tại.")
             progress("dependencies", "Đang cài thêm thư viện cho bản mới…")
             problem = pip_install(here, python)
             if problem:
