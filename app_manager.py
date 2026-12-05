@@ -105,9 +105,17 @@ def pick_folder(initial=''):
         return result.stdout.strip()
     finally:PICK_LOCK.release()
 
+def checkout_dir():
+    """Git checkout containing this runtime, including the developer source layout."""
+    if HERE.name == 'app' and (HERE.parent/'packaging/make_update.py').is_file() and (HERE.parent/'.git').exists():
+        return HERE.parent
+    return HERE
+
+
 def git(*args,timeout=35):
     env={**os.environ,'GIT_TERMINAL_PROMPT':'0'}
-    result=subprocess.run(['git','-c','safe.directory='+str(HERE),*args],cwd=HERE,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=timeout,env=env)
+    root=checkout_dir()
+    result=subprocess.run(['git','-c','safe.directory='+str(root),*args],cwd=root,capture_output=True,text=True,encoding='utf-8',errors='replace',timeout=timeout,env=env)
     if result.returncode:raise ValueError('Git: '+(result.stderr.strip() or result.stdout.strip())[-600:])
     return result.stdout.strip()
 
@@ -117,7 +125,7 @@ def version_info():
     if user_repo.is_user_repo(HERE):return user_repo.info(HERE)   # bản cài: repo Git của người dùng (user_repo.py)
     manifest=read(HERE/'app_version.json',{'version':'dev','channel':'main'})
     info={'version':manifest.get('version','dev'),'channel':manifest.get('channel','main'),'auto_update':bool(read(MACHINE).get('auto_update',False)),'git_available':False}
-    if (HERE/'.git').exists():   # an installed app never calls git: on a clean Mac that pops up "install developer tools"
+    if (checkout_dir()/'.git').exists():   # an installed app never calls git: on a clean Mac that pops up "install developer tools"
         try:
             commit=git('rev-parse','HEAD');branch=git('branch','--show-current');remote=git('remote','get-url','origin')
             info.update(commit=commit,short_commit=commit[:8],branch=branch,repository=remote,git_available=True,dirty=bool(dirty_files()))
@@ -139,7 +147,8 @@ def check_update():
     ahead=int(git('rev-list','--count','refs/remotes/origin/'+branch+'..HEAD'))
     behind=int(git('rev-list','--count','HEAD..refs/remotes/origin/'+branch))
     latest=read(HERE/'app_version.json')
-    try:latest=json.loads(git('show',target+':app_version.json'))
+    manifest_path=(HERE/'app_version.json').relative_to(checkout_dir()).as_posix()
+    try:latest=json.loads(git('show',target+':'+manifest_path))
     except ValueError:pass
     changed=dirty_files()
     info.update(latest_commit=target,latest_version=latest.get('version','unknown'),available=behind>0,behind=behind,ahead=ahead,
@@ -184,13 +193,14 @@ def start_update(restart):
                 for source in stage.rglob('*.py'):compile(source.read_bytes(),str(source),'exec')
                 interpreter=sys.executable
                 current_req=(HERE/'requirements.txt').read_bytes() if (HERE/'requirements.txt').exists() else b''
-                next_req=(stage/'requirements.txt').read_bytes() if (stage/'requirements.txt').exists() else b''
+                runtime=stage / HERE.relative_to(checkout_dir())
+                next_req=(runtime/'requirements.txt').read_bytes() if (runtime/'requirements.txt').exists() else b''
                 if current_req!=next_req:
                     progress('dependencies','Đang cập nhật thư viện trong môi trường riêng của app…',target=target)
-                    env=HERE/'.venv'
+                    env=checkout_dir()/'.venv'
                     if not env.exists():subprocess.run([sys.executable,'-m','venv',str(env)],check=True,timeout=180,capture_output=True)
                     interpreter=str(env/('Scripts/python.exe' if os.name=='nt' else 'bin/python'))
-                    result=subprocess.run([interpreter,'-m','pip','install','-r',str(stage/'requirements.txt')],capture_output=True,text=True,timeout=600)
+                    result=subprocess.run([interpreter,'-m','pip','install','-r',str(runtime/'requirements.txt')],capture_output=True,text=True,timeout=600)
                     if result.returncode:raise ValueError('Không cài được thư viện bản mới; mã nguồn chưa thay đổi. '+result.stderr[-300:])
                 if dirty_files() or git('rev-parse','HEAD')!=info['commit']:raise ValueError('Mã nguồn vừa thay đổi trong lúc tải. Dừng cập nhật để giữ phần sửa.')
                 # ff-only refuses divergent history. Never reset, clean, stash or overwrite owner edits.
