@@ -4,8 +4,15 @@ The browser page (easy.html) only ever does: pick a product -> pick a reference 
 swap a clip / edit a line of text -> export.  Everything is stored as ordinary studio projects, so the full editor opens the same
 file.  server.py binds its helpers with bind() (this module can't import server.py: it runs as __main__).
 """
+import asyncio
 import copy
+import audio_check
+import clip_match
+import layers_kit
+import preflight_check
+import sfx_kit
 import text_styles
+import voice_rhythm
 import json
 import os
 import random
@@ -29,6 +36,7 @@ import spy_catalog
 import spy_clone
 import studio_paths
 import text_erase
+import voice_library
 from project_manager import ProjectError
 
 S = {}   # helpers bound by server.py
@@ -171,7 +179,7 @@ def make_from_ref(body):
         else:
             track = pick_music(None)   # video câm không ai muốn
             if track:
-                project["music"] = {"path": track, "vol": 0.25}
+                project["music"] = {"path": track, "vol": MUSIC_VOLUME}
         _save(project)
         if S["comps"]()[cid].get("mine"):
             clone_study.start(S["DATA"], name, studio_paths.ref_video(S["SPY"], cid))
@@ -259,8 +267,8 @@ def make_from_clips(body):
     comps = list(S["comps"]().keys())
     name = "easy_clips_" + datetime.now().strftime("%m%d_%H%M%S")
     track = pick_music(None)   # background music by default: a silent video is never what people want
-    project = _stamp({"name": name, "comp": comps[0] if comps else "", "product": product, "voice": "es-MX-JorgeNeural", "rate": "+0%",
-                      "music": {"path": track, "vol": 0.25}, "whoosh": False, "slots": slots, "lines": [], "voiceEnabled": False, "musicMuted": not track})
+    project = _stamp({"name": name, "comp": comps[0] if comps else "", "product": product, "voice": voice_library.default_voice_for("vi"), "rate": "+0%",
+                      "music": {"path": track, "vol": MUSIC_VOLUME}, "mix": {"polish": True}, "whoosh": False, "slots": slots, "lines": [], "voiceEnabled": False, "musicMuted": not track})
     _save(project)
     return {"project": name}
 
@@ -292,28 +300,56 @@ def _thumb(item_id):
     return f"/thumb/{item_id}.jpg"
 
 
+def _slot_say(lines, slot):
+    sa, sb = float(slot["a"]), float(slot["b"])
+    parts = []
+    for ln in lines or []:
+        txt = (ln.get("text") or "").strip()
+        if not txt:
+            continue
+        mid = (float(ln.get("a", sa)) + float(ln.get("b", sb))) / 2.0
+        if sa - 0.05 <= mid <= sb + 0.05:
+            parts.append(txt)
+    return " ".join(parts)
+
+
 def view(name):
     project = _load(name)
+    lines = project.get("lines") or []
     scenes = []
     for i, s in enumerate(project["slots"]):
         clip = s.get("clip") or {}
         texts = s.get("texts") or []
         ai = s.get("ai") if (s.get("ai") or {}).get("job") else None
-        scenes.append({"i": i, "a": s["a"], "b": s["b"], "clip": clip.get("id"), "name": clip.get("name", ""), "thumb": _thumb(clip["id"]) if clip.get("id") else "",
-                       "text": (texts[0].get("text") if texts else "") or "",
+        scenes.append({"i": i, "a": s["a"], "b": s["b"], "clip": clip.get("id"), "name": clip.get("name", ""), "in": clip.get("in"), "speed": clip.get("speed"), "thumb": _thumb(clip["id"]) if clip.get("id") else "",
+                       "text": (texts[0].get("text") if texts else "") or "", "texts": len(texts), "say": _slot_say(lines, s),
+                       "layers": [{"label": L.get("label", ""), "clip": (L.get("clip") or {}).get("id"), "x": L.get("x"), "y": L.get("y"), "w": L.get("w")}
+                                  for L in s.get("layers") or []],
+                       "callouts": [c.get("text", "") for c in s.get("callouts") or []], "talker": bool(s.get("talkerView")),
                        "ai": ({"job": ai["job"], "finished": bool(ai.get("finished")), "notes": ai.get("notes", ""), "problem": ai.get("problem", ""),
                                "outputs": [{"id": o["id"], "name": o.get("name", ""), "img": bool(o.get("img")), "dur": o.get("dur"), "thumb": _thumb(o["id"]),
                                             "using": o["id"] == clip.get("id")} for o in ai.get("outputs", [])]} if ai else None)})
     clips = project.get("soundClips") or []
+    has_lines = any((l.get("text") or "").strip() for l in lines)
+    voice_on = bool(project.get("voiceEnabled")) if "voiceEnabled" in project else has_lines
     if project.get("originalAudio") or any(c.get("kind") == "original" and not c.get("muted") for c in clips):
         audio = "original"
+    elif voice_on:
+        audio = "voice"
     elif not project.get("musicMuted") and (project.get("music") or {}).get("path"):
         audio = "music"
     else:
         audio = "none"
     prev = _last_render(name)
     has_reference = bool(project.get("comp")) and project.get("comp") in S["comps"]() and not name.startswith("easy_clips_")
+    talker = project.get("talker")
+    cur_voice = project.get("voice") if voice_library.has_voice(project.get("voice")) else voice_library.default_voice_for("vi")
     return {"name": name, "product": project["product"], "dur": max((s["b"] for s in project["slots"]), default=0), "scenes": scenes,
+            "voice": cur_voice, "voiceLang": voice_library.voice_lang(cur_voice), "rate": project.get("rate", "+0%"), "voiceEnabled": voice_on,
+            "talker": {"clip": talker["id"], "name": talker["name"], "a": talker["a"], "b": talker["b"], "in": talker.get("in", 0), "x": talker["x"], "y": talker["y"],
+                       "sw": talker["sw"], "audio": talker["audio"]} if talker else None,
+            "sfx": sfx_kit.listing(project), "whoosh": bool(project.get("whoosh")),
+            "music": {"vol": (project.get("music") or {}).get("vol"), "muted": bool(project.get("musicMuted"))},
             "audio": audio, "hasReference": bool(project.get("comp")) and project.get("comp") in S["comps"](), "comp": project.get("comp"), "preview": prev,
             "aiMode": bool(project.get("aiMode")), "isSpy": bool((project.get("spySource") or {}).get("adId")),
             "study": clone_study.status(S["DATA"], _safe(name), project["slots"]) if has_reference else None}
@@ -370,6 +406,7 @@ def _last_render(name):
     return {"preview": pv, "final": fin}
 
 
+MUSIC_VOLUME = 1.0
 MUSIC_STYLES = {"vui": "Upbeat_Pop_Bounce", "nhe": "LoFi_Beauty_Chill", "hien-dai": "Tech_Corporate_Explainer", "am-ap": "Acoustic_Warm"}
 
 
@@ -387,6 +424,7 @@ def edit(body):
     project = _load(name)
     action = body.get("action")
     n = len(project["slots"])
+    extra = {}
     if action == "shuffle":
         idx = body.get("slot")
         if idx is None:
@@ -399,25 +437,45 @@ def edit(body):
             S["auto_fill"](sub, seed=int(time.time() * 1000) & 0xFFFFF, keep=False)
     elif action == "clip":
         idx = int(body["slot"])
-        item = next((i for i in _items(project["product"]) if i["id"] == str(body.get("clip"))), None)
-        if not item:
-            raise ProjectError("Clip này không thuộc sản phẩm đang chọn.", 409)
+        if not 0 <= idx < n:
+            raise ProjectError("Cảnh không hợp lệ.")
         slot = project["slots"][idx]
-        slot["clip"] = _fill_clip(item, slot["b"] - slot["a"], random.Random())
+        if body.get("clip"):
+            item = next((i for i in _items(project["product"]) if i["id"] == str(body.get("clip"))), None)
+            if not item:
+                raise ProjectError("Clip này không thuộc sản phẩm đang chọn.", 409)
+            slot["clip"] = _fill_clip(item, slot["b"] - slot["a"], random.Random())
+            if "in" in body or "speed" in body:   # đổi clip và chọn luôn đoạn: không để điểm vào ngẫu nhiên
+                slot["clip"]["in"] = 0.0
+        elif not slot.get("clip"):
+            raise ProjectError("Cảnh chưa có clip. Đưa thêm \"clip\": mã clip.")
+        if "in" in body or "speed" in body:
+            _set_in_speed(project, slot, body)
     elif action == "text":
         idx = int(body["slot"])
         text = str(body.get("text", "")).strip()[:140]
         slot = project["slots"][idx]
-        if text:
-            first = slot["texts"][0] if slot.get("texts") else {"t0": 0, "t1": None}
-            plain = not slot.get("texts") or text_styles.is_plain(first)
-            first["text"] = text
-            if plain:   # chữ chưa ai chỉnh kiểu → tự mặc kiểu của chủ kênh
-                text_styles.auto(first, idx, len(project["slots"]))
-            if not slot.get("texts"):
-                slot["texts"] = [first]
-        else:
-            slot["texts"] = []
+        recipe = body.get("recipe") or None
+        try:
+            if text and body.get("add"):   # thêm một khối chữ nữa vào cảnh (khối đầu giữ nguyên)
+                layers_kit.add_text(slot, text, recipe or "chipWhite", body.get("y"), body.get("size"), body.get("t0"), body.get("t1"), body.get("fg"))
+            elif text:
+                first = slot["texts"][0] if slot.get("texts") else {"t0": 0, "t1": None}
+                plain = not slot.get("texts") or text_styles.is_plain(first)
+                first["text"] = text
+                if recipe:   # kiểu chữ chọn đúng, không để máy đoán
+                    if recipe not in text_styles.RECIPES:
+                        raise layers_kit.LayerError("Kiểu chữ phải là một trong: " + ", ".join(text_styles.RECIPES) + ".")
+                    override = {k: layers_kit.number(body[k], k, 0, 100 if k == "y" else 3) for k in ("y", "size") if body.get(k) not in (None, "")}
+                    text_styles.dress(first, recipe, **override, **({"fg": str(body["fg"])[:9]} if body.get("fg") else {}))
+                elif plain:   # chữ chưa ai chỉnh kiểu → tự mặc kiểu của chủ kênh
+                    text_styles.auto(first, idx, len(project["slots"]))
+                if not slot.get("texts"):
+                    slot["texts"] = [first]
+            else:
+                slot["texts"] = []
+        except layers_kit.LayerError as error:
+            raise ProjectError(str(error)) from None
     elif action == "audio":
         mode = body.get("mode")
         if mode == "original":
@@ -425,6 +483,8 @@ def edit(body):
                 raise ProjectError("Video này không có mẫu gốc để lấy tiếng.")
             project["originalAudio"] = True
             project["voiceEnabled"] = False
+        elif mode == "voice":
+            _enable_voice_mix(project, keep_music=True, lang=body.get("lang"), voice=body.get("voice"))
         elif mode in ("music", "none"):
             project["originalAudio"] = False
             for c in project.get("soundClips", []):
@@ -436,21 +496,318 @@ def edit(body):
                 track = pick_music(body.get("style"))
                 if not track:
                     raise ProjectError("Chưa có nhạc nền trong thư viện.")
-                project["music"] = {"path": track, "vol": 0.25}
+                try:   # video không có lời đọc: nhạc là âm thanh duy nhất nên không để nhỏ (0,25 chỉ hợp làm nền dưới giọng)
+                    project["music"] = {"path": track, "vol": layers_kit.number(body.get("vol"), "vol", 0, 1, MUSIC_VOLUME)}
+                except layers_kit.LayerError as error:
+                    raise ProjectError(str(error)) from None
         else:
             raise ProjectError("Kiểu âm thanh không hợp lệ.")
+    elif action == "voice":
+        _voice_action(project, body)
+    elif action == "voice_fit":
+        extra["voiceFit"] = _voice_fit_action(project)
     elif action == "match":
         _match_reference(project)
     elif action == "split":
         _split_slot(project, int(body["slot"]), float(body.get("at", 0)))
+    elif action in LAYER_ACTIONS:
+        extra["fit"] = _layer_action(project, action, body)
+    elif action in SOUND_ACTIONS:
+        _sound_action(project, action, body, extra)
+    elif action == "fit":
+        extra["fit"] = _fit_action(project, body)
     else:
         raise ProjectError("Thao tác không hợp lệ.")
+    layers_kit.sync_talker(project)   # đổi cảnh (tách, ghép lại) thì lớp người nói của từng cảnh phải tính lại
     try:
         studio_paths.check_products(project)
     except ValueError as e:
         raise ProjectError(str(e), 409)
     _save(project)
-    return view(name)
+    result = view(name)
+    result.update({k: v for k, v in extra.items() if v is not None})
+    return result
+
+
+LAYER_ACTIONS = {"talker", "talker_place", "talker_remove", "layer", "callout", "compare", "grid", "clear"}
+SOUND_ACTIONS = {"sfx", "sfx_clear", "whoosh"}
+WHOOSH_VOLUME = 1.4   # mặc định cũ 0,14 chỉ hợp khi nhạc 0,25; bật qua action "whoosh" thì tiếng vút phải nghe thấy
+VOICE_BGM_VOLUME = 0.22
+
+
+def _enable_voice_mix(project, keep_music=True, lang=None, voice=None):
+    project["originalAudio"] = False
+    for c in project.get("soundClips", []):
+        if c.get("kind") == "original":
+            c["muted"] = True
+    project["voiceEnabled"] = True
+    project.setdefault("mix", {})["polish"] = True
+    if voice:
+        if not voice_library.has_voice(voice):
+            raise ProjectError("Giọng đọc này chưa có trong thư viện.")
+        project["voice"] = voice
+    elif lang in ("vi", "en", "es") and voice_library.voice_lang(project.get("voice")) != lang:
+        project["voice"] = voice_library.default_voice_for(lang)
+    elif not voice_library.has_voice(project.get("voice")):
+        project["voice"] = voice_library.default_voice_for(lang if lang in ("vi", "en", "es") else "vi")
+    if keep_music and not project.get("musicMuted"):
+        mus = project.get("music") or {}
+        track = mus.get("path") if mus.get("path") and os.path.exists(mus["path"]) else pick_music(None)
+        if track:
+            vol = float(mus.get("vol", VOICE_BGM_VOLUME))
+            project["music"] = {"path": track, "vol": VOICE_BGM_VOLUME if vol > 0.35 or vol <= 0 else vol}
+            project["musicMuted"] = False
+    voice_library.prewarm(project.get("voice"))
+
+
+def _voice_action(project, body):
+    slots = project["slots"]
+    n = len(slots)
+    if body.get("voice"):
+        if not voice_library.has_voice(body["voice"]):
+            raise ProjectError("Giọng đọc này chưa có trong thư viện.")
+        project["voice"] = body["voice"]
+    elif body.get("lang") in ("vi", "en", "es"):
+        if voice_library.voice_lang(project.get("voice")) != body["lang"] or not voice_library.has_voice(project.get("voice")):
+            project["voice"] = voice_library.default_voice_for(body["lang"])
+    if body.get("rate") is not None:
+        project["rate"] = f"{voice_library.rate_percent(body['rate']):+d}%"
+    if "music" in body:
+        if body["music"]:
+            project["musicMuted"] = False
+            mus = project.get("music") or {}
+            track = mus.get("path") if mus.get("path") and os.path.exists(mus["path"]) else pick_music(None)
+            if track:
+                project["music"] = {"path": track, "vol": VOICE_BGM_VOLUME}
+        else:
+            project["musicMuted"] = True
+    if body.get("fill") == "text":
+        new_lines = []
+        for s in slots:
+            txt = ((s.get("texts") or [{}])[0].get("text") or "").strip() if s.get("texts") else ""
+            if txt:
+                new_lines.append({"a": s["a"], "b": s["b"], "text": txt})
+        if not new_lines:
+            raise ProjectError("Các cảnh chưa có chữ trên video để lấy làm lời đọc.")
+        project["lines"] = new_lines
+        _enable_voice_mix(project)
+    elif body.get("fill") == "study":
+        notes = clone_study.status(S["DATA"], _safe(project["name"]), slots).get("notes") or []
+        new_lines = []
+        for s, note in zip(slots, notes):
+            txt = (note.get("speech") or note.get("text") or "").strip()
+            if txt:
+                new_lines.append({"a": s["a"], "b": s["b"], "text": txt})
+        if not new_lines:
+            raise ProjectError("Chưa có lời thoại từ video mẫu. Hãy bấm “Xem kỹ video mẫu” trước.")
+        project["lines"] = new_lines
+        _enable_voice_mix(project)
+    if isinstance(body.get("lines"), list):
+        built = []
+        for idx, item in enumerate(body["lines"]):
+            if isinstance(item, str):
+                if idx < n and item.strip():
+                    built.append({"a": slots[idx]["a"], "b": slots[idx]["b"], "text": item.strip()[:400]})
+            elif isinstance(item, dict):
+                txt = str(item.get("text") if "text" in item else item.get("say", "")).strip()[:400]
+                if not txt:
+                    continue
+                if "slot" in item:
+                    si = int(item["slot"])
+                    if not 0 <= si < n:
+                        raise ProjectError("Cảnh không hợp lệ.")
+                    built.append({"a": slots[si]["a"], "b": slots[si]["b"], "text": txt})
+                else:
+                    a, b = float(item.get("a", 0)), float(item.get("b", 0))
+                    if b > a:
+                        built.append({"a": round(a, 3), "b": round(b, 3), "text": txt})
+        built.sort(key=lambda x: x["a"])
+        project["lines"] = built
+        if built:
+            _enable_voice_mix(project)
+    if "slot" in body and "say" in body:
+        si = int(body["slot"])
+        if not 0 <= si < n:
+            raise ProjectError("Cảnh không hợp lệ.")
+        sa, sb = float(slots[si]["a"]), float(slots[si]["b"])
+        say = str(body.get("say") or "").strip()[:400]
+        kept = []
+        for ln in project.get("lines") or []:
+            mid = (float(ln.get("a", sa)) + float(ln.get("b", sb))) / 2.0
+            if not (sa - 0.05 <= mid <= sb + 0.05):
+                kept.append(ln)
+        if say:
+            kept.append({"a": sa, "b": sb, "text": say})
+            _enable_voice_mix(project)
+        kept.sort(key=lambda x: float(x.get("a", 0)))
+        project["lines"] = kept
+    if "enabled" in body:
+        if body["enabled"]:
+            _enable_voice_mix(project)
+        else:
+            project["voiceEnabled"] = False
+
+
+def _ref_video(project, body):
+    """Video mẫu của dự án (hoặc đường dẫn `ref` do người gọi đưa)."""
+    given = str(body.get("ref") or "")
+    if given:
+        if not Path(given).is_file():
+            raise ProjectError("Không thấy video mẫu ở đường dẫn ref.")
+        return given
+    if project.get("comp") and project["comp"] in S["comps"]():
+        return studio_paths.ref_video(S["SPY"], project["comp"])
+    raise ProjectError("Dự án không có video mẫu. Đưa thêm \"ref\": đường dẫn video mẫu.")
+
+
+def _set_in_speed(project, slot, body):
+    """Đặt tay điểm vào và tốc độ của clip trong cảnh; không cho vượt quá độ dài clip (ảnh tĩnh thì không có in/speed)."""
+    clip = slot["clip"]
+    item = _item(project["product"], clip.get("id"))
+    if item["img"]:
+        raise ProjectError("Clip này là ảnh tĩnh, không có điểm vào hay tốc độ.")
+    try:
+        speed = layers_kit.number(body.get("speed"), "speed", .25, 4, float(clip.get("speed") or 1))
+        start = layers_kit.number(body.get("in"), "in", 0, max(0, item["dur"]), float(clip.get("in") or 0))
+    except layers_kit.LayerError as error:
+        raise ProjectError(str(error)) from None
+    need = (slot["b"] - slot["a"]) * speed
+    if start + need > item["dur"] + .05:
+        raise ProjectError(f"Clip dài {item['dur']:.1f} giây: từ giây {start:g} với tốc độ ×{speed:g} cần {need:.1f} giây nên không đủ. "
+                           f"Lùi điểm vào về ≤ {max(0, item['dur'] - need):.1f} hoặc đổi tốc độ.")
+    clip["in"], clip["speed"] = round(start, 3), round(speed, 3)
+
+
+def _fit_action(project, body):
+    """Chọn điểm vào (in) và tốc độ (speed) của clip trong một cảnh cho khớp nhịp cử động của mẫu. Điểm thấp thì không đổi gì."""
+    slot = layers_kit.slot_at(project, body.get("slot"))
+    ref = _ref_video(project, body)
+    a = float(body.get("ref_a", slot["a"]))
+    b = float(body.get("ref_b", slot["b"]))
+    ids = body.get("clips")
+    if ids is None:
+        ids = [(slot.get("clip") or {}).get("id")]
+    if not isinstance(ids, list) or not ids or not all(ids):
+        raise ProjectError("Cảnh chưa có clip. Đưa \"clips\": [mã clip ứng viên].")
+    items = [_item(project["product"], i) for i in ids[:12]]
+    speeds = tuple(layers_kit.number(s, "speed", .25, 4) for s in body["speeds"]) if body.get("speeds") else clip_match.SPEEDS
+    options = {"speeds": speeds, "min_score": layers_kit.number(body.get("min_score"), "min_score", 0, 1, clip_match.MIN_SCORE),
+               "focus": "center" if body.get("focus") == "center" else "full"}
+    try:
+        ranked = clip_match.best_of(ref, a, b, items, **options)
+    except clip_match.MatchError as error:
+        raise ProjectError(str(error)) from None
+    best = next((r for r in ranked if r.get("ok")), None)
+    out = {"slot": body.get("slot"), "ok": bool(best), "ranked": [{k: r.get(k) for k in ("id", "name", "ok", "in", "speed", "score", "reason")} for r in ranked[:5]]}
+    if not best:
+        out["reason"] = (ranked[0].get("reason") if ranked else "") or "Không có đoạn khớp."
+        return out
+    item = next(i for i in items if i["id"] == best["id"])
+    if body.get("apply", True):
+        slot["clip"] = {"id": item["id"], "path": item["path"], "name": item["name"], "in": best["in"], "cx": 0.5, "speed": best["speed"]}
+    out["chosen"] = {"id": best["id"], "in": best["in"], "speed": best["speed"], "score": best["score"]}
+    out["note"] = "Điểm chỉ đo nhịp cử động, không biết hành động. Mở ảnh cạnh nhau (GET /api/easy/sheet) rồi chỉnh in/speed nếu còn lệch."
+    return out
+
+
+def _fit_talker(project, body):
+    talker = project["talker"]
+    if talker.get("img") or not talker.get("dur"):
+        return {"ok": False, "reason": "Người nói là ảnh tĩnh, không có cử động để khớp."}
+    try:
+        result = clip_match.fit_clip(_ref_video(project, body), talker["a"], talker["b"], talker["path"], talker["dur"], speeds=(1.0,),
+                                     min_score=layers_kit.number(body.get("min_score"), "min_score", 0, 1, clip_match.MIN_SCORE), focus="center")
+    except clip_match.MatchError as error:
+        raise ProjectError(str(error)) from None
+    if result.get("ok"):
+        talker["in"] = result["in"]
+        layers_kit.sync_talker(project)
+    return {"ok": result["ok"], "talker": True, "in": result.get("in"), "score": result.get("score"), "reason": result.get("reason", ""),
+            "note": "Chỉ đo nhịp cử động, hãy xem ảnh cạnh nhau (GET /api/easy/sheet) rồi chỉnh \"in\" nếu cử chỉ chưa trùng."}
+
+
+def _sound_action(project, action, body, extra):
+    try:
+        if action == "sfx":
+            clip = sfx_kit.add(project, body.get("sound"), body.get("at", 0), body.get("slot"), body.get("volume"), body.get("duration"), body.get("why", ""))
+            extra["sfx"] = sfx_kit.listing(project)
+            extra["sfxAdded"] = {"at": clip["start"], "name": clip["name"], "length": clip["duration"]}
+        elif action == "sfx_clear":
+            extra["sfxRemoved"] = sfx_kit.clear(project, body.get("slot"))
+        else:   # whoosh
+            on = body.get("on", True) not in (False, 0, "0", "false")
+            project["whoosh"] = on
+            if on:
+                project["whooshVol"] = layers_kit.number(body.get("volume"), "volume", 0, 2, WHOOSH_VOLUME)
+    except (sfx_kit.SfxError, layers_kit.LayerError) as error:
+        raise ProjectError(str(error)) from None
+
+
+def sheet(name, ref=""):
+    """Ảnh cạnh nhau cho từng cảnh: ba khung của mẫu (trên) và ba khung của bản dựng xem thử gần nhất (dưới)."""
+    project = _load(name)
+    video = _ref_video(project, {"ref": ref})
+    render = _render_path(name)
+    scenes = [(s["a"], s["b"]) for s in project["slots"]]
+    prefix = str(Path(S["OUT"]) / (project_manager.name_key(name) + "_so-canh"))
+    files = clip_match.compare_sheets(video, render, scenes, prefix)
+    return {"sheets": [{"path": f, "url": "/out/" + Path(f).name} for f in files], "scenesPerSheet": 6}
+
+
+def _render_path(name, quality=""):
+    files = project_manager.render_files(project_manager.name_key(name), S["OUT"])
+    pick = next((f for f in files if not quality or f["kind"] == quality), None)
+    if not pick:
+        raise ProjectError("Chưa có bản dựng. Dựng xem thử trước (POST /api/easy/render).", 404)
+    for root in project_manager.output_roots(S["OUT"]):
+        if (Path(root) / pick["name"]).is_file():
+            return str(Path(root) / pick["name"])
+    raise ProjectError("Không thấy file bản dựng.", 404)
+
+
+def audio_report(name, quality=""):
+    project = _load(name)
+    return audio_check.check(_render_path(name, quality), project)
+
+
+def _item(product, clip_id, what="Clip"):
+    item = next((i for i in _items(product) if i["id"] == str(clip_id)), None)
+    if not item:
+        raise ProjectError(f"{what} này không thuộc sản phẩm đang chọn.", 409)
+    return item
+
+
+def _layer_action(project, action, body):
+    """Dựng lớp cho cảnh (người nói, ảnh chèn, chú thích, trước/sau, lưới). Số tính trong layers_kit.py."""
+    product = project["product"]
+    scene = lambda: layers_kit.slot_at(project, body.get("slot"))
+    try:
+        if action == "talker":
+            layers_kit.set_talker(project, _item(product, body.get("clip"), "Người nói"), body.get("a"), body.get("b"), body.get("x"), body.get("y"),
+                                  body.get("sw"), body.get("audio"), body.get("vol"), body.get("in"))
+            if body.get("fit"):   # chọn điểm vào cho cử chỉ trùng nhịp với người trong mẫu
+                return _fit_talker(project, body)
+        elif action == "talker_place":
+            layers_kit.place_talker(project, body.get("slot"), body.get("x"), body.get("y"), body.get("sw"))
+        elif action == "talker_remove":
+            layers_kit.remove_talker(project)
+        elif action == "layer":
+            layers_kit.add_layer(scene(), _item(product, body.get("clip")), **{k: body.get(k) for k in
+                                 ("x", "y", "w", "ar", "t0", "t1", "shape", "anim", "label", *layers_kit.STYLE_KEYS, "bc")})
+        elif action == "callout":
+            layers_kit.add_callout(scene(), body.get("text"), body.get("x"), body.get("y"), body.get("lx"), body.get("ly"),
+                                   **{k: body.get(k) for k in ("line", "bg", "fg", "size", "t0", "t1", "style")})
+        elif action == "compare":
+            layers_kit.add_compare(scene(), _item(product, body.get("before"), "Ảnh trước"), _item(product, body.get("after"), "Ảnh sau"))
+        elif action == "grid":
+            ids = body.get("clips") or []
+            if not isinstance(ids, list):
+                raise ProjectError("clips phải là danh sách mã clip.")
+            layers_kit.add_grid(scene(), [_item(product, i) for i in ids], body.get("cols", 3), body.get("rows", 4))
+        elif action == "clear":
+            layers_kit.clear(project, body.get("slot"), body.get("what") or "layers")
+    except layers_kit.LayerError as error:
+        raise ProjectError(str(error)) from None
 
 
 def _split_slot(project, idx, at):
@@ -511,6 +868,68 @@ def video_head_glitch(path, need):
     return round(skip, 3) if total - skip >= need else 0.0
 
 
+def _voice_fit_action(project):
+    """Voice-First Timing (học từ Keyframes): tổng hợp giọng đọc trước, đo thời lượng nói thực tế
+    của từng câu rồi co giãn độ dài từng cảnh khớp đúng nhịp thở câu nói (không tua méo giọng)."""
+    if "tts" not in S:
+        raise ProjectError("Chức năng đo nhịp giọng chỉ chạy khi mở qua server Studio.")
+    slots = project["slots"]
+    lines = project.get("lines") or []
+    say_per_slot = [_slot_say(lines, s) for s in slots]
+    if not any(say_per_slot):
+        raise ProjectError("Hãy gõ lời đọc AI cho các cảnh trước khi co cảnh khớp nhịp lời.")
+    voice = project.get("voice") if voice_library.has_voice(project.get("voice")) else voice_library.default_voice_for("vi")
+    rate = f"{voice_library.rate_percent(project.get('rate') or '+0%'):+d}%"
+    active_idxs = [i for i, txt in enumerate(say_per_slot) if txt]
+    paths = asyncio.run(S["tts"]([{"text": say_per_slot[i]} for i in active_idxs], voice, rate))
+    lib_by_id = {it["id"]: it for it in _items(project["product"])}
+    measured = {}
+    for idx, p in zip(active_idxs, paths):
+        try:
+            st, en = voice_rhythm.speech_bounds(p)
+        except Exception:
+            st, en = 0.0, float(S["probe_dur"](p))
+        measured[idx] = (round(float(st), 4), round(float(en), 4))
+
+    t = 0.0
+    new_lines = []
+    report = []
+    for i, s in enumerate(slots):
+        old_dur = max(0.5, float(s["b"]) - float(s["a"]))
+        if i in measured:
+            st, en = measured[i]
+            dur = round(max(1.2, (en - st) + 0.24), 2)
+        else:
+            dur = round(old_dur, 2)
+        s["a"], s["b"] = round(t, 2), round(t + dur, 2)
+        clip = s.get("clip") or {}
+        item = lib_by_id.get(clip.get("id"))
+        if item and not item.get("img") and float(item.get("dur") or 0) > 0:
+            src_dur = float(item["dur"])
+            spd = float(clip.get("speed") or 1.0)
+            cin = float(clip.get("in") or 0.0)
+            if cin + dur * spd > src_dur:
+                clip["in"] = round(max(0.0, src_dur - dur * spd), 3)
+                if clip["in"] == 0.0 and dur * spd > src_dur:
+                    clip["speed"] = round(max(0.5, min(spd, (src_dur - 0.05) / dur)), 3)
+        if i in measured:
+            st, en = measured[i]
+            new_lines.append({
+                "a": s["a"], "b": s["b"], "text": say_per_slot[i],
+                "voiceRate": rate, "trimStart": st, "trimEnd": en,
+                "trimVoice": voice, "trimRate": rate, "trimText": say_per_slot[i],
+            })
+            report.append({"scene": i + 1, "speech": round(en - st, 2), "duration": dur})
+        t += dur
+    project["lines"] = new_lines
+    _enable_voice_mix(project)
+    return {"scenesRetimed": len(report), "totalDuration": round(t, 2), "report": report}
+
+
+def preflight(name):
+    return preflight_check.check_project(_load(name))
+
+
 def render(body):
     name = body["name"]
     quality = "final" if body.get("quality") == "final" else "preview"
@@ -522,11 +941,15 @@ def render(body):
     if "audioLayersVersion" not in project and project.get("originalAudio") is None:
         project["originalAudio"] = False
     original_audio.migrate(project, S["SPY"])
+    gate = preflight_check.check_project(project)
+    if quality == "final" and not gate["ok"] and not body.get("force") and not body.get("ui"):
+        bullets = "; ".join(gate["blockers"])
+        raise ProjectError(f"Chưa qua cổng kiểm định preflight trước khi xuất bản cuối: {bullets}", 422)
     _save(project)   # keeps the extracted audio layer so the next render is instant
     job = S["start_render"](project, quality)
     if job is None:
         raise ProjectError("Studio đang làm một video khác. Chờ xong rồi bấm lại.", 409)
-    return {"job": job}
+    return {"job": job, "preflight": gate}
 
 
 def list_projects(product):
@@ -972,6 +1395,14 @@ def get(path, q):
         return ai_agents(q.get("refresh") == ["1"])
     if path == "/api/easy/ai-plan-status":
         return ai_plan_status(q["task"][0])
+    if path == "/api/easy/sfx":   # tìm tiếng động trong kho: ?q=pop&category=&limit=
+        return sfx_kit.search((q.get("q") or [""])[0], (q.get("category") or [""])[0], (q.get("limit") or ["40"])[0])
+    if path == "/api/easy/audio-check":   # đo âm thanh bản dựng gần nhất: ?name=&quality=preview|final
+        return audio_report(q["name"][0], (q.get("quality") or [""])[0])
+    if path == "/api/easy/preflight":   # cổng kiểm định đủ luật trước khi dựng: ?name=
+        return preflight(q["name"][0])
+    if path == "/api/easy/sheet":   # ảnh mẫu / bản dựng cạnh nhau từng cảnh: ?name=
+        return sheet(q["name"][0], (q.get("ref") or [""])[0])
     if path == "/api/easy/info":
         return info(product)
     if path == "/api/easy/refs":

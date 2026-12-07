@@ -140,6 +140,8 @@ def prepare(entry, batch_dir):
     record.update(id=str(entry["id"]), topic=record.get("topic") or "Khác",
                   **source_info(entry),
                   observedAt=datetime.now(timezone.utc).isoformat())
+    if str(entry.get("inputUrl") or "").strip():   # link gốc người dùng đã dán, giữ nguyên để copy
+        record["inputUrl"] = str(entry["inputUrl"]).strip()[:500]
     sources = []
     for media in entry.get("media", []):
         path = Path(media["path"])
@@ -271,6 +273,7 @@ def import_link(url, data_root=DEFAULT_DATA, known=None):
                  "hook": (info.get("description") or info.get("title") or hook)[:1000],
                  "note": f"Nhập từ link {site}; trạng thái quảng cáo chưa xác định." + ("" if dated else " Ngày hiển thị là ngày lưu."),
                  "platform": "facebook" if library_id else "instagram", "sourceUrl": source,
+                 "inputUrl": str(url).strip()[:500],
                  "media": [{"path": str(path)} for path in videos]}
         if previous:   # nhập lại: giữ thông tin đã có, chỉ thay chỗ trước đó còn để tạm
             placeholder = {"page": site, "hook": hook}

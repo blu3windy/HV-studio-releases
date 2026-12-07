@@ -78,7 +78,7 @@ def info(here):
     manifest = _read(here / "app_version.json")
     data = {"version": manifest.get("version", "?"), "channel": BRANCH, "git_available": False, "user_repo": True,
             "source": "repo", "dirty": False,
-            "auto_update": bool(_read(here / "data" / "machine_settings.json").get("auto_update", False))}
+            "auto_update": bool(_read(here / "data" / "machine_settings.json").get("auto_update", True))}
     try:
         commit = git(here, "rev-parse", "HEAD")
         data.update(branch=git(here, "branch", "--show-current"), commit=commit, short_commit=commit[:8],

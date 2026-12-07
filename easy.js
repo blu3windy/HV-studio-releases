@@ -3,7 +3,7 @@
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const app = $("#app");
-const st = { product: "", products: [], info: null, refs: null, topic: "", project: null, rendering: false, again: false, timer: null, job: null, finalFile: null };
+const st = { product: "", products: [], info: null, refs: null, topic: "", project: null, voices: null, rendering: false, again: false, timer: null, job: null, finalFile: null };
 
 const lsGet = k => { try { return localStorage.getItem(k) || "" } catch (e) { return "" } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v) } catch (e) { } };
@@ -267,20 +267,23 @@ function drawResult() {
    <div class="res"><div><div class="player"><video id="pv" controls playsinline loop></video><div class="ov" id="ov" hidden></div></div></div>
    <div><div class="row"><button class="btn" id="again" type="button">🔀 Ghép lại clip khác</button><button class="btn pri" id="fin" type="button">⬇ Xuất video đẹp (1080p)</button></div>
     <div id="finBox" class="note" style="margin-top:10px"></div>
-    <h2 style="margin-top:20px">Âm thanh</h2><div class="pills" id="aud">
+    <h2 style="margin-top:20px">Âm thanh &amp; Giọng đọc AI</h2><div class="pills" id="aud">
+      <button class="pill ${p.audio === "voice" ? "on" : ""}" data-a="voice" type="button">🎙 Giọng đọc AI</button>
       <button class="pill ${p.audio === "original" ? "on" : ""}" data-a="original" type="button" ${p.hasReference ? "" : "disabled"}>Tiếng gốc của mẫu</button>
       <button class="pill ${p.audio === "music" ? "on" : ""}" data-a="music" type="button">Nhạc nền</button>
       <button class="pill ${p.audio === "none" ? "on" : ""}" data-a="none" type="button">Không tiếng</button></div>
+    <div id="voiceBox">${p.audio === "voice" ? easyVoiceHtml() : ""}</div>
     ${p.hasReference ? `<details class="aibox ${p.aiMode ? "rec" : ""}" ${p.aiMode ? "open" : ""}><summary>✨ Tạo cảnh bằng AI <span class="note">(không bắt buộc · cần tài khoản Muse)</span></summary>
       <p class="note" style="margin:8px 0">${p.aiMode ? "Video mẫu này là video AI — clip thật bên dưới chỉ là tạm. Hãy để Muse tạo lại các cảnh." : "Nếu video mẫu là video AI (không phải người thật quay), đừng dùng clip thật: để Muse tạo lại từng cảnh."}</p>
       <div class="row"><button class="btn sm pri" id="aiAll" type="button">✨ Dựng lại cả video bằng AI</button><label class="chk"><input type="checkbox" id="aiModeCb" ${p.aiMode ? "checked" : ""}> Mẫu này là video AI</label></div></details>` : ""}
     ${p.study ? `<div id="study">${studyBox(p.study)}</div>` : ""}
-    <h2>Từng cảnh (${p.scenes.length})</h2><p class="note" style="margin-top:-6px">Không ưng cảnh nào thì bấm “Đổi clip”${p.hasReference ? " hoặc “Dựng lại bằng AI”" : ""}. Có thể gõ chữ hiện trên video.</p>
+    <h2>Từng cảnh (${p.scenes.length})</h2><p class="note" style="margin-top:-6px">Không ưng cảnh nào thì bấm “Đổi clip”${p.hasReference ? " hoặc “Dựng lại bằng AI”" : ""}. Gõ chữ trên hình hoặc lời đọc AI cho từng cảnh.</p>
     <div class="scenes">${p.scenes.map(s => sceneRow(s)).join("")}</div></div></div>`;
   $("#bk").onclick = home;
   $("#again").onclick = () => edit({ action: "shuffle", slot: null });
   $("#fin").onclick = renderFinal;
   $("#aud").onclick = e => { const b = e.target.closest("[data-a]"); if (b && !b.disabled) edit({ action: "audio", mode: b.dataset.a }) };
+  wireEasyVoice();
   const sc = app.querySelector(".scenes");
   sc.onclick = e => {
     const b = e.target.closest("button[data-act]"); if (!b) return; const i = +b.dataset.i;
@@ -295,7 +298,138 @@ function drawResult() {
   };
   startAiPoll();
   wireStudy(); startStudyPoll();
-  sc.onchange = e => { const inp = e.target.closest("input[data-i]"); if (inp) edit({ action: "text", slot: +inp.dataset.i, text: inp.value }) };
+  sc.onchange = e => {
+    const inp = e.target.closest("input[data-i]"); if (inp) return edit({ action: "text", slot: +inp.dataset.i, text: inp.value });
+    const say = e.target.closest("input[data-say]"); if (say) return edit({ action: "voice", slot: +say.dataset.say, say: say.value });
+  };
+}
+
+/* ---------- giọng đọc AI 3 ngôn ngữ + 1-click install ---------- */
+let voicePollT;
+const VOICE_RATES = ["-15%", "-10%", "+0%", "+10%", "+15%", "+20%"];
+const VOICE_TYPES = [".wav", ".mp3", ".m4a", ".aac", ".ogg", ".flac", ".mp4", ".mov", ".webm"];
+function easyVoiceHtml() {
+  const p = st.project; if (!p || p.audio !== "voice") return "";
+  if (!st.voices) return `<div class="vbox on"><span class="note">⏳ Đang mở thư viện giọng đọc AI…</span></div>`;
+  const cat = st.voices, lang = p.voiceLang || "vi";
+  const langs = (cat.languages || []).map(l => `<button type="button" class="chip ${l.id === lang ? "on" : ""}" data-vlang="${esc(l.id)}">${esc(l.label)}</button>`).join("");
+  const pack = (cat.packs || []).find(pk => (pk.langs || []).includes(lang));
+  const hwObj = cat.hardware || {};
+  const hw = (hwObj.gpu ? `GPU: ${hwObj.gpu}` : `CPU ${hwObj.cpu_cores || ""} luồng`) + (hwObj.ram_gb ? ` · RAM ${hwObj.ram_gb} GB` : "");
+  let packHtml = "";
+  if (pack) {
+    const warnBanner = pack.warning ? `<div class="vwarn ${esc(pack.warn_level || "warn")}">⚠ ${esc(pack.warning)}</div>` : "";
+    const ssdBanner = pack.can_boost_ssd ? `<div class="vwarn">⚡ Bộ giọng này đang nằm trên <b>ổ cứng cơ HDD (${esc(pack.folder.slice(0, 2))})</b> nên lần mở đầu mất 2–3 phút. Chuyển sang <b>ổ SSD (C:)</b> để mở chỉ trong ~6 giây: <button class="btn sm pri" type="button" data-vdl="${esc(pack.boost_id)}" style="margin-left:6px">⚡ Chuyển sang ổ SSD 1-click</button></div>` : "";
+    const warmTag = pack.warm ? " · 🔥 Đã nạp sẵn trên GPU (đọc tức thì)" : (pack.warming ? " · ⏳ Đang nạp ngầm lên GPU…" : (pack.disk_type ? ` · ổ ${pack.disk_type}` : ""));
+    if (pack.state === "ready") {
+      packHtml = `<div class="vpack ok"><div><b>✓ ${esc(pack.name)}</b> <span class="note">· Đã cài (${esc(hw)}${esc(warmTag)})</span></div>
+        <div class="row"><button class="btn sm" type="button" id="evClone">➕ Nhại giọng mẫu (3–10s)</button><button class="btn sm" type="button" id="evFolder" title="${esc(pack.folder || "")}">📂 Thư mục model</button></div>${ssdBanner}${warnBanner}</div>`;
+    } else if (pack.state === "downloading") {
+      const pct = pack.percent || 2;
+      packHtml = `<div class="vpack"><div style="width:100%"><b>⏳ ${esc(pack.stage || "Đang cài…")} · ${pct}%</b> <span class="note">(${esc(pack.name)})</span><div class="erbar"><i style="width:${pct}%"></i></div></div>${warnBanner}</div>`;
+    } else {
+      const mb = pack.size_mb >= 1000 ? (pack.size_mb / 1000).toFixed(1) + " GB" : pack.size_mb + " MB";
+      packHtml = `<div class="vpack"><div><b>⚡ ${esc(pack.name)}</b> <span class="note">(${esc(hw)})</span><div class="note">${esc(pack.desc || "")}${pack.error ? " · ⚠ " + esc(pack.error) : ""}</div></div>
+        <div class="row"><button class="btn sm pri" type="button" data-vdl="${esc(pack.id)}" ${pack.warn_level === "block" ? "disabled" : ""}>⬇ Cài model 1-click (~${mb})</button><button class="btn sm" type="button" id="evFolder">📂 Thư mục model</button></div>${warnBanner}</div>`;
+    }
+  }
+  const readyVoices = (cat.voices || []).filter(v => v.lang === lang && v.state === "ready");
+  const curVoice = readyVoices.some(v => v.id === p.voice) ? p.voice : (readyVoices[0]?.id || p.voice);
+  const selObj = readyVoices.find(v => v.id === curVoice);
+  const opts = readyVoices.map(v => `<option value="${esc(v.id)}" ${v.id === curVoice ? "selected" : ""}>${v.recommended ? "⭐ " : ""}${esc(v.name)} · ${esc(v.locale)}</option>`).join("");
+  const curRate = VOICE_RATES.includes(p.rate) ? p.rate : "+0%";
+  const rateOpts = VOICE_RATES.map(r => `<option value="${r}" ${r === curRate ? "selected" : ""}>Tốc độ ${r === "+0%" ? "chuẩn (+0%)" : r}</option>`).join("");
+  const hasText = p.scenes.some(s => (s.text || "").trim());
+  const hasSay = p.scenes.some(s => (s.say || "").trim());
+  const hasStudy = p.study && p.study.state === "done" && (p.study.notes || []).some(n => n.speech || n.text);
+  return `<div class="vbox on">
+    <div class="row"><b style="margin-right:4px">Ngôn ngữ đọc:</b><div class="chips" style="margin:0">${langs}</div></div>
+    ${packHtml}
+    <div class="row">
+      <select id="evVoice" style="flex:1;min-width:220px">${opts}</select>
+      <select id="evRate">${rateOpts}</select>
+      <button class="btn sm" type="button" id="evSample">▶ Nghe thử</button>
+      ${selObj && selObj.custom_id ? `<button class="btn sm" type="button" id="evDelClone" data-cid="${esc(selObj.custom_id)}">🗑 Xóa giọng nhại</button>` : ""}
+      <label class="chk"><input type="checkbox" id="evBgm" ${p.music && !p.music.muted ? "checked" : ""}> Nhạc nền nhỏ dưới giọng</label>
+    </div>
+    <audio id="evAudio" controls preload="none" hidden style="width:100%;max-width:420px;height:36px"></audio>
+    <div class="row">
+      <span class="note" id="evNote">Gõ lời đọc vào ô <b>🎙 Lời đọc AI</b> ở từng cảnh bên dưới.</span>
+      ${hasSay ? `<button class="btn sm pri" type="button" id="evVoiceFit" title="Đo thời lượng giọng thật từng câu rồi co giãn độ dài cảnh cho khớp nhịp thở">⏱ Co cảnh khớp nhịp lời</button>` : ""}
+      ${hasText ? `<button class="btn sm" type="button" id="evFillText">🪄 Lấy chữ trên các cảnh làm lời đọc</button>` : ""}
+      ${hasStudy ? `<button class="btn sm" type="button" id="evFillStudy">📋 Lấy lời từ video mẫu</button>` : ""}
+    </div>
+  </div>`;
+}
+async function loadEasyVoices(force) {
+  if (st.voices && !force) return st.voices;
+  st.voices = await api("/api/voices");
+  const box = $("#voiceBox");
+  if (box && st.project && st.project.audio === "voice") { box.innerHTML = easyVoiceHtml(); bindEasyVoiceEvents() }
+  clearTimeout(voicePollT);
+  if (st.voices && ((st.voices.packs || []).some(p => p.state === "downloading" || p.warming) || (st.voices.voices || []).some(v => v.state === "downloading"))) {
+    voicePollT = setTimeout(() => loadEasyVoices(true).catch(() => { }), 1500);
+  }
+  return st.voices;
+}
+function wireEasyVoice() {
+  if (!st.project || st.project.audio !== "voice") return;
+  api("/api/voices/warmup", { voice: st.project.voice }).catch(() => { });
+  if (!st.voices) { loadEasyVoices(true).catch(fail); return }
+  bindEasyVoiceEvents();
+  if ((st.voices.packs || []).some(p => p.state === "downloading" || p.warming)) {
+    clearTimeout(voicePollT); voicePollT = setTimeout(() => loadEasyVoices(true).catch(() => { }), 1500);
+  }
+}
+function bindEasyVoiceEvents() {
+  const box = $("#voiceBox"); if (!box || !st.project) return;
+  box.querySelectorAll("[data-vlang]").forEach(b => b.onclick = () => edit({ action: "voice", lang: b.dataset.vlang }));
+  box.querySelectorAll("[data-vdl]").forEach(b => b.onclick = async () => {
+    const pk = (st.voices?.packs || []).find(x => x.id === b.dataset.vdl);
+    if (pk && pk.warn_level === "block") return toast(pk.warning);
+    if (pk && pk.warning && !confirm("⚠ Cảnh báo cấu hình máy:\n\n" + pk.warning + "\n\nBạn vẫn muốn tiếp tục cài đặt?")) return;
+    b.disabled = true;
+    try { await api("/api/voices/download", { model: b.dataset.vdl }); toast("Đang cài bộ giọng AI tự động, bạn chờ thanh % chạy xong nhé!", true); await loadEasyVoices(true) }
+    catch (e) { b.disabled = false; fail(e) }
+  });
+  const fld = $("#evFolder"); if (fld) fld.onclick = () => api("/api/voices/folder", {}).catch(fail);
+  const cln = $("#evClone"); if (cln) cln.onclick = () => chooseFiles(VOICE_TYPES, false, files => uploadCloneVoice(files[0]));
+  const del = $("#evDelClone"); if (del) del.onclick = async () => {
+    if (!confirm("Xóa giọng nhân bản này?")) return;
+    try { await api("/api/voices/clone-delete", { id: del.dataset.cid }); await loadEasyVoices(true); await edit({ action: "voice", lang: st.project.voiceLang || "vi" }) }
+    catch (e) { fail(e) }
+  };
+  const vs = $("#evVoice"); if (vs) vs.onchange = () => edit({ action: "voice", voice: vs.value });
+  const vr = $("#evRate"); if (vr) vr.onchange = () => edit({ action: "voice", rate: vr.value });
+  const bgm = $("#evBgm"); if (bgm) bgm.onchange = () => edit({ action: "voice", music: bgm.checked });
+  const ft = $("#evFillText"); if (ft) ft.onclick = () => edit({ action: "voice", fill: "text" });
+  const fs = $("#evFillStudy"); if (fs) fs.onclick = () => edit({ action: "voice", fill: "study" });
+  const vf = $("#evVoiceFit"); if (vf) vf.onclick = () => { vf.disabled = true; toast("⏳ Đang đo giọng đọc từng câu để co giãn nhịp cảnh…", true); edit({ action: "voice_fit" }) };
+  const smp = $("#evSample"); if (smp) smp.onclick = async () => {
+    const vid = $("#evVoice")?.value || st.project.voice, note = $("#evNote"), player = $("#evAudio");
+    const firstSay = st.project.scenes.map(s => (s.say || "").trim()).find(Boolean) || (st.voices?.samples || {})[st.project.voiceLang || "vi"] || "";
+    smp.disabled = true; if (note) note.textContent = "⏳ Đang đọc thử (lần đầu nạp model mất khoảng 15–30s, lần sau tức thì)…";
+    try {
+      const r = await api("/api/voices/sample", { voice: vid, text: firstSay, rate: $("#evRate")?.value || "+0%" });
+      if (player) { player.src = r.url; player.hidden = false; player.play().catch(() => { }) }
+      if (note) note.textContent = `✔ Mẫu giọng (${r.duration.toFixed(1)}s)`;
+    } catch (e) { if (note) note.textContent = "⚠ " + e.message; fail(e) }
+    finally { smp.disabled = false }
+  };
+}
+async function uploadCloneVoice(file) {
+  if (!file) return;
+  const label = prompt("Đặt tên cho giọng nhân bản này (từ đoạn mẫu 3–10 giây):", file.name.replace(/\.[^.]+$/, ""));
+  if (label === null) return;
+  toast("⏳ Đang tách và đăng ký giọng nhân bản…", true);
+  try {
+    const res = await sendFile("/api/voices/clone", file, { "X-Voice-Name": encodeURIComponent(label.trim() || "Giọng của tôi") }, () => { });
+    await loadEasyVoices(true);
+    const lang = st.project?.voiceLang || "vi";
+    const pick = res.voices && res.voices[lang];
+    toast(`✔ Đã thêm giọng “${res.name}” (${res.duration}s)!`, true);
+    if (pick && st.project) await edit({ action: "voice", voice: pick });
+  } catch (e) { fail(e) }
 }
 
 /* ---------- xem kỹ video mẫu: lời + chữ của mẫu dưới từng cảnh ---------- */
@@ -373,6 +507,7 @@ function sceneRow(s) {
   const ai = st.project.hasReference ? `<button class="btn sm ai" data-act="ai" data-i="${s.i}" type="button">✨ Dựng lại bằng AI</button>` : "";
   return `<div class="scene"><img src="${esc(s.thumb)}" alt=""><div><div class="t">Cảnh ${s.i + 1} · ${(s.b - s.a).toFixed(1)} giây <span id="at${s.i}">${aiTag(s)}</span></div><div id="ref${s.i}">${st.project.study ? refLine(s.i) : ""}</div>
    <input data-i="${s.i}" maxlength="140" placeholder="Chữ hiện trên video (có thể để trống)" value="${esc(s.text)}">
+   <input class="sayinp" data-say="${s.i}" maxlength="320" placeholder="🎙 Lời đọc AI cảnh này (gõ để tự bật giọng đọc)" value="${esc(s.say || "")}">
    <div class="row"><button class="btn sm" data-act="swap" data-i="${s.i}" type="button">🔀 Đổi clip</button><button class="btn sm" data-act="pick" data-i="${s.i}" type="button">Chọn clip…</button>${s.b - s.a >= 1 ? `<button class="btn sm" data-act="split" data-i="${s.i}" type="button">✂ Tách cảnh</button>` : ""}${ai}</div></div></div>`;
 }
 /* Mẫu chuyển cảnh mềm (mờ dần, đổi cỡ cảnh) máy không tự thấy: người dùng tách tay để mỗi nhịp có 1 ảnh + 1 video riêng. */
@@ -444,7 +579,7 @@ function overlay(html) { const o = $("#ov"); if (!o) return; o.hidden = !html; o
 let soonT;
 function renderSoon() { overlay(`<div><div class="spin"></div>Đang dựng lại…</div>`); clearTimeout(soonT); soonT = setTimeout(renderPreview, 1200) }
 async function runJob(quality, label) {
-  const r = await api("/api/easy/render", { name: st.project.name, quality });
+  const r = await api("/api/easy/render", { name: st.project.name, quality, ui: true });
   st.job = r.job;
   for (; ;) {
     await new Promise(ok => setTimeout(ok, 1000));
@@ -496,7 +631,7 @@ function checkBox(c) {
   return `<div class="note" style="margin-top:10px;text-align:left">${bad ? "⚠" : "✔"} <b>${esc(c.summary)}</b>${c.sheet ? ` · <a href="${esc(c.sheet)}" target="_blank" rel="noopener">Xem phiếu soi chữ</a>` : ""}` +
     (rows.length ? `<details${bad ? " open" : ""}><summary>Chi tiết</summary>${rows.map(i => `<div>${esc(i.level)} · cảnh ${i.scene}${i.text ? " «" + esc(i.text) + "»" : ""}: ${esc(i.note)}</div>`).join("")}</details>` : "") + `</div>`;
 }
-function stopPolling() { clearTimeout(soonT); clearTimeout(studyT); st.job = null; st.again = false; stopAi() }
+function stopPolling() { clearTimeout(soonT); clearTimeout(studyT); clearTimeout(voicePollT); st.job = null; st.again = false; stopAi() }
 
 /* ---------- my videos ---------- */
 async function myVideos() {
@@ -768,7 +903,21 @@ function setupReview(r, task) {
     catch (e) { fail(e); home() }
   } else if (st.setupNeeded && !lsGet("setupLater")) setupScreen(); else home();
   offerUpdate();
+  offerAutostart();
 })();
+
+/* ---------- bản cài sẵn: mời bật "tự mở khi bật máy" một lần, để link localhost không báo lỗi sau khi khởi động lại máy ---------- */
+async function offerAutostart() {
+  const bar = $("#startBar");
+  try {
+    const s = await api("/api/app/autostart");
+    if (!s.available || s.enabled || s.asked) return;
+    bar.innerHTML = `<span>Bật "Tự mở khi bật máy" để HV Studio luôn chạy sẵn, khỏi bị lỗi "không truy cập được trang web" sau khi khởi động lại máy.</span><button class="btn pri sm" type="button" id="startOn">Bật</button><button class="btn sm" type="button" id="startLater">Để sau</button>`;
+    bar.hidden = false;
+    $("#startOn").onclick = async () => { try { await api("/api/app/autostart", { enabled: true }); bar.hidden = true; toast("✓ Đã bật. HV Studio tự chạy khi bạn đăng nhập máy.", true) } catch (e) { fail(e) } };
+    $("#startLater").onclick = () => { bar.hidden = true; api("/api/app/autostart", { asked: true }).catch(() => { }) };
+  } catch (e) { /* bản chạy từ mã nguồn hoặc mất kết nối: bỏ qua */ }
+}
 
 /* ---------- bản cài sẵn: có bản mới thì mời bấm 1 nút (như app thường) ---------- */
 async function offerUpdate() {
@@ -776,12 +925,25 @@ async function offerUpdate() {
   try {
     const v = await api("/api/app/version");
     $("#appVer").textContent = "v" + v.version;
+    const justUpdated = lsGet("hvUpdatedTo");
+    if (justUpdated) { lsSet("hvUpdatedTo", ""); if (justUpdated === v.version) toast("✓ HV Studio vừa tự cập nhật lên bản " + justUpdated + ".", true) }
     if (v.git_available || !v.feed) return;
+    const auto = v.auto_update !== false && !(v.edited > 0) && !v.dirty;   // đã sửa mã trong app thì không tự ghép, để người dùng bấm
+    if (auto && !lsGet("hvAutoNote")) {
+      lsSet("hvAutoNote", "1");
+      bar.innerHTML = `<span>HV Studio tự cập nhật khi có bản mới và báo cho bạn. Muốn tắt: bản Nâng cao › ⚙ Cài đặt › Cập nhật.</span><button class="btn sm" type="button" id="autoNoteOk">Đã hiểu</button>`;
+      bar.hidden = false; $("#autoNoteOk").onclick = () => { bar.hidden = true };
+    }
     const next = await api("/api/app/update/check", {});
     if (!next.available) return;
     if (next.needs_installer) { bar.textContent = `Có bản mới ${next.latest_version}: tải bộ cài mới rồi cài đè (dự án vẫn giữ).`; bar.hidden = false; return }
     bar.innerHTML = `<span>Có bản mới ${esc(next.latest_version)}${next.notes ? " · " + esc(next.notes) : ""}</span><button class="btn pri sm" type="button" id="updateNow">Cập nhật</button>`;
     bar.hidden = false;
+    if (auto && next.can_update !== false && lsGet("hvAutoTried") !== next.latest_version) {   // mỗi bản chỉ tự thử một lần; lỗi thì để nút "Thử lại"
+      lsSet("hvAutoTried", next.latest_version); lsSet("hvUpdatedTo", next.latest_version);
+      bar.querySelector("span").textContent = `HV Studio đang tự cập nhật lên bản ${next.latest_version}… đừng đóng app, vài phút là xong.`;
+      setTimeout(() => $("#updateNow")?.click(), 400);
+    }
     $("#updateNow").onclick = async () => {
       const button = $("#updateNow"); button.disabled = true; button.textContent = "Đang cập nhật…";
       try {

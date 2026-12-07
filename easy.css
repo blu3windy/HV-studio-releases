@@ -175,6 +175,15 @@ textarea.swprompt{width:100%;max-width:none;margin-top:10px;font-size:14px;line-
 .study{background:var(--bg2);border:1px solid var(--acc);border-radius:14px;padding:14px 16px;margin-top:18px}
 .study .note{margin:6px 0 10px}
 .study .row{flex-wrap:wrap;gap:8px}
+.vbox{background:var(--bg2);border:1px solid var(--line);border-radius:16px;padding:14px 16px;margin:10px 0 16px;display:flex;flex-direction:column;gap:10px}
+.vbox.on{border-color:var(--acc)}
+.vpack{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.vpack.ok{border-color:color-mix(in srgb,var(--ok) 55%,var(--line))}
+.vpack .erbar{width:100%;margin-top:4px}
+.vwarn{width:100%;font-size:14px;padding:8px 11px;border-radius:10px;background:color-mix(in srgb,var(--warn) 16%,var(--bg2));border:1px solid var(--warn);color:var(--text)}
+.vwarn.danger,.vwarn.block{background:color-mix(in srgb,var(--bad) 16%,var(--bg2));border-color:var(--bad)}
+.scene input.sayinp{border-style:dashed;margin-bottom:8px}
+.scene input.sayinp:focus,.scene input.sayinp:not(:placeholder-shown){border-style:solid;border-color:var(--acc2)}
 .ref{font-size:14px;color:var(--mute);margin-bottom:8px;line-height:1.5;overflow-wrap:anywhere}
 .ref b{color:var(--acc2);font-weight:600}
 .ref span{display:block}

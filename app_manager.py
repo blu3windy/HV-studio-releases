@@ -37,7 +37,7 @@ def settings():
     return {'products':[{'id':pid,'label':p['label'],'sources':str(p['sources'])} for pid,p in products.items()],
             'default_product':saved.get('default_product',paths.DEFAULT_PRODUCT),
             'final_output':str(saved.get('final_output') or paths.FINAL_OUTPUT),
-            'auto_update':bool(saved.get('auto_update',False)),
+            'auto_update':bool(saved.get('auto_update',True)),
             'restart_required':any(str(p['sources'])!=str(paths.PRODUCTS.get(pid,{}).get('sources','')) or p['label']!=paths.PRODUCTS.get(pid,{}).get('label') for pid,p in products.items()) or set(products)!=set(paths.PRODUCTS) or str(saved.get('final_output') or paths.FINAL_OUTPUT)!=str(paths.FINAL_OUTPUT)}
 
 def directory(value):
@@ -122,7 +122,7 @@ def dirty_files():return git('status','--porcelain','--untracked-files=normal').
 def version_info():
     if user_repo.is_user_repo(HERE):return user_repo.info(HERE)   # bản cài: repo Git của người dùng (user_repo.py)
     manifest=read(HERE/'app_version.json',{'version':'dev','channel':'main'})
-    info={'version':manifest.get('version','dev'),'channel':manifest.get('channel','main'),'auto_update':bool(read(MACHINE).get('auto_update',False)),'git_available':False}
+    info={'version':manifest.get('version','dev'),'channel':manifest.get('channel','main'),'auto_update':bool(read(MACHINE).get('auto_update',True)),'git_available':False}
     if (checkout_dir()/'.git').exists():   # an installed app never calls git: on a clean Mac that pops up "install developer tools"
         try:
             commit=git('rev-parse','HEAD');branch=git('branch','--show-current');remote=git('remote','get-url','origin')

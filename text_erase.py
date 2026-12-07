@@ -128,7 +128,57 @@ def state(kind=""):
     return {"mode": best_mode(), "image": fast_ready(), "bg": cutout_ready(), "jobs": sorted(jobs, key=lambda j: -j["at"])}
 
 
-def add(stream, length, filename, kind="text", product=""):
+def clean_keep(raw):
+    """X-Keep của tách nền: danh sách vùng giữ nguyên hoặc {"auto": false, "leaf": true, "zones": [...]}.
+    Trả (vùng đã kiểm, tự giữ sản phẩm, bỏ lá cây)."""
+    if not str(raw or "").strip():
+        return [], True, False
+    try:
+        data = json.loads(raw)
+    except ValueError:
+        raise ValueError("X-Keep phải là JSON.") from None
+    auto, leaf = True, False
+    if isinstance(data, dict):
+        auto = data.get("auto", True) is not False
+        leaf = data.get("leaf") is True
+        data = data.get("zones") or []
+    if not isinstance(data, list) or len(data) > 20:
+        raise ValueError("Tối đa 20 vùng giữ nguyên.")
+
+    def num(value, low, high, name):
+        if isinstance(value, bool) or not isinstance(value, (int, float)) or not low <= value <= high:
+            raise ValueError(f"{name} phải là số từ {low} đến {high}.")
+        return float(value)
+
+    zones = []
+    for item in data:
+        if not isinstance(item, dict):
+            raise ValueError("Mỗi vùng giữ nguyên là một đối tượng.")
+        zone = {}
+        for key in ("t0", "t1"):
+            if item.get(key) is not None:
+                zone[key] = num(item[key], 0, 3600, key)
+        if "rect" in item:
+            rect = item["rect"]
+            if not isinstance(rect, list) or len(rect) != 4:
+                raise ValueError("rect gồm 4 số [trái, trên, phải, dưới] từ 0 đến 1.")
+            zone["rect"] = [num(v, 0, 1, "rect") for v in rect]
+            if zone["rect"][2] <= zone["rect"][0] or zone["rect"][3] <= zone["rect"][1]:
+                raise ValueError("rect phải có phải > trái và dưới > trên.")
+        elif "color" in item:
+            color = item["color"]
+            if not isinstance(color, list) or len(color) != 3:
+                raise ValueError("color gồm 3 số [r, g, b] từ 0 đến 255.")
+            zone["color"] = [int(num(v, 0, 255, "color")) for v in color]
+            zone["tol"] = num(item.get("tol", 28), 1, 80, "tol")
+            zone["near"] = num(item.get("near", 30), 0, 200, "near")
+        else:
+            raise ValueError("Mỗi vùng cần rect hoặc color.")
+        zones.append(zone)
+    return zones, auto, leaf
+
+
+def add(stream, length, filename, kind="text", product="", keep=""):
     name = Path(urllib.parse.unquote(filename or "")).name
     suffix = Path(name).suffix.lower()
     kind = kind if kind in KINDS else "text"
@@ -137,6 +187,7 @@ def add(stream, length, filename, kind="text", product=""):
         raise ValueError("Chọn video (MP4, MOV…) hoặc ảnh (JPG, PNG).")
     if not 0 < length <= LIMIT:
         raise ValueError("File tối đa 1 GB.")
+    zones, auto, leaf = clean_keep(keep) if kind == "bg" else ([], True, False)
     mode = mode_for(kind, image)
     if not mode:
         raise ValueError("Máy này chưa có bộ tách nền." if kind == "bg" else "Máy này chưa có bộ xóa chữ.")
@@ -156,6 +207,9 @@ def add(stream, length, filename, kind="text", product=""):
         shutil.rmtree(work, ignore_errors=True)
         raise
     job = {"id": jid, "name": name, "source": "in" + suffix, "at": time.time(), "kind": kind, "image": image, "product": product}
+    if zones or not auto or leaf:
+        (work / "keep.json").write_text(json.dumps(zones), encoding="utf-8")
+        job.update(keep=len(zones), autoProduct=auto, leaf=leaf)
     queue(job, mode)
     return public(job)
 
@@ -299,7 +353,14 @@ def run_cutout(job):
     source, out = work / job["source"], out_path(job)
     out.unlink(missing_ok=True)
     env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1")
-    stream(job, [str(app_python()), "-u", str(SCRIPTS / "cutout.py"), "--src", str(source), "--out", str(out)],
+    command = [str(app_python()), "-u", str(SCRIPTS / "cutout.py"), "--src", str(source), "--out", str(out)]
+    if (work / "keep.json").is_file():   # vùng giữ nguyên do người dùng / agent chọn
+        command += ["--keep", str(work / "keep.json")]
+    if job.get("autoProduct") is False:
+        command.append("--no-auto-product")
+    if job.get("leaf"):
+        command.append("--leaf")
+    stream(job, command,
            env, [(r"^TACH (\d+)/(\d+)", "Đang tách người khỏi nền…", 2, 99)])
     finish(job, out)
 

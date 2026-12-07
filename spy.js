@@ -134,6 +134,7 @@ function openPreview(ad,{continuing=false}={}){
  $("#previewMeta").textContent=(instagram?"Instagram Post ID ":"Library ID ")+ad.id+" · "+ad.topic+" · "+(instagram?"Ngày đăng ":"Bắt đầu ")+formatDate(ad.start);
  $("#previewFacebook").textContent=instagram?"Xem trên Instagram ⧉":"Xem trên Facebook ⧉";
  $("#previewFacebook").title=source.url||"Chưa có link nguồn gốc";$("#previewFacebook").disabled=!source.url;
+ const copyTarget=ad.inputUrl||source.url||"";$("#previewCopyLink").disabled=!copyTarget;$("#previewCopyLink").title=copyTarget?"Chép đúng link bạn đã dán vào":"Chưa có link";
  if(!previewDialog.open)previewDialog.showModal();showPreviewMedia();updatePreviewVotes();
 }
 function updatePreviewVotes(){
@@ -232,6 +233,11 @@ $("#previewLike").onclick=()=>voteAndAdvance("like");
 $("#previewReject").onclick=()=>voteAndAdvance("dislike");
 $("#finishPreview").onclick=()=>previewDialog.close();
 $("#previewFacebook").onclick=()=>{if(previewAd)openAdWindow(previewAd)};
+$("#previewCopyLink").onclick=async()=>{
+ if(!previewAd)return;
+ const link=previewAd.inputUrl||sourceInfo(previewAd).url||"";if(!link)return;
+ try{await navigator.clipboard.writeText(link);notify("Đã copy link gốc.")}catch{notify("Không copy được; hãy copy thủ công: "+link)}
+};
 function openAdWindow(ad){
  const url=sourceInfo(ad).url;if(!url){notify("Bài này chưa có link nguồn gốc hợp lệ.");return}
  if(adWindow&&!adWindow.closed){

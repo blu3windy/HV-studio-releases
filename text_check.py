@@ -16,6 +16,7 @@ import sys
 import cv2
 import numpy as np
 
+import face_guard
 import text_styles
 
 W, H = 1080, 1920
@@ -65,9 +66,65 @@ def _missing(font, text):
     return out
 
 
-def fix(project, measure, font_for):
-    """Sửa trực tiếp trên `project` (truyền bản sao). measure(text) → (hộp, cỡ px) trên khung 1080x1920."""
-    report = {"fixed": [], "issues": [], "blocks": []}
+def _layer_boxes(slot):
+    """Các lớp ảnh nhỏ trong cảnh (biểu tượng thành phần, ảnh trước/sau nhỏ...) mà chữ không được đè; hộp theo tỉ lệ 0..1.
+    Bỏ lớp phủ gần hết khung (ghép trước/sau, trang shop) và lưới nhiều ô (chữ nằm giữa lưới là chủ ý)."""
+    layers = [layer for layer in slot.get("layers") or [] if (layer.get("clip") or {}).get("path")]
+    if len(layers) >= 6:
+        return []
+    boxes = []
+    for layer in layers:
+        w = float(layer.get("w") or 0) / 100
+        h = w * float(layer.get("ar") or 1) * W / H
+        if w <= 0 or w * h > .12:
+            continue
+        x, y = float(layer.get("x", 50)) / 100, float(layer.get("y", 50)) / 100
+        boxes.append((max(0.0, x - w / 2), max(0.0, y - h / 2), min(1.0, x + w / 2), min(1.0, y + h / 2)))
+    return boxes
+
+
+def _off_faces(t, box, faces, others, measure, note):
+    """Dời khối chữ khỏi mặt: dưới cằm, rồi trên đầu, rồi thu nhỏ (tối thiểu 70%). Hết cách thì chọn chỗ ít che nhất và báo lưu ý."""
+    if not faces or face_guard.cover(box, faces, W, H) <= face_guard.COVER_LIMIT:
+        return box
+    start_y, key = t.get("y"), "fontPx" if t.get("fontPx") else "size"
+    base = float(t.get(key) or 1)
+    best = None
+    for scale in (1.0, .88, .76):
+        if scale != 1.0:
+            t[key] = round(base * scale, 3)
+            t.pop("boxW", None)
+        moved_box, px = measure(t)
+        if px < MIN_PX and scale != 1.0:
+            break
+        spot = face_guard.clear_spot(moved_box, faces, others, H * TOP, H * BOTTOM, _overlap, W, H)
+        if spot is None:
+            continue
+        top, covered = spot
+        if best is None or covered < best[2]:
+            best = (scale, top, covered)
+        if covered <= face_guard.COVER_LIMIT:
+            break
+    if best is None:
+        t[key] = base
+        t["y"] = start_y
+        note(NOTE, "chữ che mặt mà không tìm được chỗ trống")
+        return box
+    scale, top, covered = best
+    t[key] = round(base * scale, 3) if scale != 1.0 else base
+    t["y"] = round(top / H * 100, 2)
+    moved_box, _ = measure(t)
+    if covered <= face_guard.COVER_LIMIT:
+        note("fixed", "chữ che mặt → dời xuống dưới cằm/lên trên đầu" + (f", thu {int(round(scale * 100))}%" if scale != 1.0 else ""))
+    else:
+        note(NOTE, f"mặt chiếm gần hết khung, đã chọn chỗ ít che nhất (còn che {int(covered * 100)}% chữ)")
+    return moved_box
+
+
+def fix(project, measure, font_for, faces=None):
+    """Sửa trực tiếp trên `project` (truyền bản sao). measure(text) → (hộp, cỡ px) trên khung 1080x1920.
+    faces: {chỉ số cảnh: [hộp mặt 0..1]} từ face_guard.scan; có thì chữ được dời khỏi mặt."""
+    report = {"fixed": [], "issues": [], "blocks": [], "faces": {str(k): v for k, v in (faces or {}).items() if v}}
     if project.get("textCheck") == "off":
         return report
     slots = project.get("slots") or []
@@ -158,6 +215,15 @@ def fix(project, measure, font_for):
                 else:
                     t["y"] = before
                     note(ERROR, "hai khối chữ đè lên nhau, không tự dời được")
+            if faces is not None:
+                pictures = _layer_boxes(slot)
+                def inside(f):   # mặt nằm trong một ảnh nhỏ (>25% hộp mặt) đã được tính bằng chính khung ảnh
+                    area = (f[2] - f[0]) * (f[3] - f[1])
+                    return any(max(0, min(f[2], p[2]) - max(f[0], p[0])) * max(0, min(f[3], p[3]) - max(f[1], p[1])) > .25 * area for p in pictures)
+                found = faces.get(index) or []
+                people = [f for f in found if len(f) == 4 and not inside(f)]
+                obstacles = people + ([f for f in found if len(f) > 4] if people else []) + pictures   # sản phẩm chỉ tính khi có người cầm
+                box = _off_faces(t, box, obstacles, [p[2] for p in placed if _together(p[1], (start, end))], measure, note)
             chain = open_chains.get(words) if start < .05 else None
             if chain is None:
                 chain = {"scene": index + 1, "text": words, "t": round(offset + start, 2), "span": 0.0, "tall": False}
@@ -240,6 +306,8 @@ def main(argv):
     path = argv[0] if os.path.isfile(argv[0]) else os.path.join(server.DATA, "projects", argv[0] + ".json")
     with open(path, encoding="utf-8") as stream:
         project = json.load(stream)
+    import studio_paths
+    project = studio_paths.remap_tree(project)   # đường dẫn trong dự án lưu dạng @product/...; không đổi ra đường dẫn thật thì clip "không tồn tại" và phiếu soi chỉ có nền xám
     server.JOBS["textcheck"] = {"status": "running"}
     server.do_render("textcheck", copy.deepcopy(project), "preview")
     job = server.JOBS["textcheck"]

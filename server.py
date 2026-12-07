@@ -31,6 +31,7 @@ import cut_effects
 import layer_anim
 import shapes
 import smooth
+import face_guard
 import text_check
 import text_styles
 import categories
@@ -49,6 +50,7 @@ import easy
 import text_erase
 import talker_preview
 import app_manager
+import autostart
 import muse_setup
 import flow_workspace
 import ext_link
@@ -169,6 +171,15 @@ FONTS = {"bold": [_WIN + "arialbd.ttf", _WIN + "segoeuib.ttf", _MAC + "Arial Bol
 FONTS["narrow"] = [_WIN + "ARIALNB.TTF", _MAC + "Arial Narrow Bold.ttf", *FONTS["bold"]]
 FONTS["segoe"] = [_WIN + "segoeuib.ttf", *FONTS["bold"]]
 FONTS["calibri"] = [_WIN + "calibrib.ttf", *FONTS["bold"]]
+FONTS["serif"] = [_WIN + "georgiab.ttf", _MAC + "Georgia Bold.ttf", *FONTS["bold"]]   # chữ có chân: tiêu đề nhìn như người viết
+FONTS["times"] = [_WIN + "timesbd.ttf", _MAC + "Times New Roman Bold.ttf", *FONTS["serif"]]
+
+
+def font_for(kind, text):
+    """Georgia không có chữ tiếng Việt (ô vuông): chữ có dấu Việt thì dùng Times New Roman, cùng kiểu có chân."""
+    if kind == "serif" and any(0x1E00 <= ord(c) <= 0x1EFF or ord(c) in (0x110, 0x111, 0x1A0, 0x1A1, 0x1AF, 0x1B0) for c in str(text)):
+        return "times"
+    return kind
 
 
 def font(kind, size):
@@ -228,13 +239,64 @@ def heartbeat_scale(text, start):
     return f"(1+{amount:.6f}*({first}+.58*{second}))"
 
 
+def _figma_auto_bracket(text):
+    if "[" in text and "]" in text:
+        return text
+    m = re.search(r"(\d+[\d.,%]*\s*(?:tuần|ngày|giờ|tháng|năm|lần|phút|M|K|%|weeks?|days?|hours?|months?)?)", text, flags=re.I)
+    if m:
+        s, e = m.span(1)
+        return text[:s] + "[" + m.group(1).strip() + "]" + text[e:]
+    parts = text.strip().rsplit(None, 2)
+    if len(parts) >= 3:
+        return f"{parts[0]} [{parts[1]} {parts[2]}]"
+    if len(parts) == 2:
+        return f"{parts[0]} [{parts[1]}]"
+    return f"[{text.strip()}]" if text.strip() else text
+
+
+def _figma_tokens_lines(d, text, f, limit_w):
+    raw = _figma_auto_bracket(text)
+    lines = []
+    gid = 0
+    for para in raw.split("\n"):
+        tokens = []
+        for seg in re.split(r"(\[[^\]]+\])", para):
+            if not seg:
+                continue
+            if seg.startswith("[") and seg.endswith("]"):
+                inner = seg[1:-1].strip()
+                if inner:
+                    gid += 1
+                    for w in inner.split():
+                        tokens.append((w, gid))
+            else:
+                for w in seg.split():
+                    tokens.append((w, 0))
+        if not tokens:
+            lines.append([])
+            continue
+        cur, cur_text = [], ""
+        for w, g in tokens:
+            cand = f"{cur_text} {w}".strip() if cur_text else w
+            if cur and d.textlength(cand, font=f) > limit_w:
+                lines.append(cur)
+                cur, cur_text = [(w, g)], w
+            else:
+                cur.append((w, g))
+                cur_text = cand
+        if cur:
+            lines.append(cur)
+    return lines or [[]]
+
+
 def make_overlay(text, style, pos, W, H, path, size=1.0, y=None, fg=None, bg=None, x=None, background="auto", design=None, plate_path=None):
     """Draw text block, crop to its bbox, save PNG. Returns (cx, cy) block centre in the WxH frame."""
     st = STYLES.get(style) or STYLES["chip-white"]
     design = design or {}
+    plate = design.get("plate")
     bgc = _rgb(bg, 245) if bg else st["bg"]
     outline = st["outline"]
-    if background == "transparent":
+    if background == "transparent" or plate == "figma":
         bgc = None
         outline = outline or (0, 0, 0)
     elif background == "solid":
@@ -246,20 +308,24 @@ def make_overlay(text, style, pos, W, H, path, size=1.0, y=None, fg=None, bg=Non
     fs = max(8 if design.get("font") else 14, int(H * st["size"] * float(size or 1)))
     if design.get("fontPx"):
         fs = max(8, int(round(float(design["fontPx"]) * sc)))
+    clean_for_font = text.replace("[", "").replace("]", "") if plate == "figma" else text
     font_kind = design.get("font")
-    f = font(font_kind if font_kind in FONTS else st["font"], fs)
+    f = font(font_for(font_kind if font_kind in FONTS else st["font"], clean_for_font), fs)
     maxw = int(W * max(.3, min(.95, (design.get("maxWidth") or 90) / 100)))
     if design.get("boxW"):
         maxw = W + 2 * int(round(float(design.get("padX") or 0) * sc))   # fixed-width bar: lines break only where the text has "\n" (the bar widens if a line is wider)
-    plate = design.get("plate")
     padx, pady = int(fs * 0.7), int(fs * (0.72 if plate == "burst" else .45))
     if design.get("padX") is not None:
         padx = int(round(float(design["padX"]) * sc))
     if design.get("padY") is not None:
         pady = int(round(float(design["padY"]) * sc))
-    lines = []
-    for part in text.split("\n"):
-        lines += wrap(d, part, f, maxw - 2 * padx) or [""]
+    figma_lines = _figma_tokens_lines(d, text, f, maxw - 2 * padx) if plate == "figma" else None
+    if figma_lines is not None:
+        lines = [" ".join(w for w, _ in row) for row in figma_lines]
+    else:
+        lines = []
+        for part in text.split("\n"):
+            lines += wrap(d, part, f, maxw - 2 * padx) or [""]
     lh = int(fs * float(design.get("lh") or 1.2))
     tw = max(int(d.textlength(l, font=f)) for l in lines)
     bw = max(tw + 2 * padx, min(W, round(W * (design.get("minWidth") or 0) / 100)))
@@ -312,7 +378,35 @@ def make_overlay(text, style, pos, W, H, path, size=1.0, y=None, fg=None, bg=Non
         tx, ty = x0 + (bw - lw) / 2, y0 + pady + i * lh
         if design.get("align") == "left":
             tx = x0 + padx
-        if has_custom_edge:
+        if figma_lines is not None:
+            row = figma_lines[i]
+            space_w = d.textlength(" ", font=f)
+            cx = tx
+            placed = []
+            for idx_w, (word, g) in enumerate(row):
+                ww = d.textlength(word, font=f)
+                placed.append((word, g, cx, cx + ww))
+                cx += ww + (space_w if idx_w + 1 < len(row) else 0)
+            spans = {}
+            for _word, g, sx0, sx1 in placed:
+                if g > 0:
+                    spans[g] = (min(spans.get(g, (sx0, sx1))[0], sx0), max(spans.get(g, (sx0, sx1))[1], sx1))
+            pad_kx = max(6, round(fs * 0.14))
+            pad_top = max(4, round(fs * 0.08))
+            pad_bot = max(6, round(fs * 0.18))
+            bw_line = max(2, round(fs * 0.042))
+            hr = max(4, round(fs * 0.115))
+            for bx0_raw, bx1_raw in spans.values():
+                bx0, by0 = round(bx0_raw - pad_kx), round(ty - pad_top)
+                bx1, by1 = round(bx1_raw + pad_kx), round(ty + fs + pad_bot)
+                d.rectangle([bx0, by0, bx1, by1], fill=(56, 132, 255, 54), outline=(77, 163, 255, 248), width=bw_line)
+                for hx, hy in ((bx0, by0), (bx1, by1)):
+                    d.ellipse([hx - hr, hy - hr, hx + hr, hy + hr], fill=(14, 18, 30, 255), outline=(120, 192, 255, 255), width=bw_line)
+            for word, g, sx0, _sx1 in placed:
+                fill_c = (255, 255, 255, 255) if g > 0 else (196, 206, 226, 178)
+                strk_c = (*stroke[:3], 235 if g > 0 else 185)
+                d.text((sx0, ty), word, font=f, fill=fill_c, stroke_width=max(2, stroke_px), stroke_fill=strk_c)
+        elif has_custom_edge:
             if edge_px:
                 d.text((tx, ty), l, font=f, fill=fgc, stroke_width=stroke_px + edge_px, stroke_fill=edge)
             d.text((tx, ty), l, font=f, fill=fgc, stroke_width=stroke_px, stroke_fill=stroke)
@@ -331,7 +425,7 @@ def text_font(text):
     """Phông mà make_overlay sẽ dùng cho khối chữ này (cho lớp soi chữ)."""
     kind = text.get("font")
     st = STYLES.get(text.get("style", "chip-white")) or STYLES["chip-white"]
-    return font(kind if kind in FONTS else st["font"], 64)
+    return font(font_for(kind if kind in FONTS else st["font"], text.get("text", "")), 64)
 
 
 def text_box(text, W=1080, H=1920):
@@ -372,9 +466,10 @@ def draw_callout(callout, width, height):
     elbow = edge if underline else edge + (x - edge) * .48
     line_y = min(height - width * .025, ly + size * .74) if underline else ly
     end = max(width * .025, min(width * .975, lx + direction * (half_width + width * .004))) if underline else edge
-    weight = max(2, round(width * .005))
+    thin = bool(callout.get("thin"))
+    weight = max(2, round(width * (.0024 if thin else .005)))
     marks.line([(x, y), (elbow, line_y), (end, line_y)], fill=color, width=weight, joint="curve")
-    radius = width * (.020 if underline else .010)
+    radius = width * (.020 if underline else (.0085 if thin else .010))
     if underline:
         marks.ellipse((end - radius, line_y - radius, end + radius, line_y + radius), fill=color)
     if callout.get("marker") == "arrow":
@@ -382,13 +477,21 @@ def draw_callout(callout, width, height):
         base_x, base_y = x + math.cos(angle) * radius * 3, y + math.sin(angle) * radius * 3
         dx, dy = -math.sin(angle) * radius, math.cos(angle) * radius
         marks.polygon([(x, y), (base_x + dx, base_y + dy), (base_x - dx, base_y - dy)], fill=color)
+    elif callout.get("marker") == "ring":
+        marks.ellipse((x - radius * 1.25, y - radius * 1.25, x + radius * 1.25, y + radius * 1.25),
+                      fill=(13, 18, 32, 145), outline=color, width=max(2, weight))
+        dot_r = max(2, radius * 0.35)
+        marks.ellipse((x - dot_r, y - dot_r, x + dot_r, y + dot_r), fill=color)
     else:
         marks.ellipse((x - radius, y - radius, x + radius, y + radius), fill=color,
                       outline=None if underline else "white", width=max(1, weight // 2))
     if text:
         solid = callout.get("background") == "solid"
         if solid:
-            letters.rounded_rectangle((lx - half_width, ly - half_height, lx + half_width, ly + half_height), radius=round(pad), fill=_rgb(callout.get("bg", "#101820")))
+            bg_fill = _rgb(callout.get("bg", "#101820"), 225 if thin else 255)
+            pill_outline = (*color[:3], 155) if thin else None
+            letters.rounded_rectangle((lx - half_width, ly - half_height, lx + half_width, ly + half_height),
+                                      radius=round(pad), fill=bg_fill, outline=pill_outline, width=max(1, weight // 2) if pill_outline else 0)
         letters.text((lx, ly), text, font=typeface, anchor="mm", fill=_rgb(callout.get("fg", "#ffffff")),
                      stroke_width=0 if solid else max(1, round(size * (.115 if underline else .075))),
                      stroke_fill=_rgb(callout.get("stroke", "#a5172a")))
@@ -707,10 +810,26 @@ def render_segment(slot, idx, W, H, quality, bdir, limit=None, fps=30):   # limi
     return out
 
 
+async def _edge_save(text, voice, rate, tmp):
+    import edge_tts
+
+    candidates = [text]
+    if "?" in text and str(voice).startswith("vi-"):
+        fixed = re.sub(r"\?+(?=\s|$)", ".", text)
+        if fixed != text:
+            candidates.append(fixed)
+    last_exc = None
+    for cand in candidates:
+        try:
+            await edge_tts.Communicate(cand, voice, rate=rate).save(tmp)
+            return
+        except Exception as exc:
+            last_exc = exc
+    raise last_exc
+
+
 async def _tts(lines, voice, rate):
-    offline = voice.startswith("piper:")
-    if not offline:
-        import edge_tts
+    offline = voice_library.is_local_voice(voice)
     default_rate = rate
     suffix = ".wav" if offline else ".mp3"
     paths = []
@@ -735,7 +854,7 @@ async def _tts(lines, voice, rate):
                     if offline:
                         await asyncio.to_thread(voice_library.synthesize, ln["text"], voice, rate, tmp)
                     else:
-                        await edge_tts.Communicate(ln["text"], voice, rate=rate).save(tmp)
+                        await _edge_save(ln["text"], voice, rate, tmp)
                     probe_dur(tmp)
                     if not os.path.exists(p):
                         try:
@@ -746,7 +865,7 @@ async def _tts(lines, voice, rate):
                     break
                 except Exception as exc:
                     if attempt + 1 == attempts:
-                        engine = "Piper" if offline else "Edge"
+                        engine = voice.split(":", 1)[0].capitalize() if offline else "Edge"
                         raise RuntimeError(f"Không tạo được giọng đọc {engine}: {exc}") from exc
                     await asyncio.sleep(1.5)
                 finally:
@@ -859,6 +978,7 @@ def build_audio(proj, total, bdir, log):
             return source
     ins, fl, labels = [], [], []
     n = 0
+    polish = bool((proj.get("mix") or {}).get("polish"))   # trộn kiểu dựng phim: nhạc bớt trầm/chói, nhạc hạ xuống dưới giọng, SFX bớt rít, chuẩn âm lượng cuối
     if lines:
         log("TTS " + str(len(lines)) + " dòng…")
         paths = asyncio.run(_tts(lines, voice, rate))
@@ -870,6 +990,7 @@ def build_audio(proj, total, bdir, log):
                 fl.append(f"[{n}:a]{trim}asetpts=PTS-STARTPTS,atempo={tempo:.4f},aresample=48000,volume=1.25,adelay={round(offset*1000)}:all=1[a{n}]")
                 labels.append(f"[a{n}]")
                 n += 1
+    voice_labels = list(labels)
     for cs in clip_audio_sources(proj):  # original sound of src clips the user ticked "lấy âm thanh"
         ins += ["-stream_loop", "-1", "-ss", f"{cs['ss']:.3f}", "-t", f"{cs['dur'] * cs['speed']:.3f}", "-i", cs["path"]]
         tempo = f"atempo={cs['speed']:.4f}," if abs(cs["speed"] - 1) > 0.01 else ""
@@ -879,8 +1000,18 @@ def build_audio(proj, total, bdir, log):
     mus = proj.get("music") or {}
     if not proj.get("musicMuted") and mus.get("path") and os.path.exists(mus["path"]):
         ins += ["-stream_loop", "-1", "-i", mus["path"]]
-        fl.append(f"[{n}:a]atrim=0:{total},asetpts=PTS-STARTPTS,volume={float(mus.get('vol',0.2))},afade=t=in:d=0.4,afade=t=out:st={max(0,total-1.2)}:d=1.2[a{n}]")
-        labels.append(f"[a{n}]")
+        # không có lời đọc / tiếng gốc thì nhạc là âm thanh chính: đưa về mức nghe được (kho nhạc nền thu rất nhỏ, mean ≈ −40 dB ở vol 0,25)
+        main_sound = not lines and not clip_audio_sources(proj) and not any(c.get("kind") == "original" and not c.get("muted") for c in proj.get("soundClips", []))
+        norm = "loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000," if main_sound and mus.get("norm", True) else ""
+        tone = ",highpass=f=45,lowshelf=f=140:g=-4,highshelf=f=6500:g=-2,lowpass=f=12000" if polish else ""
+        fl.append(f"[{n}:a]atrim=0:{total},asetpts=PTS-STARTPTS,{norm}volume={float(mus.get('vol',0.2))},afade=t=in:d=0.4,afade=t=out:st={max(0,total-1.2)}:d=1.2{tone}[a{n}]")
+        if polish and lines:   # nhạc tự hạ khi có người nói (sidechain), lên lại ở khoảng lặng
+            speech = [l for l in labels if l in voice_labels]
+            fl.append("".join(speech) + f"amix=inputs={len(speech)}:duration=longest:normalize=0,asplit=2[vobus][vokey]")
+            fl.append(f"[a{n}][vokey]sidechaincompress=threshold=0.02:ratio=5:attack=15:release=450[a{n}d]")
+            labels = [l for l in labels if l not in voice_labels] + ["[vobus]", f"[a{n}d]"]
+        else:
+            labels.append(f"[a{n}]")
         n += 1
     sounds = {item["id"]: item for item in sound_library.catalog()}
     for clip in proj.get("soundClips", []):
@@ -894,7 +1025,7 @@ def build_audio(proj, total, bdir, log):
         head = max(0, float(clip.get("_head", 0)))
         full_duration = max(duration, float(clip.get("_fullDuration", duration)))
         ins += ["-ss", str(offset), "-t", str((head + duration) * speed), "-i", sound["path"]]
-        effect = sound_library.audio_filter(clip, full_duration)
+        effect = sound_library.audio_filter(clip, full_duration) + (",highpass=f=90,lowpass=f=9500" if polish else "")
         fl.append(f"[{n}:a]asetpts=PTS-STARTPTS,{effect},atrim=start={head}:duration={duration},asetpts=PTS-STARTPTS,adelay={round(start*1000)}:all=1[a{n}]")
         labels.append(f"[a{n}]")
         n += 1
@@ -903,14 +1034,16 @@ def build_audio(proj, total, bdir, log):
         if os.path.exists(wp):
             for s in proj["slots"][1:]:
                 ins += ["-i", wp]
-                fl.append(f"[{n}:a]asetpts=PTS-STARTPTS,volume=0.14,adelay={max(0,round((float(s['a'])-0.12)*1000))}:all=1[a{n}]")
+                fl.append(f"[{n}:a]asetpts=PTS-STARTPTS,volume={float(proj.get('whooshVol', 0.14))},adelay={max(0,round((float(s['a'])-0.12)*1000))}:all=1[a{n}]")
                 labels.append(f"[a{n}]")
                 n += 1
     if not n:
         return None
     has_original = any(c.get("kind") == "original" and not c.get("muted") for c in proj.get("soundClips", []))
     limiter = "alimiter=limit=0.92:level=false:latency=true" if has_original else "alimiter=limit=0.92"
-    fl.append("".join(labels) + f"amix=inputs={n}:duration=longest:normalize=0,apad=whole_dur={total},{limiter}[out]")
+    if polish:
+        limiter = "loudnorm=I=-14:TP=-1.5:LRA=9,aresample=48000,alimiter=limit=0.97"
+    fl.append("".join(labels) + f"amix=inputs={len(labels)}:duration=longest:normalize=0,apad=whole_dur={total},{limiter}[out]")
     out = os.path.join(bdir, "mix.wav")
     run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"] + ins + ["-filter_complex", ";".join(fl), "-map", "[out]", "-t", f"{total:.3f}", "-ar", "48000", "-ac", "2", out])  # no atrim in graph: it dropped delayed inputs
     return out
@@ -1008,9 +1141,13 @@ def do_render(job_id, proj, quality):
         ft = proj.get("_frame_t")
         checked = None
         if ft is None:   # lớp soi chữ: sửa trên bản sao rồi mới dựng, dự án đã lưu không bị đụng
-            log("Soi chữ…")
+            log("Dò mặt…")
             proj = copy.deepcopy(proj)
-            checked = text_check.fix(proj, text_box, text_font)
+            plain_fps = smooth.timeline_fps(proj)
+            faces = face_guard.scan(proj, lambda slot, idx, folder: render_segment(slot, idx, 540, 960, "preview", folder, fps=plain_fps),
+                                    os.path.join(bdir, "faces"))   # dựng từng cảnh không chữ ở 540x960 rồi dò mặt
+            log("Soi chữ…")
+            checked = text_check.fix(proj, text_box, text_font, faces=faces)
         slots = proj["slots"]
         if ft is not None:   # one-frame preview: encode only up to that instant, then grab the frame as a JPG
             ft = max(0.0, float(ft))
@@ -1137,7 +1274,8 @@ def new_project(vid, name, product=None):
                       "texts": [text_styles.auto({"text": txt, "t0": 0, "t1": None}, len(slots), len(c["slots"]))] if txt else []})
     lines = [{"a": l["a"], "b": l["b"], "text_comp": l["text"], "text": l["text"]} for l in c["lines"]] if c.get("lang") == "es" else \
             [{"a": l["a"], "b": l["b"], "text_comp": l["text"], "text": ""} for l in c["lines"]]
-    p = {"name": name, "comp": vid, "product": product, "voice": "es-MX-JorgeNeural", "rate": "+0%", "music": {"path": "", "vol": 0.2}, "whoosh": False, "slots": slots, "lines": lines}
+    lang = c.get("lang") if c.get("lang") in ("vi", "en", "es") else "es"
+    p = {"name": name, "comp": vid, "product": product, "voice": voice_library.default_voice_for(lang), "rate": "+0%", "music": {"path": "", "vol": 0.2}, "whoosh": False, "slots": slots, "lines": lines}
     auto_fill(p, seed=hash(name) & 0xFFFF)
     return p
 
@@ -1447,6 +1585,8 @@ class H(BaseHTTPRequestHandler):
                 return self._json(app_manager.settings())
             if p == "/api/app/version":
                 return self._json(app_manager.version_info())
+            if p == "/api/app/autostart":
+                return self._json(autostart.state())
             if p == "/api/app/update/status":
                 return self._json(app_manager.update_status())
             if p == "/api/muse/product":
@@ -1506,7 +1646,18 @@ class H(BaseHTTPRequestHandler):
         if self.path.split("?")[0] == "/api/easy/erase-upload":   # video/ảnh cần tách chữ hoặc tách nền
             try:
                 return self._json(text_erase.add(self.rfile, n, self.headers.get("X-Filename", ""),
-                                                 self.headers.get("X-Kind", "text"), easy._product(self.headers.get("X-Product", ""))))
+                                                 self.headers.get("X-Kind", "text"), easy._product(self.headers.get("X-Product", "")),
+                                                 self.headers.get("X-Keep", "")))
+            except Exception as e:
+                self.close_connection = True
+                return self._json({"error": str(e)}, 400)
+        if self.path == "/api/voices/clone":
+            try:
+                if not 0 < n <= 40 * 1024 * 1024:
+                    raise ValueError("File mẫu giọng tối đa 40 MB.")
+                fname = urllib.parse.unquote(self.headers.get("X-Filename", "sample.wav"))
+                vname = urllib.parse.unquote(self.headers.get("X-Voice-Name", ""))
+                return self._json(voice_library.add_custom_voice(self.rfile.read(n), fname, vname))
             except Exception as e:
                 self.close_connection = True
                 return self._json({"error": str(e)}, 400)
@@ -1542,6 +1693,17 @@ class H(BaseHTTPRequestHandler):
                     if ACTIVE_RENDER and JOBS.get(ACTIVE_RENDER, {}).get("status") == "running":
                         return self._json({"error": "Đợi render xong trước khi cập nhật app."}, 409)
                     return self._json(app_manager.start_update(restart_app, PORT))
+                if self.path == "/api/app/autostart":
+                    try:
+                        if "enabled" in body:
+                            if not isinstance(body["enabled"], bool):
+                                raise ValueError("Tùy chọn không hợp lệ.")
+                            return self._json(autostart.set_enabled(body["enabled"], port=PORT))
+                        if body.get("asked") is True:
+                            autostart.mark_asked()
+                        return self._json(autostart.state())
+                    except (ValueError, OSError) as error:
+                        return self._json({"error": str(error)}, 400)
                 if self.path == "/api/app/settings":
                     if ACTIVE_RENDER and JOBS.get(ACTIVE_RENDER, {}).get("status") == "running":
                         return self._json({"error": "Đợi render xong trước khi đổi thư mục."}, 409)
@@ -1651,16 +1813,27 @@ class H(BaseHTTPRequestHandler):
                 return self._json(original_audio.make_clip(body["project"], SPY))
             if self.path == "/api/voices/rhythm":
                 project = body["project"]
-                if project.get("voice") not in voice_library.EDGE and project.get("voice") not in voice_library.LOCAL:
+                if not voice_library.has_voice(project.get("voice")):
                     return self._json({"error": "Chọn giọng trong thư viện."}, 400)
                 return self._json(asyncio.run(voice_rhythm.plan(project, _tts)))
             if self.path == "/api/voices/download":
                 return self._json(voice_library.start_download(body.get("model")))
+            if self.path == "/api/voices/warmup":
+                return self._json(voice_library.prewarm(body.get("voice") or body.get("engine")))
+            if self.path == "/api/voices/clone-delete":
+                return self._json(voice_library.delete_custom_voice(body.get("id")))
+            if self.path == "/api/voices/folder":
+                target = body.get("engine")
+                folder = voice_library.engine_dir_for(target).parent if target in ("vieneu", "chatterbox") else voice_library.tools_root()
+                folder.mkdir(parents=True, exist_ok=True)
+                ai_prompts.show_folder(folder)
+                return self._json({"ok": True, "path": str(folder)})
             if self.path == "/api/voices/sample":
                 voice = body.get("voice")
-                if voice not in voice_library.EDGE and voice not in voice_library.LOCAL:
+                if not voice_library.has_voice(voice):
                     return self._json({"error": "Giọng này chưa có trong thư viện."}, 400)
-                text = body.get("text") or voice_library.SAMPLE_TEXT
+                default_sample = voice_library.SAMPLES.get(voice_library.voice_lang(voice), voice_library.SAMPLE_TEXT)
+                text = body.get("text") or default_sample
                 if not isinstance(text, str) or not 0 < len(text.strip()) <= 5000:
                     return self._json({"error": "Mẫu nghe thử cần từ 1 đến 5000 ký tự."}, 400)
                 path, = asyncio.run(_tts([{"text": text.strip()}], voice, body.get("rate", "+0%")))
@@ -1786,6 +1959,7 @@ if __name__ == "__main__":
     print(f"Studio bắt đầu: pid={os.getpid()}, cổng={PORT}, Python={sys.executable}", flush=True)
     load_lib()
     easy.bind(load_lib=load_lib, in_product=in_product, comps=comps, new_project=new_project, auto_fill=auto_fill, start_render=start_render,
+              tts=_tts, probe_dur=probe_dur,
               PROJ=PROJ, OUT=OUT, DATA=DATA, SPY=SPY, SND=SND, HERE=HERE, restart_app=restart_app, run=run, enc_args=enc_args, indexing=indexing, PORT=PORT)
     text_erase.bind(enc_args("final"))
     _home = os.environ.get("CLONE_STUDIO_HOME")   # the macOS app keeps its pid here so the launcher can always stop THIS process
@@ -1799,6 +1973,10 @@ if __name__ == "__main__":
         mapped = app_manager.read(os.path.join(ROOT, "WORKSPACE.json"))
         if not studio_paths.SETUP_NEEDED and (not mapped or mapped.get("pending")):
             threading.Thread(target=lambda: workspace_map.write(ROOT, {k: {"label": v["label"], "sources": os.path.relpath(v["sources"], ROOT)} for k, v in studio_paths.PRODUCTS.items()}), daemon=True).start()
+    except Exception:
+        pass
+    try:   # đã bật "tự mở khi bật máy" mà thư mục cài đổi chỗ: ghi lại cho đúng
+        autostart.refresh(port=PORT)
     except Exception:
         pass
     try:   # bản cài: đặt skill đi kèm vào chỗ Claude / Codex nhận (agent_kit.py)
