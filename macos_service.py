@@ -24,6 +24,8 @@ def configuration(home, python, port):
         PYTHONDONTWRITEBYTECODE="1", PYTHONNOUSERSITE="1",
         PATH=str(runtime / "bin") + ":/usr/bin:/bin:/usr/sbin:/sbin",
     )
+    if "/AppTranslocation/" in str(python):
+        print("CANH BAO: HV Studio dang chay tu ~/Downloads (AppTranslocation). Hay keo app vao /Applications de on dinh lau dai.", flush=True)
     return {
         "Label": label_for(home),
         "ProgramArguments": [str(python), "-u", str(app / "server.py")],
@@ -32,7 +34,7 @@ def configuration(home, python, port):
         "StandardOutPath": str(home / "agent.log"),
         "StandardErrorPath": str(home / "agent.log"),
         "RunAtLoad": True,
-        "KeepAlive": {"SuccessfulExit": False},
+        "KeepAlive": True,
         "ThrottleInterval": 5,
     }
 

@@ -85,7 +85,8 @@ originalAudioPanel.id="audioSourcePanel";originalAudioPanel.className="box";
 originalAudioPanel.innerHTML='<div class="row"><label><input type="checkbox" id="useOriginalAudio"> Lấy âm thanh video gốc thành lớp</label><button id="editOriginalAudio">Sửa lớp âm thanh</button><a id="downloadOriginalAudio" hidden>Tải tệp âm thanh đã tách</a></div><div class="row"><label><input type="checkbox" id="enableStudioVoice"> Giọng đọc tự động</label><label><input type="checkbox" id="enableStudioMusic"> Nhạc nền bổ sung</label></div><p id="audioSourceStatus" role="status"></p>';
 soundBox.before(originalAudioPanel);
 const quickOriginalAudio=document.createElement("label");
-quickOriginalAudio.style.cssText="display:inline-flex;align-items:center;gap:6px;padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--p2)";
+quickOriginalAudio.style.cssText="display:none";
+quickOriginalAudio.hidden=true;
 quickOriginalAudio.innerHTML='<input id="useOriginalAudioQuick" type="checkbox"> Lấy âm thanh video gốc';
 $("#play").after(quickOriginalAudio);
 let originalAudioBusy=false;
@@ -314,15 +315,41 @@ buildLanes=function(){
   el.querySelectorAll(".lanelabel").forEach(x=>x.remove());
   const bars=[...el.querySelectorAll(".bar")];
   let top=0;
-  function group(key,title,n,place){
+  function group(key,title,n,place,extraEl){
     const header=document.createElement("div");header.className="track-heading";header.style.top=top+"px";
     const button=document.createElement("button");
     const collapsed=soundState.collapsed.has(key);button.textContent=(collapsed?"▸ ":"▾ ")+title+" · "+n;
     button.onclick=()=>{collapsed?soundState.collapsed.delete(key):soundState.collapsed.add(key);buildLanes()};
-    header.append(button);el.append(header);top+=27;
+    header.append(button);
+    if(extraEl)header.append(extraEl);
+    el.append(header);top+=27;
     if(!collapsed)place();
   }
-  for(const [key,title] of [["layer","Video / ảnh phụ"],["text","Chữ"],["point","Chú thích"],["voice","Lời đọc"]]){
+  const renderTalkerGroup=()=>{
+    if(!P.talker||typeof window.renderTalkerTrack!=="function")return;
+    let actionNode=null;
+    const collapsed=soundState.collapsed.has("talker");
+    // Render track inside normal visual layer stack (with inline controls on header)
+    const header=document.createElement("div");header.className="track-heading";header.style.top=top+"px";
+    const button=document.createElement("button");
+    button.textContent=(collapsed?"▸ ":"▾ ")+"👤 Người nói · 1";
+    button.onclick=()=>{collapsed?soundState.collapsed.delete("talker"):soundState.collapsed.add("talker");buildLanes()};
+    header.append(button);
+    el.append(header);top+=27;
+    if(!collapsed){
+      top+=window.renderTalkerTrack(el,top,act=>{actionNode=act;header.append(act)});
+    }else{
+      window.renderTalkerTrack(document.createElement("div"),0,act=>{actionNode=act;header.append(act)});
+    }
+  };
+  const tz=typeof window.talkerPriority==="function"?window.talkerPriority():"below_overlay";
+  const visualOrder=tz==="top"
+    ?[["talker","👤 Người nói"],["point","Chú thích"],["text","Chữ"],["layer","Video / ảnh phụ"],["voice","Lời đọc"]]
+    :tz==="below_text"
+    ?[["point","Chú thích"],["text","Chữ"],["talker","👤 Người nói"],["layer","Video / ảnh phụ"],["voice","Lời đọc"]]
+    :[["point","Chú thích"],["text","Chữ"],["layer","Video / ảnh phụ"],["talker","👤 Người nói"],["voice","Lời đọc"]];
+  for(const [key,title] of visualOrder){
+    if(key==="talker"){renderTalkerGroup();continue}
     const list=bars.filter(b=>b.dataset.k===key);
     if(key==="voice"&&P.voiceEnabled===false){list.forEach(b=>b.hidden=true);continue}
     const visible=list;
@@ -353,6 +380,7 @@ buildLanes=function(){
     for(const clip of [...trackSounds].sort((a,b)=>a.start-b.start)){
       let lane=ends.findIndex(end=>end<=clip.start);if(lane<0)lane=ends.length;ends[lane]=clip.start+clip.duration;
       const b=document.createElement("div");b.className="bar sfx"+(clip.kind==="original"?" original-audio":"")+(soundState.selected===clip.id?" sel":"");
+      b.dataset.clipId=clip.id;
       b.style.cssText=`left:${10+clip.start*PXS}px;width:${Math.max(8,clip.duration*PXS)}px;top:${top+lane*LANE_H}px;opacity:${clip.muted?.45:1}`;
       b.title=clip.name+" · "+clip.start.toFixed(2)+"s";b.tabIndex=0;
       const allPeaks=clip.peaks||[];
@@ -367,7 +395,7 @@ buildLanes=function(){
       });
       const svg='<svg viewBox="0 0 96 24" preserveAspectRatio="none">'+peaks.map((v,i)=>`<path d="M${i},${12-v*11}v${v*22}" stroke="white"/>`).join("")+'</svg>';
       b.innerHTML='<i class="hl"></i><span>'+esc(clip.name)+'</span><i class="hr"></i>'+svg;
-      const edit=()=>{soundState.selected=clip.id;openSoundLibrary();showSoundEditor();$("#soundEditor").scrollIntoView({block:"nearest"})};
+      const edit=()=>{soundState.selected=clip.id;if(window.StudioInspector){window.StudioInspector.openAudio(clip.id);return}openSoundLibrary();showSoundEditor();$("#soundEditor").scrollIntoView({block:"nearest"})};
       b.oncontextmenu=e=>{e.preventDefault();e.stopPropagation();edit()};
       b.onkeydown=e=>{if(e.key==="Enter")edit()};
       b.onpointerdown=e=>{

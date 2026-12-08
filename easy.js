@@ -250,16 +250,11 @@ function drawClipGrid(single) {
   };
 }
 
-/* ---------- result ---------- */
+/* ---------- mở dự án: đi thẳng vào 1 màn hình Editor Pro duy nhất ---------- */
 async function openProject(name, fresh) {
   stopPolling(); st.finalFile = null;
-  try { st.project = await api("/api/easy/view?name=" + encodeURIComponent(name)) } catch (e) { fail(e); return home() }
-  drawResult();
-  const pv = st.project.preview && st.project.preview.preview;
-  if (fresh || !pv) renderPreview(); else setPlayer(pv.url);
-  if (st.project.preview && st.project.preview.final) st.finalFile = st.project.preview.final;
-  drawFinal();
-  if (st.project.aiMode && !st.project.scenes.some(s => s.ai)) toast("Mẫu này là video AI. Bấm “✨ Dựng lại cả video bằng AI” để Muse tạo lại.", true);
+  const qs = "project=" + encodeURIComponent(name) + (st.product ? "&product=" + encodeURIComponent(st.product) : "") + (fresh ? "&fresh=1" : "");
+  location.href = "/pro?" + qs;
 }
 function drawResult() {
   const p = st.project;
@@ -696,20 +691,68 @@ async function restartAfter(url, body, title) {
 }
 $("#wsBtn").onclick = wsOpen;
 
-/* ---------- đổi màu: mặc định → Hồng Kẹo → Bông Sen. Cùng khóa cs_theme với bản Nâng cao ---------- */
-const CUTE = { candy: "🎀 Hồng Kẹo", lotus: "🌸 Bông Sen" };
-$("#lookBtn").onclick = () => {
-  const root = document.documentElement, now = root.dataset.theme || "";
-  const next = now === "candy" ? "lotus" : now === "lotus" ? "" : "candy";
-  let use = next;
-  try {
-    if (next === "candy") localStorage.setItem("cs_theme_before", now);   // nhớ màu cũ của bản Nâng cao để trả lại
-    if (!next) { use = localStorage.getItem("cs_theme_before") || ""; if (CUTE[use]) use = "" }
-    if (use) localStorage.setItem("cs_theme", use); else localStorage.removeItem("cs_theme");
-  } catch (e) { /* trình duyệt chặn lưu: vẫn đổi màu lần này */ }
-  if (use) root.dataset.theme = use; else delete root.dataset.theme;
-  toast("Giao diện: " + (CUTE[next] || "Mặc định"), true);
+/* ---------- đổi giao diện (đủ 10 mẫu chung khóa cs_theme với bản Nâng cao) ---------- */
+const EASY_THEMES = [
+  { group: "Studio / Pro" },
+  { id: "midnight", name: "🌌 Obsidian Violet", sw: "linear-gradient(135deg,#8b5cf6,#06b6d4)" },
+  { id: "graphite", name: "🍃 Emerald Carbon",  sw: "linear-gradient(135deg,#10b981,#06b6d4)" },
+  { id: "light",    name: "☀️ Studio Pearl",    sw: "linear-gradient(135deg,#f4f6fc,#7c3aed)" },
+  { id: "ember",    name: "🔥 Sunset Gold",     sw: "linear-gradient(135deg,#ff5e2b,#f59e0b)" },
+  { id: "aurora",   name: "✨ Aurora Glass",    sw: "linear-gradient(135deg,#a855f7,#22d3ee)" },
+  { id: "nord",     name: "❄️ Arctic Cyber",    sw: "linear-gradient(135deg,#38bdf8,#6366f1)" },
+  { id: "rosepine", name: "🍷 Velvet Noir",     sw: "linear-gradient(135deg,#f43f5e,#f59e0b)" },
+  { group: "Dành riêng cho nữ" },
+  { id: "lavender", name: "🦋 Oải Hương Mơ",    sw: "linear-gradient(135deg,#c4b5fd,#ec4899)" },
+  { id: "candy",    name: "🎀 Hồng Kẹo",        sw: "linear-gradient(135deg,#ff9ec2,#d8397c)" },
+  { id: "lotus",    name: "🌸 Bông Sen",        sw: "linear-gradient(135deg,#f7a9c4,#2f7f5d)" },
+];
+const themePop = document.createElement("div");
+themePop.className = "theme-pop";
+themePop.hidden = true;
+document.body.appendChild(themePop);
+function currentEasyTheme() {
+  const t = document.documentElement.dataset.theme || "aurora";
+  return t === "latte" ? "lavender" : t;
+}
+function applyEasyTheme(id, label) {
+  document.documentElement.dataset.theme = id;
+  try { localStorage.setItem("cs_theme", id); } catch (e) {}
+  themePop.hidden = true;
+  toast("Giao diện: " + label, true);
+}
+function renderThemePop() {
+  const cur = currentEasyTheme();
+  themePop.innerHTML = "";
+  for (const item of EASY_THEMES) {
+    if (item.group) {
+      const g = document.createElement("div");
+      g.className = "tp-grp";
+      g.textContent = item.group;
+      themePop.appendChild(g);
+      continue;
+    }
+    const b = document.createElement("button");
+    b.type = "button";
+    if (item.id === cur) b.className = "on";
+    b.innerHTML = `<i class="tp-sw" style="background:${item.sw}"></i><span>${item.name}</span>${item.id === cur ? '<span class="tp-chk">✓</span>' : ""}`;
+    b.onclick = () => applyEasyTheme(item.id, item.name);
+    themePop.appendChild(b);
+  }
+}
+$("#lookBtn").onclick = e => {
+  e.stopPropagation();
+  if (!themePop.hidden) { themePop.hidden = true; return; }
+  renderThemePop();
+  themePop.hidden = false;
+  const r = $("#lookBtn").getBoundingClientRect();
+  const pw = themePop.offsetWidth || 256;
+  themePop.style.top = Math.min(window.innerHeight - themePop.offsetHeight - 12, r.bottom + 8) + "px";
+  themePop.style.left = Math.max(10, Math.min(window.innerWidth - pw - 10, r.right - pw)) + "px";
 };
+document.addEventListener("click", e => {
+  if (!themePop.hidden && !themePop.contains(e.target) && e.target !== $("#lookBtn")) themePop.hidden = true;
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape") themePop.hidden = true; });
 
 /* ---------- thiết lập: kết nối AI -> chọn thư mục -> AI sắp xếp (app tự chạy hoặc dán prompt) -> xem lại -> áp dụng ---------- */
 const cleanPath = p => String(p || "").trim().replace(/^"|"$/g, "");
@@ -782,8 +825,13 @@ function setupScreen(path) {
   $("#swSee").onclick = () => see($("#swPath").value);
   $("#swPath").onkeydown = e => { if (e.key === "Enter") see(e.target.value) };
   $("#swPick").onclick = async () => {
-    const b = $("#swPick"); b.disabled = true; b.textContent = "Đang mở cửa sổ chọn…";
-    try { const r = await api("/api/easy/pick-folder", { initial: "" }); if (r.path) see(r.path) } catch (e) { fail(e) }
+    const b = $("#swPick"); b.disabled = true; b.textContent = "Đang mở chọn thư mục…";
+    try {
+      const picked = typeof window.openFolderPicker === "function"
+        ? await window.openFolderPicker({ initial: $("#swPath").value || "", title: "📁 Chọn thư mục chứa video / ảnh" })
+        : (await api("/api/easy/pick-folder", { initial: "" })).path;
+      if (picked) see(picked);
+    } catch (e) { fail(e) }
     b.disabled = false; b.textContent = "📂 Chọn thư mục…";
   };
   const d = $("#swDefault"); if (d) d.onclick = () => see(st.root);

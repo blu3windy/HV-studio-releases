@@ -136,18 +136,32 @@ def fit_clip(ref_path, a, b, clip_path, clip_dur=None, speeds=SPEEDS, min_score=
 
 
 def best_of(ref_path, a, b, candidates, **options):
-    """Xếp hạng nhiều clip ứng viên [{id, path, dur}] cho một cảnh; clip tốt nhất đứng đầu."""
+    """Xếp hạng nhiều clip ứng viên [{id, path, dur}] cho một cảnh; kết hợp khớp nhịp cử động (+ Ranking Ads nếu bật)."""
+    zone = options.pop("zone", None)
+    recent = options.pop("recent_clip_ids", None) or []
+    try:
+        import src_ranking
+        zone = zone or src_ranking.zone_of(float(a))
+        prefiltered = src_ranking.rank_candidates(candidates, zone=zone, recent_clip_ids=recent)
+        eff_by_id = {str(c.get("id") or ""): float(c.get("effective_score") or 55.0) for c in prefiltered}
+    except ImportError:
+        prefiltered = list(candidates)
+        eff_by_id = {}
+
     ref_curve = energy(ref_path, a, float(b) - float(a), options.get("focus", "full"))
     ranked = []
-    for item in candidates:
+    for item in prefiltered:
         if item.get("img"):
             continue
         try:
             result = fit_clip(ref_path, a, b, item["path"], item.get("dur"), ref_curve=ref_curve, **options)
         except MatchError as error:
             result = {"ok": False, "reason": str(error), "top": []}
-        ranked.append({"id": item["id"], "name": item.get("name", ""), **result})
-    ranked.sort(key=lambda r: -(r.get("score") or -9))
+        motion_score = float(result.get("score") or -9)
+        perf_norm = eff_by_id.get(str(item["id"]), 55.0) / 100.0
+        combined = motion_score + 0.25 * perf_norm if motion_score > -8 else motion_score
+        ranked.append({"id": item["id"], "name": item.get("name", ""), "perf": item.get("perf"), "combined_score": round(combined, 4), **result})
+    ranked.sort(key=lambda r: -(r.get("combined_score") or -9))
     return ranked
 
 

@@ -3,10 +3,34 @@ window.STUDIO_EMBEDDED=true;
 const studioParams=new URLSearchParams(location.search);
 window.STUDIO_FLOW_NAMESPACE=['studio',studioParams.get('product'),studioParams.get('project'),studioParams.get('scope'),studioParams.get('context')].join('_');
 const studioFlowSeed=fetch('/api/ai/flow?project='+encodeURIComponent(studioParams.get('project'))+'&scope='+encodeURIComponent(studioParams.get('scope')||'all')).then(async r=>{const j=await r.json();if(!r.ok||j.error)throw Error(j.error||'Cannot open flow');window.STUDIO_FLOW_CONTEXT=j.workflow.settings.studioContext;return j.workflow});
-/* Cầu nối tới tiện ích 26Flow đã cài trong Chrome (Profile 13: IP US, đã đăng nhập Muse): studio-page.js trong trang này chuyển lệnh sang tab muse.ai. */
+/* Cầu nối Muse: ưu tiên chạy thẳng qua Chrome Muse nội bộ có Proxy + IP Guard (/api/muse/bridge, KHÔNG cần Extension),
+   chỉ dùng tiện ích Chrome (studio-page.js) làm dự phòng nếu chưa cấu hình Proxy trực tiếp. */
 const studioExtPending=new Map();let studioExtSeq=0;
+let studioUseDirect=null;
+async function studioCheckDirect(){
+  if(studioUseDirect!==null)return studioUseDirect;
+  try{
+    const r=await fetch('/api/muse/browser/status',{cache:'no-store'});
+    const j=await r.json();
+    studioUseDirect=Boolean(j&&j.ok&&j.config&&j.config.enabled&&j.config.has_proxy);
+  }catch{studioUseDirect=false}
+  return studioUseDirect;
+}
 window.addEventListener('message',event=>{const m=event.data;if(event.source!==window||!m||m.studioMuse!=='res')return;const p=studioExtPending.get(m.id);if(!p)return;studioExtPending.delete(m.id);m.ok?p.ok(m.res):p.err(Error(m.error||'Tiện ích Chrome báo lỗi.'))});
-window.studioExt=(op,args={},timeout=15000)=>new Promise((ok,err)=>{const id=++studioExtSeq;studioExtPending.set(id,{ok,err});window.postMessage({studioMuse:'req',id,op,args},location.origin);if(timeout)setTimeout(()=>{if(studioExtPending.delete(id))err(Error('Trang Studio này chưa nối được với tiện ích 26Flow. Mở Studio bằng Chrome đã cài 26Flow và đăng nhập Muse, tải lại tiện ích ở chrome://extensions rồi F5 trang này.'))},timeout)});
+window.studioExt=async(op,args={},timeout=15000)=>{
+  const hasExt=Boolean(document.documentElement.dataset.studioMuse);
+  if(await studioCheckDirect()||!hasExt){
+    const ctrl=typeof AbortController!=='undefined'&&timeout?new AbortController():null;
+    const timer=ctrl?setTimeout(()=>ctrl.abort(),Math.max(timeout,35000)):null;
+    try{
+      const r=await fetch('/api/muse/bridge',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({op,args}),signal:ctrl?.signal});
+      const j=await r.json().catch(()=>({}));
+      if(!r.ok||!j.ok)throw Error(j.error||'Lỗi kết nối trực tiếp Chrome Muse.');
+      return j.r;
+    }finally{if(timer)clearTimeout(timer)}
+  }
+  return new Promise((ok,err)=>{const id=++studioExtSeq;studioExtPending.set(id,{ok,err});window.postMessage({studioMuse:'req',id,op,args},location.origin);if(timeout)setTimeout(()=>{if(studioExtPending.delete(id))err(Error('Chưa nối được với Muse. Mở Cài đặt → Muse để cấu hình Proxy US và bấm Mở Chrome Muse.'))},timeout)});
+};
 window.chrome=window.chrome||{};
 chrome.runtime={getManifest:()=>({version:'0.5.2'}),getURL:path=>'/26flow/'+path};
 /* Bản flow lưu trong trình duyệt chỉ được giữ khi cùng "phiên bản" (settings.studioRev) với flow trên Studio; AI viết lại flow thì phiên bản đổi và canvas nạp flow mới. */

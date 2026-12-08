@@ -57,7 +57,7 @@ Bản clone chỉ gắn một clip và một dòng chữ cho mỗi cảnh luôn 
 | Lớp | Lệnh |
 |---|---|
 | nền | `"action":"clip","slot":<cảnh từ 0>,"clip":"<id>"` |
-| chữ | `"action":"text","slot":..,"text":"..","recipe":"chipWhite\|hookRed\|productBlue\|ctaGold\|warningYellow\|calloutRed\|alertRed\|serifTitle\|serifCard\|viralCyan\|viralGold","y":<% dọc>`; thêm `"add":true` cho khối chữ thứ hai |
+| chữ | `"action":"text","slot":..,"text":"..","recipe":"glassDark\|glassLight\|thinOutline\|heavyOutline\|dualGlow\|chipWhite\|hookRed\|productBlue\|ctaGold\|warningYellow\|calloutRed\|alertRed\|serifTitle\|serifCard\|newsCaption\|keywordBlock\|figmaSpotlight\|viralCyan\|viralGold","y":<% dọc>`; tuỳ chọn `"bgOpacity":0..1,"strokeWidth":0..0.24,"shadow":0..1,"anim":"slide\|pop\|bounce\|drop\|fade\|wipe"`; thêm `"add":true` cho khối chữ thứ hai |
 | người nói | `"action":"talker","clip":"<id cutout>","a":<giây đầu>,"b":<giây cuối>,"x":50,"y":80,"sw":60,"audio":false` (một lệnh cho cả video, máy tự chia vào cảnh); cảnh đứng chỗ khác: `talker_place` (`slot`,`x`,`y`,`sw`); bỏ: `talker_remove` |
 | ảnh/clip chèn (biểu tượng thành phần, trang shop, khoanh đỏ) | `"action":"layer","slot":..,"clip":"<id>","x":..,"y":..,"w":..,"t0":..,"anim":"slide\|fade\|pop","shape":"rect\|rounded\|oval\|circle..."` |
 | chú thích mũi tên | `"action":"callout","slot":..,"text":"<=48 ký tự","x":..,"y":..(đầu mũi tên),"lx":..,"ly":..(chỗ nhãn)` |

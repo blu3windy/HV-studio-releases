@@ -25,20 +25,82 @@ const packageExample=wsNode('aside','muse-inline-example');packageExample.innerH
 $('#museProductBrief').before(packageExample);
 const museOnboarding=wsNode("section","muse-step");
 museOnboarding.innerHTML=`
-  <h4>Bắt đầu với Muse</h4>
-  <p>Bật proxy hoặc VPN của team ở Mỹ, Canada hoặc Anh, rồi đăng ký và đăng nhập Muse trong cùng hồ sơ Chrome với Studio.</p>
-  <div class="settings-actions">
-    <a href="https://muse.ai/join" target="_blank" rel="noopener noreferrer">Đăng ký Muse</a>
-    <a href="/huong-dan#muse" target="_blank" rel="noopener">Hướng dẫn và mã giới thiệu</a>
-  </div>
-  <p>Sau khi cài tiện ích một lần, Studio tự giao cảnh qua 26Flow. Dùng mục <a href="/huong-dan#muse-ket-noi" target="_blank" rel="noopener">Cách cài cầu nối</a> để chọn đúng thư mục trong Chrome.</p>
-  <div class="settings-actions">
-    <button type="button" id="museOpenExtension">Mở thư mục tiện ích</button>
-    <button type="button" id="museCopyExtension">Chép đường dẫn tiện ích</button>
-    <button type="button" id="museCheckBridge">Kiểm tra cầu nối</button>
-  </div>
-  <p id="museBridgeStatus" class="muse-wizard-message" role="status"></p>`;
+  <h4>🌐 Trình duyệt Muse trực tiếp (Proxy US + IP Guard · không cần Extension)</h4>
+  <p>HV Studio mở 1 cửa sổ Chrome độc lập riêng (<code>data/muse_browser</code>) tách hoàn toàn khỏi các profile IP Việt Nam, bắt buộc đi qua Proxy và kiểm tra IP trước khi chạy.</p>
+  <form id="museBrowserForm">
+    <div class="settings-grid">
+      <label style="grid-column:1/-1">Proxy cho Muse (<code>host:port:user:pass</code> hoặc <code>http://user:pass@host:port</code>)
+        <input id="mbProxy" placeholder="Để trống nếu giữ nguyên proxy đã lưu" autocomplete="off">
+        <small id="mbProxySaved" style="color:var(--mut)"></small>
+      </label>
+      <label>Quốc gia IP cho phép (IP Guard)<input id="mbCountries" value="US" placeholder="US" autocomplete="off"></label>
+      <label>Đường dẫn Chrome (để trống = tự tìm)<input id="mbChromePath" placeholder="Tự nhận chrome.exe trên máy" autocomplete="off"></label>
+    </div>
+    <div class="settings-actions" style="margin-top:8px">
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0"><input type="checkbox" id="mbRequireProxy" checked> Bắt buộc có Proxy (cấm mở trần)</label>
+      <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0"><input type="checkbox" id="mbBlockHostIp" checked> Chặn nếu trùng IP thật</label>
+    </div>
+    <div class="settings-actions">
+      <button type="submit" class="pri">💾 Lưu Proxy</button>
+      <button type="button" id="mbCheckIp">🛡 Kiểm tra IP Proxy</button>
+      <button type="button" id="mbLaunch" class="pri">🚀 Mở Chrome Muse (Proxy US)</button>
+    </div>
+  </form>
+  <div id="mbStatus" class="settings-checks" role="status" aria-live="polite"></div>
+  <details style="margin-top:12px"><summary>Cách cũ: dùng Chrome Extension 26Flow</summary>
+    <p style="margin-top:8px">Bật proxy/VPN ở Mỹ, Canada hoặc Anh rồi đăng ký/đăng nhập Muse và cài tiện ích 26Flow.</p>
+    <div class="settings-actions">
+      <a href="https://muse.ai/join" target="_blank" rel="noopener noreferrer">Đăng ký Muse</a>
+      <a href="/huong-dan#muse" target="_blank" rel="noopener">Hướng dẫn</a>
+      <button type="button" id="museOpenExtension">Mở thư mục tiện ích</button>
+      <button type="button" id="museCopyExtension">Chép đường dẫn tiện ích</button>
+      <button type="button" id="museCheckBridge">Kiểm tra cầu nối</button>
+    </div>
+    <p id="museBridgeStatus" class="muse-wizard-message" role="status"></p>
+  </details>`;
 musePanel.querySelector(".muse-overview-head").after(museOnboarding);
+function paintMuseBrowserBox(st){
+  const box=$("#mbStatus");if(!box||!st)return;
+  const cfg=st.config||{},ip=st.ip||{},sess=st.session||{};
+  if($("#mbProxySaved"))$("#mbProxySaved").textContent=cfg.has_proxy?("Đang lưu: "+cfg.proxy_masked+" · Profile: "+cfg.profile_dir):"Chưa nhập Proxy (nút mở Chrome Muse đang khóa an toàn).";
+  if($("#mbCountries")&&!$("#mbCountries").matches(":focus"))$("#mbCountries").value=(cfg.allowed_countries||["US"]).join(", ");
+  if($("#mbChromePath")&&!$("#mbChromePath").matches(":focus")&&cfg.chrome_path)$("#mbChromePath").placeholder=cfg.chrome_path;
+  if($("#mbRequireProxy"))$("#mbRequireProxy").checked=cfg.require_proxy!==false;
+  if($("#mbBlockHostIp"))$("#mbBlockHostIp").checked=cfg.block_host_ip!==false;
+  const rows=[
+    {label:"Proxy & IP Guard",ok:!!ip.ok,detail:ip.ok?`✔ IP ${ip.ip} (${ip.country}${ip.country_name?" · "+ip.country_name:""}) — khác IP máy`:(ip.error||"Bấm 'Kiểm tra IP Proxy' để xác nhận")},
+    {label:"Chrome Muse độc lập",ok:!!st.chrome_running,detail:st.chrome_running?`Đang chạy (cổng CDP ${cfg.cdp_port}, ${st.muse_tabs||0} tab muse.ai)`:"Chưa mở — bấm 'Mở Chrome Muse (Proxy US)'"},
+    {label:"Phiên đăng nhập muse.ai",ok:!!sess.signedIn,detail:sess.signedIn?"Đã đăng nhập muse.ai · Sẵn sàng dựng cảnh & Canvas":(st.chrome_running?"Đăng nhập muse.ai 1 lần trong cửa sổ Chrome Muse vừa mở":"Sẽ kiểm tra sau khi mở Chrome Muse")},
+  ];
+  box.replaceChildren(...rows.map(c=>{const row=wsNode("div","settings-check"),icon=wsNode("span",c.ok?"check-ok":"check-wait",c.ok?"✓":"○"),copy=wsNode("div");copy.append(wsNode("strong","",c.label),wsNode("small","",c.detail));row.append(icon,copy);return row}));
+}
+window.loadMuseBrowserStatus=async(checkIp=false)=>{
+  const st=await directorRequest("/api/muse/browser/status"+(checkIp?"?check_ip=1":""));
+  paintMuseBrowserBox(st);return st;
+};
+$("#museBrowserForm").onsubmit=async ev=>{
+  ev.preventDefault();
+  const patch={allowed_countries:$("#mbCountries").value,require_proxy:$("#mbRequireProxy").checked,block_host_ip:$("#mbBlockHostIp").checked};
+  const p=$("#mbProxy").value.trim();if(p)patch.proxy=p;
+  const cp=$("#mbChromePath").value.trim();if(cp)patch.chrome_path=cp;
+  try{await directorRequest("/api/muse/browser/config",patch);$("#mbProxy").value="";await window.loadMuseBrowserStatus(true)}
+  catch(e){alert("Lỗi lưu cấu hình Proxy: "+e.message)}
+};
+$("#mbCheckIp").onclick=async()=>{
+  const b=$("#mbCheckIp");b.disabled=true;b.textContent="⏳ Đang kiểm tra IP…";
+  try{await window.loadMuseBrowserStatus(true)}catch(e){alert(e.message)}
+  finally{b.disabled=false;b.textContent="🛡 Kiểm tra IP Proxy"}
+};
+$("#mbLaunch").onclick=async()=>{
+  const b=$("#mbLaunch");b.disabled=true;b.textContent="⏳ Đang kiểm tra IP & mở Chrome Muse…";
+  try{
+    const r=await directorRequest("/api/muse/browser/launch",{});
+    await window.loadMuseBrowserStatus(false);
+    if(typeof status==="function")status(`✔ Đã mở Chrome Muse (IP ${r.ip?.ip||""} · ${r.ip?.country||""})`);
+  }catch(e){alert("Không mở được Chrome Muse:\n"+e.message)}
+  finally{b.disabled=false;b.textContent="🚀 Mở Chrome Muse (Proxy US)"}
+};
+setTimeout(()=>{window.loadMuseBrowserStatus(false).catch(()=>{})},300);
 async function museExtensionFolder(open) {
   const status=$("#museBridgeStatus");
   try {

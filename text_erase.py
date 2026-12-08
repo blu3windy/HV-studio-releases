@@ -68,13 +68,24 @@ def best_mode():
     return "pro" if engine_dir() else "fast" if fast_ready() else ""
 
 
-def cutout_ready():
+def _cutout_module():
     sys.path.insert(0, str(SCRIPTS))
     try:
         import cutout
+        return cutout
     finally:
         sys.path.remove(str(SCRIPTS))
+
+
+def cutout_ready():
+    cutout = _cutout_module()
     return importlib.util.find_spec("onnxruntime") is not None and cutout.model_path() is not None
+
+
+def cutout_engine():
+    if importlib.util.find_spec("onnxruntime") is None:
+        return ""
+    return _cutout_module().model_info()[2]
 
 
 def mode_for(kind, image):
@@ -125,7 +136,7 @@ def state(kind=""):
                 save(job)
             if not kind or job.get("kind", "text") == kind:
                 jobs.append(public(job))
-    return {"mode": best_mode(), "image": fast_ready(), "bg": cutout_ready(), "jobs": sorted(jobs, key=lambda j: -j["at"])}
+    return {"mode": best_mode(), "image": fast_ready(), "bg": cutout_ready(), "bgEngine": cutout_engine(), "jobs": sorted(jobs, key=lambda j: -j["at"])}
 
 
 def clean_keep(raw):

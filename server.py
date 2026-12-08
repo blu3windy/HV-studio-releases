@@ -21,7 +21,7 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import cv2
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 import agent_api
 import ai_prompts
@@ -39,6 +39,16 @@ import studio_paths
 from studio_paths import ENCODER, REFERENCE, ROOT, SOUND, open_path
 import voice_library
 import voice_rhythm
+import muse_browser
+try:
+    import ads_monitor
+except ImportError:
+    ads_monitor = None
+try:
+    import src_ranking
+except ImportError:
+    src_ranking = None
+HAS_ADS_SUITE = bool(ads_monitor and src_ranking and os.path.isfile(os.path.join(os.path.dirname(os.path.abspath(__file__)), "ads.html")))
 import source_import
 import sound_library
 import original_audio
@@ -299,8 +309,14 @@ def make_overlay(text, style, pos, W, H, path, size=1.0, y=None, fg=None, bg=Non
     if background == "transparent" or plate == "figma":
         bgc = None
         outline = outline or (0, 0, 0)
-    elif background == "solid":
-        bgc = (*bgc[:3], 255) if bgc else (20, 20, 20, 255)
+    elif background == "solid" or design.get("bgOpacity") is not None:
+        raw_op = design.get("bgOpacity")
+        alpha = int(round(max(0.0, min(1.0, float(1.0 if raw_op is None else raw_op))) * 255))
+        if alpha <= 0:
+            bgc = None
+            outline = outline or (0, 0, 0)
+        else:
+            bgc = (*bgc[:3], alpha) if bgc else (20, 20, 20, alpha)
     fgc = _rgb(fg)[:3] if fg else st["fg"]
     im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(im)
@@ -372,6 +388,22 @@ def make_overlay(text, style, pos, W, H, path, size=1.0, y=None, fg=None, bg=Non
     plate_image = None
     if plate_path:
         plate_image, im = im, Image.new("RGBA", (W, H))
+        d = ImageDraw.Draw(im)
+    shadow_op = max(0.0, min(1.0, float(design.get("shadow") or 0)))
+    if shadow_op > 0 and figma_lines is None:
+        sh_im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+        sh_d = ImageDraw.Draw(sh_im)
+        sh_off = max(2, round(fs * 0.055))
+        sh_col = (0, 0, 0, int(round(shadow_op * 235)))
+        sh_sw = (stroke_px + edge_px) if has_custom_edge else (max(1, fs // 15) if not bgc else 0)
+        for i, l in enumerate(lines):
+            lw = d.textlength(l, font=f)
+            tx, ty = x0 + (bw - lw) / 2, y0 + pady + i * lh
+            if design.get("align") == "left":
+                tx = x0 + padx
+            sh_d.text((tx + sh_off, ty + sh_off), l, font=f, fill=sh_col, stroke_width=sh_sw, stroke_fill=sh_col)
+        sh_im = sh_im.filter(ImageFilter.GaussianBlur(radius=max(2, round(fs * 0.085))))
+        im = Image.alpha_composite(im, sh_im)
         d = ImageDraw.Draw(im)
     for i, l in enumerate(lines):
         lw = d.textlength(l, font=f)
@@ -706,7 +738,9 @@ def render_segment(slot, idx, W, H, quality, bdir, limit=None, fps=30):   # limi
         cxp, cyp = float(L.get("cx", 50)), float(L.get("cy", 50))
         cx0, cy0 = int((sw - cw) * cxp / 100), int((sh_ - ch) * cyp / 100)
         wait = max(0.0, -float(lc.get("in", 0)))   # người nói bắt đầu giữa cảnh: nguồn chờ tới đúng giây đó
-        csrc = (f"setpts=PTS-STARTPTS+{wait:.6f}/TB," if alpha_decoder(lp) or wait else "") + (f"crop={cw}:{ch}:{cx0}:{cy0}:exact=1," if (sq or fixed_aspect or cz > 1.001) else "") + f"scale=w={wpx}:h={hpx}:flags=bicubic,format=rgba"
+        is_alpha = bool(alpha_decoder(lp))
+        scale_f = f"format=rgba,scale=w={wpx}:h={hpx}:flags=bilinear" if is_alpha else f"scale=w={wpx}:h={hpx}:flags=bicubic,format=rgba"
+        csrc = (f"setpts=PTS-STARTPTS+{wait:.6f}/TB," if is_alpha or wait else "") + (f"crop={cw}:{ch}:{cx0}:{cy0}:exact=1," if (sq or fixed_aspect or cz > 1.001) else "") + scale_f
         mask = shapes.shape_mask(shape, wpx, hpx, radius)
         if shape != "rect":
             mp = os.path.join(bdir, f"lm_{idx:02d}_{li}.png")
@@ -727,8 +761,14 @@ def render_segment(slot, idx, W, H, quality, bdir, limit=None, fps=30):   # limi
         parts.append(f"[c{idx}_{li}]format=rgba{post}[o{k}]")
         parts.append(f"[{prev}][o{k}]overlay=x='{left}':y='{ly:.1f}-h/2{ypl}':{en}[v{k}]")
         prev, k = f"v{k}", k + 1
+    tv = slot.get("talkerView")
+    tv_z = (tv.get("z") if isinstance(tv, dict) else None) or "below_overlay"
+    if tv and tv_z == "below_overlay":
+        draw_layer(99, tv)
     for li, L in enumerate(slot.get("layers") or []):
         draw_layer(li, L)
+    if tv and tv_z == "below_text":
+        draw_layer(99, tv)
     # --- text layers
     for ti, t in enumerate(slot_texts(slot)):
         if not (t.get("text") or "").strip() or t.get("style", "chip-white") == "none":
@@ -799,8 +839,8 @@ def render_segment(slot, idx, W, H, quality, bdir, limit=None, fps=30):   # limi
             parts.append(f"[{ni}:v]format=rgba{reveal}[o{k}]")
             parts.append(f"[{prev}][o{k}]overlay=x={bounds[0]}:y={bounds[1]}:enable='gte(t,{start:.3f})*lt(t,{t1:.3f})':format=auto[v{k}]")
             prev, k, ni = f"v{k}", k + 1, ni + 1
-    if slot.get("talkerView"):   # lớp "Người nói": luôn trên cùng, kể cả chữ
-        draw_layer(99, slot["talkerView"])
+    if tv and tv_z == "top":   # lớp "Người nói" khi người dùng chọn nằm trên cùng
+        draw_layer(99, tv)
     cmd += ["-filter_complex", ";".join(parts), "-map", f"[{prev}]"]
     cmd += ["-frames:v", str(count), "-an", "-r", str(fps), "-pix_fmt", "yuv420p"]
     try:
@@ -1176,7 +1216,8 @@ def do_render(job_id, proj, quality):
         total = probe_dur(silent)
         J["pct"] = 85
         mix = build_audio(proj, total, bdir, log)
-        name = re.sub(r"[^A-Za-z0-9_\-]", "_", proj.get("name", "clone")) + time.strftime("_%H%M%S") + ("_final" if quality == "final" else "_preview") + ".mp4"
+        hvr_code = ("HVR" + hashlib.sha1(f"{proj.get('name','')}:{time.time_ns()}".encode()).hexdigest()[:6].upper()) if (quality == "final" and HAS_ADS_SUITE) else ""
+        name = re.sub(r"[^A-Za-z0-9_\-]", "_", proj.get("name", "clone")) + time.strftime("_%H%M%S") + ((f"_{hvr_code}_final" if hvr_code else "_final") if quality == "final" else "_preview") + ".mp4"
         outp = os.path.join(FINAL_OUT if quality == "final" else OUT, name)
         log("Ghép âm thanh…")
         captions = speech_cues(proj)
@@ -1207,7 +1248,14 @@ def do_render(job_id, proj, quality):
         if text_check.sheet(outp, checked, sheet_path):
             checked.update(sheet="/out/" + os.path.basename(sheet_path), sheetFile=sheet_path)
         checked["summary"] = text_check.summary(checked)
-        J.update(status="done", pct=100, msg="Xong · " + checked["summary"], url="/out/" + name, file=outp, transitions=transitions, textCheck=checked)
+        render_manifest_id = ""
+        if quality == "final" and HAS_ADS_SUITE and src_ranking is not None:
+            try:
+                m = src_ranking.save_render_manifest(P, outp, output_duration, hvr_code=hvr_code)
+                render_manifest_id = m.get("render_id", "")
+            except Exception:
+                pass
+        J.update(status="done", pct=100, msg="Xong · " + checked["summary"], url="/out/" + name, file=outp, renderId=render_manifest_id, hvrCode=hvr_code, transitions=transitions, textCheck=checked)
     except Exception as e:  # noqa
         J.update(status="error", msg=str(e)[-800:])
 
@@ -1289,12 +1337,25 @@ class H(BaseHTTPRequestHandler):
 
     _cors_origin = None
 
+    def _is_ads_cors(self):
+        p = urllib.parse.urlparse(self.path).path
+        return self.client_address[0] in ("127.0.0.1", "::1") and (p in ("/api/ads/links-lite", "/api/ads/token-import") or p.startswith("/api/ads/retention/"))
+
     def _cors(self):   # headers that let the hosted UI (company domain) read answers from this local agent
+        if self._cors_origin == "*":
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Allow-Private-Network", "true")
+            return
         for k, v in web_access.cors_headers(self._cors_origin).items():
             self.send_header(k, v)
 
     def _guard(self):
         """Reject requests from unknown websites / wrong Host / missing pairing token (see web_access.py)."""
+        if self._is_ads_cors():
+            self._cors_origin = "*"
+            return True
         ok, status, msg, origin = web_access.check(self.headers, self.command, self.path, PORT)
         self._cors_origin = origin
         if not ok:
@@ -1303,6 +1364,15 @@ class H(BaseHTTPRequestHandler):
         return ok
 
     def do_OPTIONS(self):
+        if self._is_ads_cors():
+            self.send_response(204)
+            self.send_header("Access-Control-Allow-Origin", "*")
+            self.send_header("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+            self.send_header("Access-Control-Allow-Headers", "Content-Type")
+            self.send_header("Access-Control-Allow-Private-Network", "true")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         ok, status, msg, origin = web_access.check(self.headers, "OPTIONS", self.path, PORT)
         self.send_response(204 if ok and origin else (403 if not ok else 204))
         if ok:
@@ -1373,7 +1443,7 @@ class H(BaseHTTPRequestHandler):
                 return self._file(os.path.join(HERE, "easy.html"), "text/html; charset=utf-8")
             if p in ("/", "/index.html", "/pro"):
                 return self._file(os.path.join(HERE, "index.html"), "text/html; charset=utf-8")
-            if p in ("/easy.js", "/easy.css"):
+            if p in ("/easy.js", "/easy.css", "/pro.css", "/studio-voice.js", "/studio-pro-ux.js", "/studio-inspector.js"):
                 return self._file(os.path.join(HERE, p[1:]), ("text/css" if p.endswith(".css") else "application/javascript") + "; charset=utf-8")
             if p.startswith("/api/easy/"):
                 try:
@@ -1382,6 +1452,49 @@ class H(BaseHTTPRequestHandler):
                     return self._json({"error": str(e)}, e.status)
             if p.lower().rstrip("/") in ("/kho-sang-tao", "/spy"):   # "/spy": địa chỉ cũ, giữ cho dấu trang đã lưu
                 return self._file(os.path.join(HERE, "spy.html"), "text/html; charset=utf-8")
+            if p == "/api/features":
+                return self._json({"ads": HAS_ADS_SUITE})
+            if p.lower().rstrip("/") == "/ads":
+                if not HAS_ADS_SUITE:
+                    return self._bytes(404, b"not found", "text/plain")
+                return self._file(os.path.join(HERE, "ads.html"), "text/html; charset=utf-8")
+            if p == "/api/ads/dashboard":
+                if not HAS_ADS_SUITE:
+                    return self._json({"ok": False, "error": "Chưa kích hoạt."}, 404)
+                if self.client_address[0] not in ("127.0.0.1", "::1"):
+                    return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+                try:
+                    preset = (q.get("preset") or ["today"])[0]
+                    active_only = (q.get("active_only") or ["1"])[0] != "0"
+                    reset = (q.get("reset") or ["0"])[0] == "1"
+                    return self._json(ads_monitor.fetch_dashboard(preset, active_only=active_only, reset=reset))
+                except Exception as e:
+                    return self._json({"ok": False, "error": str(e)}, 400)
+            if p == "/api/ads/manifests":
+                if not HAS_ADS_SUITE:
+                    return self._json({"ok": False, "error": "Chưa kích hoạt."}, 404)
+                return self._json({"ok": True, "items": src_ranking.list_manifests(include_projects=True)})
+            if p == "/api/ads/links-lite":
+                if not HAS_ADS_SUITE:
+                    return self._json({"ok": False, "error": "Chưa kích hoạt."}, 404)
+                if self.client_address[0] not in ("127.0.0.1", "::1"):
+                    return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+                return self._json({"ok": True, "items": src_ranking.links_lite()})
+            if p.startswith("/api/ads/retention/"):
+                if not HAS_ADS_SUITE:
+                    return self._json({"ok": False, "error": "Chưa kích hoạt."}, 404)
+                if self.client_address[0] not in ("127.0.0.1", "::1"):
+                    return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+                ad_id = urllib.parse.unquote(p.split("/api/ads/retention/", 1)[1]).strip("/")
+                try:
+                    reset = (q.get("reset") or ["0"])[0] == "1"
+                    return self._json(ads_monitor.fetch_ad_retention(ad_id, reset=reset))
+                except Exception as e:
+                    return self._json({"ok": False, "error": str(e)}, 400)
+            if p == "/api/src-rankings":
+                if not HAS_ADS_SUITE:
+                    return self._json({"ok": False, "items": {}}, 404)
+                return self._json({"ok": True, **src_ranking.load_rankings()})
             if p in ("/spy.css", "/spy.js", "/spy-data.js"):
                 mime = "text/css" if p.endswith(".css") else "application/javascript"
                 return self._file(os.path.join(HERE, p[1:]), mime + "; charset=utf-8")
@@ -1434,14 +1547,28 @@ class H(BaseHTTPRequestHandler):
                          and (not tag or str(i.get("source", "")).lower() == tag.lower()
                               or (tag.lower() == "muse" and i["cat"] == "ai" and not i.get("source")
                                   and re.match(r"^media-generation-clone-[0-9a-f]{8}-", i["name"], re.I)))]
+                perf_map = src_ranking.get_perf_map() if (HAS_ADS_SUITE and src_ranking is not None) else {}
+                sort_mode = (q.get("sort", [""])[0] or "").lower()
                 if "ids" in q:
                     requested = q["ids"][0].split(",")[:30]
                     order = {key: index for index, key in enumerate(requested)}
                     items = [item for item in items if item["id"] in order]
                     items.sort(key=lambda item: order[item["id"]])
+                elif HAS_ADS_SUITE and sort_mode == "score":
+                    items.sort(key=lambda i: (-(perf_map.get(i["id"], {}).get("score", -1) if perf_map.get(i["id"], {}).get("grade", "NEW") != "NEW" else -1), i["rel"]))
+                elif HAS_ADS_SUITE and sort_mode == "drop":
+                    items.sort(key=lambda i: (perf_map.get(i["id"], {}).get("avg_drop_per_sec", 999) if perf_map.get(i["id"], {}).get("used_count", 0) > 0 else 999, i["rel"]))
+                elif HAS_ADS_SUITE and sort_mode == "new":
+                    items.sort(key=lambda i: (0 if perf_map.get(i["id"], {}).get("grade", "NEW") == "NEW" else 1, i["rel"]))
+                elif HAS_ADS_SUITE and sort_mode == "used":
+                    items.sort(key=lambda i: (-perf_map.get(i["id"], {}).get("used_count", 0), i["rel"]))
                 else:
                     items.sort(key=lambda i: i["rel"])
-                return self._json({"total": len(items), "items": items[off:off + lim], "tag": tag})
+                if HAS_ADS_SUITE:
+                    page_items = [{**it, "perf": perf_map.get(it["id"]) or {"score": 55.0, "grade": "NEW", "used_count": 0, "avg_drop_per_sec": 0.0, "hook_3s_avg": None, "ctr_avg": 0.0, "best_zone": None, "zone_scores": {}, "blacklist": False, "note": ""}} for it in items[off:off + lim]]
+                else:
+                    page_items = list(items[off:off + lim])
+                return self._json({"total": len(items), "items": page_items, "tag": tag, "sort": sort_mode})
             if p == "/studio-schema.js":   # CATS / TYPES / TYPE_CATS for the UI, generated from categories.py
                 return self._bytes(200, categories.schema_js().encode("utf-8"), "application/javascript; charset=utf-8")
             if p == "/studio-voice-rhythm.js":
@@ -1484,12 +1611,18 @@ class H(BaseHTTPRequestHandler):
                 return self._file(os.path.join(HERE, "studio-director.js"), "application/javascript; charset=utf-8")
             if p == "/studio-app-settings.js":
                 return self._file(os.path.join(HERE, "studio-app-settings.js"), "application/javascript; charset=utf-8")
+            if p == "/studio-folder-picker.js":
+                return self._file(os.path.join(HERE, "studio-folder-picker.js"), "application/javascript; charset=utf-8")
             if p == "/studio-ai-scene.js":
                 return self._file(os.path.join(HERE, "studio-ai-scene.js"), "application/javascript; charset=utf-8")
             if p == "/studio-muse-setup.js":
                 return self._file(os.path.join(HERE, "studio-muse-setup.js"), "application/javascript; charset=utf-8")
             if p == "/ui-assets/support-avatar.png":
                 return self._file(os.path.join(HERE, "assets", "support-avatar.png"), "image/png")
+            if p == "/ui-assets/hv-icon.png":
+                return self._file(os.path.join(HERE, "assets", "hv-icon.png"), "image/png")
+            if p in ("/favicon.ico", "/ui-assets/hv-icon.ico"):
+                return self._file(os.path.join(HERE, "assets", "hv-icon.ico"), "image/x-icon")
             if p.startswith("/26flow/"):
                 root = Path(HERE) / "vendor" / "26flow"
                 file = (root / urllib.parse.unquote(p[len("/26flow/"):])).resolve()
@@ -1572,15 +1705,27 @@ class H(BaseHTTPRequestHandler):
             if p.startswith(("/media/", "/talker-preview/")):
                 load_lib()
                 it = _lib.get("by_id", {}).get(os.path.basename(p).split(".")[0])
-                if it and p.startswith("/talker-preview/"):
-                    decoder = alpha_decoder(it["path"])
+                media_path = it["path"] if it else ""
+                if not media_path and q.get("path"):
+                    cand = studio_paths.remap((q.get("path") or [""])[0])
+                    if cand and os.path.isfile(cand) and (studio_paths.product_of(cand) or Path(cand).resolve().is_relative_to(Path(ROOT).resolve())):
+                        media_path = cand
+                if media_path and p.startswith("/talker-preview/"):
+                    decoder = alpha_decoder(media_path)
                     if not decoder:
                         return self._json({"error": "Video người nói chưa có lớp nền trong suốt."}, 422)
-                    preview = talker_preview.packed_video(it["path"], decoder, enc_args("preview"), Path(BUILD) / "talker-preview")
+                    preview = talker_preview.packed_video(media_path, decoder, enc_args("preview"), Path(BUILD) / "talker-preview")
                     return self._file(preview, "video/mp4")
-                return self._file(it["path"]) if it else self._bytes(404, b"", "text/plain")
+                return self._file(media_path) if media_path else self._bytes(404, b"", "text/plain")
             if p.startswith("/out/"):
                 return self._file(project_manager.output_file(os.path.basename(p), OUT), "image/jpeg" if p.lower().endswith(".jpg") else "video/mp4")
+            if p == "/api/fs/list":
+                if self.client_address[0] not in ("127.0.0.1", "::1"):
+                    return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+                try:
+                    return self._json(app_manager.list_directory((q.get("path") or [""])[0]))
+                except Exception as error:
+                    return self._json({"ok": False, "error": str(error)}, 400)
             if p == "/api/app/settings":
                 return self._json(app_manager.settings())
             if p == "/api/app/version":
@@ -1601,6 +1746,8 @@ class H(BaseHTTPRequestHandler):
                     except (ValueError, KeyError, OSError):pass
                 options.sort(key=lambda x:(x["cat"]!="product",x["name"]))
                 return self._json(options[:150])
+            if p == "/api/muse/browser/status":
+                return self._json(muse_browser.status_summary(check_ip=(q.get("check_ip", ["0"])[0] == "1")))
             if p == "/api/muse/setup/status":
                 return self._json(muse_setup.setup_status(q["id"][0],agent_api.token()))
             if p == "/api/ai/flow":
@@ -1653,11 +1800,13 @@ class H(BaseHTTPRequestHandler):
                 return self._json({"error": str(e)}, 400)
         if self.path == "/api/voices/clone":
             try:
-                if not 0 < n <= 40 * 1024 * 1024:
-                    raise ValueError("File mẫu giọng tối đa 40 MB.")
+                if not 0 < n <= 150 * 1024 * 1024:
+                    raise ValueError("File mẫu giọng tối đa 150 MB.")
                 fname = urllib.parse.unquote(self.headers.get("X-Filename", "sample.wav"))
                 vname = urllib.parse.unquote(self.headers.get("X-Voice-Name", ""))
-                return self._json(voice_library.add_custom_voice(self.rfile.read(n), fname, vname))
+                start = float(self.headers.get("X-Start", "0") or 0)
+                dur = float(self.headers.get("X-Duration", "10") or 10)
+                return self._json(voice_library.add_custom_voice(self.rfile.read(n), fname, vname, start=start, duration=dur))
             except Exception as e:
                 self.close_connection = True
                 return self._json({"error": str(e)}, 400)
@@ -1673,6 +1822,113 @@ class H(BaseHTTPRequestHandler):
         if self.path.startswith("/api/ext/"):
             obj, code = ext_link.handle(self.path, raw, self.headers, self.client_address[0])
             return self._json(obj, code)
+        if self.path in ("/api/muse/browser/config", "/api/muse/browser/check-ip", "/api/muse/browser/launch", "/api/muse/bridge"):
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+            try:
+                body = json.loads(raw or b"{}")
+                if self.path == "/api/muse/browser/config":
+                    return self._json({"ok": True, "config": muse_browser.save_config(body)})
+                if self.path == "/api/muse/browser/check-ip":
+                    return self._json(muse_browser.verify_ip_guard(force=True))
+                if self.path == "/api/muse/browser/launch":
+                    return self._json(muse_browser.launch_muse_chrome(body.get("url")))
+                if self.path == "/api/muse/bridge":
+                    res = muse_browser.bridge_op(body.get("op", ""), body.get("args") or {})
+                    return self._json({"ok": True, "r": res})
+            except Exception as error:
+                return self._json({"ok": False, "error": str(error)}, 400)
+        if (self.path.startswith("/api/ads/") or self.path.startswith("/api/src-rankings") or self.path == "/api/render-manifests/approve") and not HAS_ADS_SUITE:
+            return self._json({"ok": False, "error": "Chưa kích hoạt."}, 404)
+        if self.path == "/api/ads/config":
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+            try:
+                body = json.loads(raw or b"{}")
+                return self._json({"ok": True, "config": ads_monitor.save_config(body)})
+            except Exception as error:
+                return self._json({"ok": False, "error": str(error)}, 400)
+        if self.path == "/api/ads/token-import":
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+            try:
+                body = json.loads(raw or b"{}")
+                return self._json(ads_monitor.import_token(body.get("token", "")))
+            except Exception as error:
+                return self._json({"ok": False, "error": str(error)}, 400)
+        if self.path == "/api/render-manifests/approve":
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+            try:
+                body = json.loads(raw or b"{}")
+                m = src_ranking.approve_render_manifest(
+                    render_id=body.get("render_id", ""),
+                    output_file=body.get("output_file", ""),
+                    project_name=body.get("project_name", ""),
+                )
+                return self._json({"ok": True, "manifest": m})
+            except Exception as error:
+                return self._json({"ok": False, "error": str(error)}, 400)
+        if self.path == "/api/ads/auto-match":
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+            try:
+                load_lib()
+                return self._json(ads_monitor.auto_match_ads(lib_by_id=_lib.get("by_id") or {}))
+            except Exception as error:
+                return self._json({"ok": False, "error": str(error)}, 400)
+        if self.path == "/api/ads/link":
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+            try:
+                body = json.loads(raw or b"{}")
+                entry = src_ranking.link_ad(
+                    ad_id=body.get("ad_id", ""), render_id=body.get("render_id", ""),
+                    video_id=body.get("video_id", ""), page_id=body.get("page_id", ""),
+                    campaign_id=body.get("campaign_id", ""), ad_name=body.get("ad_name", ""),
+                    project_name=body.get("project_name", ""),
+                )
+                return self._json({"ok": True, "link": entry})
+            except Exception as error:
+                return self._json({"ok": False, "error": str(error)}, 400)
+        if self.path == "/api/ads/retention/import" or (self.path.startswith("/api/ads/retention/") and self.path.endswith("/import")):
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+            try:
+                body = json.loads(raw or b"{}")
+                path_ad_id = ""
+                if self.path != "/api/ads/retention/import":
+                    path_ad_id = urllib.parse.unquote(self.path[len("/api/ads/retention/"):-len("/import")]).strip("/")
+                load_lib()
+                res = src_ranking.import_ad_retention(
+                    ad_id=path_ad_id or body.get("ad_id", ""),
+                    video_id=body.get("video_id", ""),
+                    points=body.get("points") if "points" in body else body.get("curve"),
+                    duration=float(body.get("duration") or 0),
+                    source=body.get("source") or "meta_business_suite_1s",
+                    lib_by_id=_lib.get("by_id") or {},
+                )
+                return self._json(res)
+            except Exception as error:
+                return self._json({"ok": False, "error": str(error)}, 400)
+        if self.path == "/api/src-rankings/sync":
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+            try:
+                load_lib()
+                return self._json(ads_monitor.sync_all_linked_ads(lib_by_id=_lib.get("by_id") or {}))
+            except Exception as error:
+                return self._json({"ok": False, "error": str(error)}, 400)
+        if self.path.startswith("/api/src-rankings/") and self.path.endswith("/flag"):
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+            try:
+                cid = urllib.parse.unquote(self.path[len("/api/src-rankings/"):-len("/flag")]).strip("/")
+                body = json.loads(raw or b"{}")
+                item = src_ranking.set_clip_flag(cid, blacklist=body.get("blacklist"), note=body.get("note"))
+                return self._json({"ok": True, "item": item})
+            except Exception as error:
+                return self._json({"ok": False, "error": str(error)}, 400)
         if self.path in ("/api/muse/product", "/api/muse/setup/prompt", "/api/ai/flow/save", "/api/ai/flow/publish"):
             try:
                 if n > 128*1024*1024:raise ValueError("Flow tối đa 128 MB.")   # flow nhúng nguyên ảnh bao bì (tới 8 ảnh, mỗi ảnh ~6 MB)
@@ -1720,6 +1976,14 @@ class H(BaseHTTPRequestHandler):
                 return self._json({"error": str(error)}, 400)
             except Exception as error:
                 return self._json({"error": str(error)}, 500)
+        if self.path == "/api/fs/mkdir":
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+            try:
+                body = json.loads(raw or b"{}")
+                return self._json(app_manager.make_directory(body.get("parent", ""), body.get("name", "")))
+            except Exception as error:
+                return self._json({"ok": False, "error": str(error)}, 400)
         if self.path == "/api/spy/import-link":
             try:
                 body = json.loads(raw)
@@ -1820,8 +2084,46 @@ class H(BaseHTTPRequestHandler):
                 return self._json(voice_library.start_download(body.get("model")))
             if self.path == "/api/voices/warmup":
                 return self._json(voice_library.prewarm(body.get("voice") or body.get("engine")))
+            if self.path == "/api/voices/clone-ref":
+                cid = str(body.get("comp") or "").strip()
+                if not cid or "/" in cid or "\\" in cid or ".." in cid:
+                    return self._json({"error": "Chưa có video đối thủ để bóc giọng."}, 400)
+                tpl = os.path.join(DATA, "templates", cid + ".mp4")
+                ref = tpl if os.path.isfile(tpl) else os.fspath(studio_paths.ref_video(SPY, cid))
+                if not os.path.isfile(ref):
+                    return self._json({"error": "Không tìm thấy file video đối thủ."}, 404)
+                label = str(body.get("name") or f"Đối thủ {cid[:6]}").strip()
+                return self._json(voice_library.add_custom_voice_from_file(ref, label=label, start=body.get("start", 0), duration=body.get("duration", 10)))
+            if self.path == "/api/music/youtube":
+                url = str(body.get("url") or "").strip()
+                if not re.match(r"^https?://", url, re.I):
+                    return self._json({"error": "Dán link YouTube hợp lệ (bắt đầu bằng https://)."}, 400)
+                yt_dir = Path(SND) / "BGM" / "YouTube"
+                yt_dir.mkdir(parents=True, exist_ok=True)
+                before = {p.name for p in yt_dir.glob("*")}
+                cmd = [
+                    sys.executable, "-m", "yt_dlp", "--no-playlist", "--no-warnings",
+                    "--max-filesize", "50m", "-x", "--audio-format", "mp3", "--audio-quality", "2",
+                    "-o", str(yt_dir / "%(title).55s_%(id)s.%(ext)s"),
+                    "--print", "after_move:filepath", "--", url,
+                ]
+                res = subprocess.run(cmd, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                     timeout=180, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+                if res.returncode != 0:
+                    err = (res.stderr.strip() or res.stdout.strip())[-350:]
+                    return self._json({"error": "Không tải được nhạc YouTube: " + err}, 400)
+                printed = [ln.strip() for ln in res.stdout.splitlines() if ln.strip() and os.path.isfile(ln.strip())]
+                saved = printed[-1] if printed else next((str(p) for p in yt_dir.glob("*.mp3") if p.name not in before), "")
+                if not saved or not os.path.isfile(saved):
+                    return self._json({"error": "Tải xong nhưng không tìm thấy file MP3 đầu ra."}, 500)
+                rel = os.path.relpath(saved, os.path.join(SND, "BGM"))
+                return self._json({"ok": True, "path": saved, "name": rel})
             if self.path == "/api/voices/clone-delete":
                 return self._json(voice_library.delete_custom_voice(body.get("id")))
+            if self.path == "/api/voices/fal-config":
+                if self.client_address[0] not in ("127.0.0.1", "::1"):
+                    return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+                return self._json({"ok": True, "fal": voice_library.save_fal_key(body.get("key", ""))})
             if self.path == "/api/voices/folder":
                 target = body.get("engine")
                 folder = voice_library.engine_dir_for(target).parent if target in ("vieneu", "chatterbox") else voice_library.tools_root()
@@ -1984,18 +2286,25 @@ if __name__ == "__main__":
         agent_kit.start(ROOT, PORT)
     except Exception:
         pass
+    try:   # tự động cập nhật icon Desktop / Start Menu / macOS .app sau OTA
+        import icon_sync
+        icon_sync.sync_async(HERE, DATA)
+    except Exception:
+        pass
     if os.environ.get("CLONE_STUDIO_NO_AUTOINDEX") != "1" and not studio_paths.SETUP_NEEDED:
         _index["waiting"] = True
         threading.Timer(3.0, _auto_index).start()
     srv = ThreadingHTTPServer(("127.0.0.1", PORT), H)
     interrupted = []
     def stop_on_signal(signum, frame):
-        print(f"Studio nhận {signal.Signals(signum).name}; đang đóng server.", flush=True)
+        ppid = os.getppid() if hasattr(os, "getppid") else "?"
+        print(f"[{time.strftime('%Y-%m-%d %H:%M:%S')}] Studio (pid={os.getpid()}, ppid={ppid}) nhận {signal.Signals(signum).name}; đang đóng server.", flush=True)
         interrupted.append(signum)
         threading.Thread(target=srv.shutdown, daemon=True).start()
-    for sig in (signal.SIGTERM, signal.SIGINT, getattr(signal, "SIGHUP", None)):
-        if sig is None:
-            continue
+    # Bỏ qua SIGHUP trên macOS/Linux để nohup / đóng Terminal / sleep-wake không bao giờ làm tắt server
+    if hasattr(signal, "SIGHUP"):
+        signal.signal(signal.SIGHUP, signal.SIG_IGN)
+    for sig in (signal.SIGTERM, signal.SIGINT):
         signal.signal(sig, stop_on_signal)
     app_manager.finish_restart()
     if app_manager.recovery.supported(HERE):

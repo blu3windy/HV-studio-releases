@@ -21,10 +21,35 @@ settingsDialog.innerHTML=`<header class="settings-head"><h2 id="settingsTitle">�
 <nav class="settings-nav" aria-label="Nhóm cài đặt"><button type="button" data-settings-tab="appearance">Giao diện</button><button type="button" data-settings-tab="files">Tệp đã xuất</button><button type="button" data-settings-tab="muse">Muse</button></nav>
 <section class="settings-panel" data-settings-panel="appearance"><h3>Giao diện</h3><div id="settingsThemeLabel" hidden></div></section>
 <section class="settings-panel" data-settings-panel="files" hidden><h3>Video đã xuất</h3><div class="settings-actions" id="settingsExportActions"></div></section>
-<section class="settings-panel" data-settings-panel="muse" hidden><h3>Kết nối với Muse</h3><p>Kiểm tra máy Muse và lần kết nối được xác thực gần nhất.</p><button id="checkMuseConnection" type="button" class="pri">Kiểm tra kết nối với Muse</button><div id="museChecks" class="settings-checks" role="status" aria-live="polite"></div><p id="museEndpoint" class="muse-endpoint"></p>
+<section class="settings-panel" data-settings-panel="muse" hidden>
+<h3>🌐 Trình duyệt Muse trực tiếp (Proxy US + IP Guard · không cần Extension)</h3>
+<p>HV Studio mở 1 cửa sổ Chrome độc lập riêng (<code>data/muse_browser</code>) tách hoàn toàn khỏi các profile IP Việt Nam, bắt buộc đi qua Proxy và kiểm tra IP trước khi chạy.</p>
+<form id="museBrowserForm">
+  <div class="settings-grid">
+    <label style="grid-column:1/-1">Proxy cho Muse (<code>host:port:user:pass</code> hoặc <code>http://user:pass@host:port</code>)
+      <input id="mbProxy" placeholder="Để trống nếu giữ nguyên proxy đã lưu" autocomplete="off">
+      <small id="mbProxySaved" style="color:var(--mut)"></small>
+    </label>
+    <label>Quốc gia IP cho phép (IP Guard)<input id="mbCountries" value="US" placeholder="US" autocomplete="off"></label>
+    <label>Đường dẫn Chrome (để trống = tự tìm)<input id="mbChromePath" placeholder="Tự nhận chrome.exe trên máy" autocomplete="off"></label>
+  </div>
+  <div class="settings-actions" style="margin-top:10px">
+    <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="mbRequireProxy" checked> Bắt buộc có Proxy (cấm mở trần)</label>
+    <label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" id="mbBlockHostIp" checked> Chặn nếu trùng IP thật của máy</label>
+  </div>
+  <div class="settings-actions">
+    <button type="submit" class="pri">💾 Lưu cấu hình Proxy</button>
+    <button type="button" id="mbCheckIp">🛡 Kiểm tra IP Proxy</button>
+    <button type="button" id="mbLaunch" class="pri">🚀 Mở Chrome Muse (Proxy US)</button>
+  </div>
+</form>
+<div id="mbStatus" class="settings-checks" role="status" aria-live="polite"></div>
+<details style="margin-top:18px"><summary>Kết nối nâng cao (Tailscale / máy Muse từ xa)</summary>
+<h3 style="margin-top:12px">Kết nối với Muse</h3><p>Kiểm tra máy Muse và lần kết nối được xác thực gần nhất.</p><button id="checkMuseConnection" type="button">Kiểm tra kết nối với Muse</button><div id="museChecks" class="settings-checks" role="status" aria-live="polite"></div><p id="museEndpoint" class="muse-endpoint"></p>
 <hr class="settings-divider"><h3>Tài khoản &amp; thiết bị Muse</h3><p>Lưu tên/email để nhận biết tài khoản đang dùng. Đăng nhập tài khoản được thực hiện bên Muse.</p>
-<form id="museAccountForm"><div class="settings-grid"><label>Tên tài khoản<input id="museAccountLabel" maxlength="160" placeholder="Muse sản xuất chính" autocomplete="off"></label><label>Email tài khoản Muse<input id="museAccountEmail" type="email" maxlength="160" placeholder="Email đang dùng trên Muse" autocomplete="off"></label><label>Tên thiết bị Tailscale<input id="museDeviceName" required pattern="[A-Za-z0-9][A-Za-z0-9-]{0,62}" placeholder="muse" autocomplete="off"></label><label>IP thiết bị Muse<input id="museDeviceIP" required placeholder="100.x.x.x" autocomplete="off"></label></div><div class="settings-actions"><button type="submit" class="pri">Lưu cấu hình Muse</button><button id="museFindDevice" type="button">Tìm thiết bị Muse</button></div></form>
-<details><summary>Mã ghép nối &amp; thông tin kết nối</summary><p>Đặt địa chỉ Studio và mã ghép nối này ở máy Muse để Muse nhận việc và gửi file về.</p><div class="settings-actions"><button id="museCopyAddress" type="button">Chép địa chỉ Studio</button><button id="museCopyToken" type="button">Chép mã ghép nối</button><button id="museRotateToken" type="button">Đổi mã ghép nối</button></div></details><div id="museSettingsMessage" role="status" aria-live="polite"></div><div id="museBody" hidden></div></section>`;
+<form id="museAccountForm"><div class="settings-grid"><label>Tên tài khoản<input id="museAccountLabel" maxlength="160" placeholder="Muse sản xuất chính" autocomplete="off"></label><label>Email tài khoản Muse<input id="museAccountEmail" type="email" maxlength="160" placeholder="Email đang dùng trên Muse" autocomplete="off"></label><label>Tên thiết bị Tailscale<input id="museDeviceName" required pattern="[A-Za-z0-9][A-Za-z0-9-]{0,62}" placeholder="muse" autocomplete="off"></label><label>IP thiết bị Muse<input id="museDeviceIP" required placeholder="100.x.x.x" autocomplete="off"></label></div><div class="settings-actions"><button type="submit">Lưu cấu hình Muse</button><button id="museFindDevice" type="button">Tìm thiết bị Muse</button></div></form>
+<details><summary>Mã ghép nối &amp; thông tin kết nối</summary><p>Đặt địa chỉ Studio và mã ghép nối này ở máy Muse để Muse nhận việc và gửi file về.</p><div class="settings-actions"><button id="museCopyAddress" type="button">Chép địa chỉ Studio</button><button id="museCopyToken" type="button">Chép mã ghép nối</button><button id="museRotateToken" type="button">Đổi mã ghép nối</button></div></details><div id="museSettingsMessage" role="status" aria-live="polite"></div><div id="museBody" hidden></div>
+</details></section>`;
 document.body.append(settingsDialog);
 $("#settingsThemeLabel").append($("#selTheme"));
 $("#settingsExportActions").append($("#btnProjectFiles"));
@@ -37,7 +62,7 @@ function settingsMessage(text,error=false){const el=$("#museSettingsMessage");el
 function selectSettingsTab(tab){
  document.querySelectorAll("[data-settings-tab]").forEach(b=>{const on=b.dataset.settingsTab===tab;b.classList.toggle("on",on);b.setAttribute("aria-pressed",String(on))});
  document.querySelectorAll("[data-settings-panel]").forEach(p=>p.hidden=p.dataset.settingsPanel!==tab);
- if(tab==="muse"&&!settingsLoaded)loadDirectorConnection({fill:true}).catch(e=>settingsMessage(e.message,true));
+ if(tab==="muse"){loadMuseBrowserStatus().catch(()=>{});if(!settingsLoaded)loadDirectorConnection({fill:true}).catch(e=>settingsMessage(e.message,true));}
 }
 function openStudioSettings(tab="appearance"){
  if(tab==="files")tab="folders";
@@ -73,6 +98,52 @@ $("#museCopyAddress").onclick=async()=>{try{const s=await loadDirectorConnection
 $("#museCopyToken").onclick=async()=>{try{const s=await loadDirectorConnection();await directorCopy(s.token);settingsMessage("Đã chép mã ghép nối. Dán mã ở cấu hình phía Muse.")}catch(e){settingsMessage(e.message,true)}};
 $("#museRotateToken").onclick=async()=>{if(!confirm("Đổi mã ghép nối? Sau đó cần nhập mã mới ở máy Muse."))return;try{paintDirectorConnection(await directorRequest("/api/agent/rotate",{}));settingsMessage("Đã đổi mã. Chép mã mới sang Muse trước khi giao việc tiếp.")}catch(e){settingsMessage(e.message,true)}};
 $("#aiConnection").onclick=()=>openStudioSettings("muse");
+
+/* ---------- Trình duyệt Muse trực tiếp (Proxy US + IP Guard) ---------- */
+function paintMuseBrowser(st){
+ const box=$("#mbStatus");if(!box||!st)return;
+ const cfg=st.config||{},ip=st.ip||{},sess=st.session||{};
+ $("#mbProxySaved").textContent=cfg.has_proxy?("Đang lưu: "+cfg.proxy_masked+" · Profile độc lập: "+cfg.profile_dir):"Chưa nhập Proxy (nút mở Chrome Muse đang khóa an toàn).";
+ if($("#mbCountries")&&!$("#mbCountries").matches(":focus"))$("#mbCountries").value=(cfg.allowed_countries||["US"]).join(", ");
+ if($("#mbChromePath")&&!$("#mbChromePath").matches(":focus")&&cfg.chrome_path)$("#mbChromePath").placeholder=cfg.chrome_path;
+ if($("#mbRequireProxy"))$("#mbRequireProxy").checked=cfg.require_proxy!==false;
+ if($("#mbBlockHostIp"))$("#mbBlockHostIp").checked=cfg.block_host_ip!==false;
+ const rows=[
+  {label:"Proxy & IP Guard",ok:!!ip.ok,detail:ip.ok?`✔ IP ${ip.ip} (${ip.country}${ip.country_name?" · "+ip.country_name:""}) — khác IP máy`:(ip.error||"Bấm 'Kiểm tra IP Proxy' để xác nhận trước khi mở")},
+  {label:"Chrome Muse độc lập",ok:!!st.chrome_running,detail:st.chrome_running?`Đang chạy (cổng CDP ${cfg.cdp_port}, ${st.muse_tabs||0} tab muse.ai)`:"Chưa mở — bấm 'Mở Chrome Muse (Proxy US)'"},
+  {label:"Phiên đăng nhập muse.ai",ok:!!sess.signedIn,detail:sess.signedIn?"Đã đăng nhập muse.ai · Sẵn sàng dựng cảnh & chạy Canvas":(st.chrome_running?"Mở tab muse.ai trong cửa sổ Chrome Muse và đăng nhập 1 lần":"Sẽ kiểm tra sau khi mở Chrome Muse")},
+ ];
+ box.replaceChildren(...rows.map(c=>{const row=wsNode("div","settings-check"),icon=wsNode("span",c.ok?"check-ok":"check-wait",c.ok?"✓":"○"),copy=wsNode("div");copy.append(wsNode("strong","",c.label),wsNode("small","",c.detail));row.append(icon,copy);return row}));
+}
+async function loadMuseBrowserStatus(checkIp=false){
+ const st=await directorRequest("/api/muse/browser/status"+(checkIp?"?check_ip=1":""));
+ paintMuseBrowser(st);return st;
+}
+$("#museBrowserForm").onsubmit=async ev=>{
+ ev.preventDefault();
+ const patch={allowed_countries:$("#mbCountries").value,require_proxy:$("#mbRequireProxy").checked,block_host_ip:$("#mbBlockHostIp").checked};
+ const p=$("#mbProxy").value.trim();if(p)patch.proxy=p;
+ const cp=$("#mbChromePath").value.trim();if(cp)patch.chrome_path=cp;
+ try{
+  await directorRequest("/api/muse/browser/config",patch);
+  $("#mbProxy").value="";
+  await loadMuseBrowserStatus(true);
+ }catch(e){alert("Lỗi lưu cấu hình Proxy: "+e.message)}
+};
+$("#mbCheckIp").onclick=async()=>{
+ const b=$("#mbCheckIp");b.disabled=true;b.textContent="⏳ Đang kiểm tra IP…";
+ try{await loadMuseBrowserStatus(true)}catch(e){alert(e.message)}
+ finally{b.disabled=false;b.textContent="🛡 Kiểm tra IP Proxy"}
+};
+$("#mbLaunch").onclick=async()=>{
+ const b=$("#mbLaunch");b.disabled=true;b.textContent="⏳ Đang kiểm tra IP & mở Chrome Muse…";
+ try{
+  const r=await directorRequest("/api/muse/browser/launch",{});
+  await loadMuseBrowserStatus(false);
+  status(`✔ Đã mở Chrome Muse (IP ${r.ip?.ip||""} · ${r.ip?.country||""})`);
+ }catch(e){alert("Không mở được Chrome Muse:\n"+e.message)}
+ finally{b.disabled=false;b.textContent="🚀 Mở Chrome Muse (Proxy US)"}
+};
 
 const directorDrafts=new Map();
 const directorNotes=a=>/^Batch \S+; scene \d+\/\d+; unit /.test(a?.notes||"")?"":a?.notes||"";

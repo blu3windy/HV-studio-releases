@@ -9,7 +9,7 @@ const TYPES = [".mp4", ".mov", ".mkv", ".m4v", ".webm", ".jpg", ".jpeg", ".png",
 const IMAGE = /\.(jpe?g|png|webp)$/i;
 const st = { kind: new URLSearchParams(location.search).get("k") === "text" ? "text" : lsGet("tachKind") || "bg", product: "", products: [], timer: null };
 const NOTE = {
-  bg: d => d.bg ? "Tách nền chạy trên máy này, không cần mạng. Video 10 giây mất khoảng 1 phút. Người đứng rõ trên nền gọn thì tách sạch nhất." : "Máy này chưa có bộ tách nền (thiếu mô hình u2net_human_seg). Cài lại bản mới của app.",
+  bg: d => d.bg ? `✓ Tách nền studio (${d.bgEngine || "RVM"}) chạy trên máy, không cần mạng — giữ tóc/ngón tay mịn và tự khử viền ám màu.` : "Máy này chưa có bộ tách nền (thiếu mô hình RVM / u2net). Cài lại bản mới của app.",
   text: d => ({ pro: "✓ Dùng bộ xóa chữ xịn trên card đồ họa. Làm kỹ nên chậm: video 15 giây mất khoảng 10 phút. Ảnh dùng bản nhanh.", fast: "Đang dùng bản nhanh: chỗ xóa hơi mờ.", "": d.image ? "Video chưa xóa chữ được trên máy này, ảnh thì được." : "Máy này chưa xóa chữ được." })[d.mode]
 };
 

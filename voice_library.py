@@ -20,6 +20,7 @@ from functools import lru_cache
 from pathlib import Path
 
 import studio_paths
+import voice_runtime
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE / "data" / "voices"
@@ -399,15 +400,77 @@ def assess_pack_hardware(pack_id, hw=None, free_gb=None, already_installed=False
 
 def voice_lang(voice):
     voice = str(voice or "")
-    if voice.startswith("vieneu:") or voice.startswith("vi-"):
+    if voice.startswith(("vieneu:", "vi-", "fal:vi:", "fal:custom:vi:")):
         return "vi"
-    if voice.startswith("chatterbox:en:") or voice.startswith("en-"):
+    if voice.startswith(("chatterbox:en:", "en-", "fal:en:", "fal:custom:en:")):
         return "en"
     return "es"
 
 
 def is_local_voice(voice):
-    return str(voice or "").startswith(("piper:", "vieneu:", "chatterbox:"))
+    return str(voice or "").startswith(("piper:", "vieneu:", "chatterbox:", "fal:"))
+
+
+# ------------------------------------------------------------------ Cloud AI Voice (fal.ai — cho máy yếu không có GPU)
+FAL_ENDPOINT = "https://fal.run/fal-ai/chatterbox/text-to-speech/multilingual"
+FAL_VOICES = {
+    "fal:vi:default": ("☁️ Fal AI · Tiếng Việt", "vi", "vi-VN", "Chatterbox Cloud · máy yếu không cần card rời", False),
+    "fal:en:default": ("☁️ Fal AI · English", "en", "en-US", "Chatterbox Cloud · máy yếu không cần card rời", False),
+    "fal:es:default": ("☁️ Fal AI · Español", "es", "es-MX", "Chatterbox Cloud · máy yếu không cần card rời", False),
+}
+
+
+def _read_env_var(name: str) -> str:
+    val = (os.environ.get(name) or "").strip()
+    if val:
+        return val
+    for env_file in (HERE.parent / ".env", HERE / ".env"):
+        if not env_file.is_file():
+            continue
+        try:
+            for line in env_file.read_text(encoding="utf-8", errors="ignore").splitlines():
+                s = line.strip()
+                if not s or s.startswith("#") or "=" not in s:
+                    continue
+                k, v = s.split("=", 1)
+                if k.strip() == name:
+                    return v.strip().strip('"').strip("'")
+        except OSError:
+            pass
+    cfg_file = HERE / "data" / "fal_config.json"
+    if cfg_file.is_file():
+        try:
+            d = json.loads(cfg_file.read_text(encoding="utf-8"))
+            if isinstance(d, dict) and d.get(name):
+                return str(d[name]).strip()
+        except Exception:
+            pass
+    return ""
+
+
+def get_fal_key() -> str:
+    return _read_env_var("FAL_KEY")
+
+
+def mask_fal_key(key: str = "") -> str:
+    k = (key or "").strip()
+    if not k:
+        return ""
+    return (k[:8] + "…" + k[-4:]) if len(k) > 14 else "****"
+
+
+def save_fal_key(key: str) -> dict:
+    k = (key or "").strip()
+    env_file = HERE.parent / ".env"
+    lines = env_file.read_text(encoding="utf-8").splitlines() if env_file.is_file() else []
+    lines = [l for l in lines if not l.strip().startswith("FAL_KEY=")]
+    if k:
+        lines.append(f"FAL_KEY={k}")
+        os.environ["FAL_KEY"] = k
+    else:
+        os.environ.pop("FAL_KEY", None)
+    env_file.write_text("\n".join(lines) + ("\n" if lines else ""), encoding="utf-8")
+    return {"configured": bool(k), "key_masked": mask_fal_key(k)}
 
 
 def load_custom_voices():
@@ -449,11 +512,15 @@ def _custom_voice_map():
 def has_voice(voice):
     if not isinstance(voice, str) or not voice:
         return False
+    if voice in FAL_VOICES or (voice.startswith("fal:custom:") and any(x.get("id") == voice.split(":")[-1] for x in load_custom_voices())):
+        return bool(get_fal_key())
     return (voice in VIENEU_VOICES or voice in CHATTERBOX_VOICES
             or voice in EDGE or voice in LOCAL or voice in _custom_voice_map())
 
 
 def voice_ready(voice):
+    if str(voice or "").startswith("fal:"):
+        return has_voice(voice)
     if voice in EDGE:
         return True
     if voice in LOCAL:
@@ -479,29 +546,34 @@ def default_voice_for(lang="es"):
     return "chatterbox:es:expressive" if ok else "es-MX-JorgeNeural"
 
 
-def add_custom_voice(raw_bytes, filename, label=""):
-    if not raw_bytes or len(raw_bytes) > 40 * 1024 * 1024:
-        raise ValueError("File mẫu giọng cần từ 1 KB đến 40 MB.")
-    ext = Path(filename or "sample.wav").suffix.lower()
-    if ext not in (".wav", ".mp3", ".m4a", ".aac", ".ogg", ".flac", ".mp4", ".mov", ".webm"):
-        raise ValueError("Chọn file âm thanh hoặc video ngắn (.wav, .mp3, .m4a, .mp4…).")
-    clean_label = " ".join(str(label or Path(filename or "Giọng mới").stem).split())[:50] or "Giọng nhân bản"
+def add_custom_voice_from_file(src_path, label="", start=0.0, duration=10.0):
+    src = Path(src_path)
+    if not src.is_file():
+        raise ValueError("Không tìm thấy file âm thanh / video mẫu.")
+    try:
+        ss = max(0.0, float(start or 0))
+    except (TypeError, ValueError):
+        ss = 0.0
+    try:
+        lim = max(3.0, min(14.0, float(duration or 10.0)))
+    except (TypeError, ValueError):
+        lim = 10.0
+    clean_label = " ".join(str(label or src.stem).split())[:50] or "Giọng nhân bản"
     cid = "v_" + uuid.uuid4().hex[:8]
     folder = custom_voices_dir()
     folder.mkdir(parents=True, exist_ok=True)
     out_wav = folder / f"{cid}.wav"
-    with tempfile.TemporaryDirectory(prefix="clone-voice-") as tmpd:
-        src = Path(tmpd) / ("input" + ext)
-        src.write_bytes(raw_bytes)
-        res = subprocess.run(
-            ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(src),
-             "-vn", "-ac", "1", "-ar", "24000", "-t", "12",
-             "-af", "highpass=f=70,silenceremove=start_periods=1:start_silence=0.1:start_threshold=-42dB",
-             str(out_wav)],
-            capture_output=True, text=True, timeout=45, creationflags=NO_WINDOW,
-        )
-        if res.returncode != 0 or not out_wav.is_file():
-            raise ValueError("Không tách được giọng từ file này. Hãy chọn đoạn ghi âm rõ lời.")
+    cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"]
+    if ss > 0:
+        cmd += ["-ss", f"{ss:.2f}"]
+    cmd += [
+        "-i", str(src), "-vn", "-ac", "1", "-ar", "24000", "-t", f"{lim:.2f}",
+        "-af", "highpass=f=75,lowpass=f=12000,silenceremove=start_periods=1:start_silence=0.1:start_threshold=-42dB",
+        str(out_wav),
+    ]
+    res = subprocess.run(cmd, capture_output=True, text=True, timeout=60, creationflags=NO_WINDOW)
+    if res.returncode != 0 or not out_wav.is_file():
+        raise ValueError("Không tách được giọng từ file này. Hãy chọn đoạn có lời nói rõ.")
     try:
         with wave.open(str(out_wav), "rb") as wf:
             dur = wf.getnframes() / float(wf.getframerate() or 24000)
@@ -516,6 +588,18 @@ def add_custom_voice(raw_bytes, filename, label=""):
     _save_custom_index(items)
     return {"ok": True, "id": cid, "name": clean_label, "duration": round(dur, 1),
             "voices": {"vi": f"vieneu:clone:{cid}", "en": f"chatterbox:en:clone:{cid}", "es": f"chatterbox:es:clone:{cid}"}}
+
+
+def add_custom_voice(raw_bytes, filename, label="", start=0.0, duration=10.0):
+    if not raw_bytes or len(raw_bytes) > 150 * 1024 * 1024:
+        raise ValueError("File mẫu giọng tối đa 150 MB.")
+    ext = Path(filename or "sample.wav").suffix.lower()
+    if ext not in (".wav", ".mp3", ".m4a", ".aac", ".ogg", ".flac", ".mp4", ".mov", ".webm", ".mkv"):
+        raise ValueError("Chọn file âm thanh hoặc video (.wav, .mp3, .m4a, .mp4, .mov…).")
+    with tempfile.TemporaryDirectory(prefix="clone-voice-") as tmpd:
+        src = Path(tmpd) / ("input" + ext)
+        src.write_bytes(raw_bytes)
+        return add_custom_voice_from_file(src, label=label or Path(filename or "Giọng mới").stem, start=start, duration=duration)
 
 
 def delete_custom_voice(cid):
@@ -576,8 +660,8 @@ def _pack_status(pack_id):
         and disk_type == "HDD" and _media_type_of(ssd_dir) == "SSD" and free_disk_gb(ssd_dir) >= 15.0
     )
     check = assess_pack_hardware(pack_id, already_installed=ready)
-    warm = _ACTIVE_WORKER.get("engine") == engine and _ACTIVE_WORKER.get("proc") is not None and _ACTIVE_WORKER["proc"].poll() is None
-    warming = _WARMING.get("engine") == engine
+    warm = voice_runtime.is_warm(engine)
+    warming = voice_runtime.is_warming(engine)
     return {
         "id": pack_id,
         "engine": engine,
@@ -617,6 +701,29 @@ def catalog():
             "custom_id": meta["custom_id"], "state": p["state"],
             **({k: p[k] for k in ("percent", "stage", "error") if k in p}),
         })
+
+    # 0b) Giọng nhân bản chạy trên Cloud fal.ai (cho máy yếu không có GPU!)
+    fal_key = get_fal_key()
+    if fal_key:
+        for item in load_custom_voices():
+            cid = item["id"]
+            cname = item.get("name") or cid
+            for lang, loc in (("vi", "vi-VN"), ("en", "en-US"), ("es", "es-MX")):
+                voices.append({
+                    "id": f"fal:custom:{lang}:{cid}",
+                    "name": f"☁️ {cname} (Cloud)",
+                    "lang": lang, "locale": loc,
+                    "hint": "Nhại giọng trên Cloud fal.ai · máy yếu không cần card rời",
+                    "engine": "fal", "tier": "ai", "model": "fal",
+                    "license": "Cloud API", "recommended": True,
+                    "custom_id": cid, "state": "ready",
+                })
+        for key, (name, lang, locale, hint, rec) in FAL_VOICES.items():
+            voices.append({
+                "id": key, "name": name, "lang": lang, "locale": locale, "hint": hint,
+                "engine": "fal", "tier": "ai", "model": "fal",
+                "license": "Cloud API", "recommended": rec, "state": "ready",
+            })
 
     # 1) VieNeu-TTS v3 Turbo (Tiếng Việt AI tự nhiên)
     p_vn = pack_map["pack:vieneu"]
@@ -671,6 +778,7 @@ def catalog():
         "tools_dir": str(tools_root()),
         "hardware": hw,
         "custom_voices": load_custom_voices(),
+        "fal": {"configured": bool(fal_key), "key_masked": mask_fal_key(fal_key)},
         "defaults": {lang["id"]: default_voice_for(lang["id"]) for lang in LANGUAGES},
     }
 
@@ -857,256 +965,68 @@ def start_download(model):
         return DOWNLOADS[model]
 
 
-# ------------------------------------------------------------------ Persistent Worker & Pre-warm
-_ACTIVE_WORKER = {"engine": None, "proc": None, "last_used": 0.0}
-_WARMING = {"engine": None}
-
-
-def _worker_log_path(engine):
-    folder = HERE / "build"
-    folder.mkdir(parents=True, exist_ok=True)
-    return folder / f"voice_worker_{engine}.log"
-
-
-def _read_worker_err(engine):
-    p = _worker_log_path(engine)
-    try:
-        return p.read_text(encoding="utf-8", errors="replace").strip()[-500:] if p.is_file() else ""
-    except OSError:
-        return ""
-
-
-def _close_worker_unlocked():
-    proc = _ACTIVE_WORKER.get("proc")
-    log_fp = _ACTIVE_WORKER.pop("log_fp", None)
-    _ACTIVE_WORKER["engine"] = None
-    _ACTIVE_WORKER["proc"] = None
-    if proc is not None and proc.poll() is None:
-        try:
-            proc.stdin.write(json.dumps({"cmd": "quit"}) + "\n")
-            proc.stdin.flush()
-            proc.wait(timeout=3)
-        except Exception:
-            try:
-                proc.kill()
-            except Exception:
-                pass
-    if log_fp is not None:
-        try:
-            log_fp.close()
-        except Exception:
-            pass
-
-
-def _close_worker():
-    with WORKER_LOCK:
-        _close_worker_unlocked()
-
-
-def _idle_watchdog():
-    while True:
-        time.sleep(30)
-        with WORKER_LOCK:
-            proc = _ACTIVE_WORKER.get("proc")
-            if proc is not None and time.time() - _ACTIVE_WORKER["last_used"] > WORKER_IDLE_SECONDS:
-                _close_worker_unlocked()
-
-
-threading.Thread(target=_idle_watchdog, daemon=True).start()
-
-
-def _ensure_worker_unlocked(engine):
-    proc = _ACTIVE_WORKER.get("proc")
-    if _ACTIVE_WORKER.get("engine") == engine and proc is not None and proc.poll() is None:
-        _ACTIVE_WORKER["last_used"] = time.time()
-        return proc
-    _close_worker_unlocked()
-    py = _venv_python(engine)
-    if not py.is_file():
-        raise RuntimeError(f"Bộ giọng {engine} chưa được cài. Hãy bấm nút “Cài model 1-click” trong mục Giọng đọc.")
-    env = {**os.environ, "PYTHONUTF8": "1", "HF_HUB_DISABLE_SYMLINKS_WARNING": "1"}
-    spec = PACK_SPECS["pack:" + engine]
-    if all(_hf_repo_cached(r) for r in spec["hf_repos"]):
-        env["HF_HUB_OFFLINE"] = "1"
-        env["TRANSFORMERS_OFFLINE"] = "1"
-    for hf_cand in (ssd_tools_root() / "hf_cache", tools_root() / "hf_cache"):
-        if (hf_cand / "hub").is_dir() and not all(
-            (Path.home() / ".cache" / "huggingface" / "hub" / r / "snapshots").is_dir() for r in spec["hf_repos"]
-        ):
-            env["HF_HOME"] = str(hf_cand)
-            break
-    log_fp = open(_worker_log_path(engine), "w", encoding="utf-8", errors="replace")
-    proc = subprocess.Popen(
-        [str(py), "-X", "utf8", str(HERE / "voice_worker.py"), engine],
-        stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=log_fp,
-        text=True, encoding="utf-8", errors="replace", bufsize=1,
-        env=env, creationflags=NO_WINDOW,
-    )
-    line = proc.stdout.readline().strip()
-    if not line:
-        log_fp.flush()
-        err = _read_worker_err(engine)
-        proc.kill()
-        log_fp.close()
-        raise RuntimeError(f"Worker giọng {engine} không khởi động được: {err}")
-    hello = json.loads(line)
-    if not hello.get("ready"):
-        proc.kill()
-        log_fp.close()
-        raise RuntimeError(hello.get("error") or f"Không nạp được model {engine}.")
-    _ACTIVE_WORKER.update(engine=engine, proc=proc, log_fp=log_fp, last_used=time.time())
-    return proc
+# ------------------------------------------------------------------ Runtime delegates (tách sang voice_runtime.py)
+_close_worker = voice_runtime.close_worker
+rate_percent = voice_runtime.rate_percent
 
 
 def prewarm(voice_or_engine):
-    """Nạp ngầm worker giọng AI lên GPU ở luồng nền ngay khi người dùng mở mục Giọng đọc — tới lúc bấm Đọc/Dựng là chạy tức thì."""
-    s = str(voice_or_engine or "")
-    if s in ("vieneu", "chatterbox"):
-        engine = s
-    elif s.startswith("vieneu:"):
-        engine = "vieneu"
-    elif s.startswith("chatterbox:"):
-        engine = "chatterbox"
-    else:
-        return {"ok": False, "reason": "not_neural"}
-    if not pack_installed("pack:" + engine):
-        return {"ok": False, "reason": "not_installed"}
-    if _ACTIVE_WORKER.get("engine") == engine and _ACTIVE_WORKER.get("proc") is not None and _ACTIVE_WORKER["proc"].poll() is None:
-        _ACTIVE_WORKER["last_used"] = time.time()
-        return {"ok": True, "state": "warm", "engine": engine}
-    if _WARMING.get("engine") == engine:
-        return {"ok": True, "state": "warming", "engine": engine}
-
-    def _bg():
-        _WARMING["engine"] = engine
-        try:
-            with WORKER_LOCK:
-                _ensure_worker_unlocked(engine)
-        except Exception:
-            pass
-        finally:
-            if _WARMING.get("engine") == engine:
-                _WARMING["engine"] = None
-
-    threading.Thread(target=_bg, daemon=True).start()
-    return {"ok": True, "state": "warming", "engine": engine}
+    return voice_runtime.prewarm(voice_or_engine, sys.modules[__name__])
 
 
-def _worker_infer(engine, payload):
-    with WORKER_LOCK:
-        proc = _ensure_worker_unlocked(engine)
-        try:
-            proc.stdin.write(json.dumps(payload, ensure_ascii=False) + "\n")
-            proc.stdin.flush()
-            reply_line = proc.stdout.readline().strip()
-        except Exception as exc:
-            _close_worker_unlocked()
-            raise RuntimeError(f"Mất kết nối với bộ đọc {engine}: {exc}") from exc
-        if not reply_line:
-            err = _read_worker_err(engine)
-            _close_worker_unlocked()
-            raise RuntimeError(f"Bộ đọc {engine} dừng đột ngột: {err}")
-        _ACTIVE_WORKER["last_used"] = time.time()
-        reply = json.loads(reply_line)
-        if not reply.get("ok"):
-            raise RuntimeError(reply.get("error") or f"Lỗi tổng hợp giọng {engine}.")
-        return reply
+def _synthesize_fal(text, voice, rate, target):
+    import base64
+    key = get_fal_key()
+    if not key:
+        raise RuntimeError("Chưa cấu hình FAL_KEY trong .env hoặc tab Lồng tiếng.")
+    lang = voice_lang(voice)
+    payload = {"text": str(text or "").strip(), "language": lang}
+    if str(voice).startswith("fal:custom:"):
+        cid = str(voice).split(":")[-1]
+        item = next((x for x in load_custom_voices() if x.get("id") == cid), None)
+        if not item:
+            raise RuntimeError("Không tìm thấy file giọng nhân bản.")
+        ref_path = custom_voices_dir() / item["file"]
+        if not ref_path.is_file():
+            raise RuntimeError("File mẫu giọng nhân bản không còn trên đĩa.")
+        b64 = base64.b64encode(ref_path.read_bytes()).decode("ascii")
+        payload["audio_url"] = f"data:audio/wav;base64,{b64}"
 
-
-def rate_percent(rate):
-    match = re.fullmatch(r"([+-]?\d{1,3})%?", str(rate or "+0%").strip())
-    return max(-50, min(100, int(match[1]))) if match else 0
-
-
-def _atempo_chain(factor):
-    """FFmpeg atempo nhận 0.5..2.0 mỗi mắt xích."""
-    parts = []
-    while factor > 2.0:
-        parts.append("atempo=2.0")
-        factor /= 2.0
-    while factor < 0.5:
-        parts.append("atempo=0.5")
-        factor /= 0.5
-    parts.append(f"atempo={factor:.4f}")
-    return ",".join(parts)
-
-
-def _apply_rate_wav(src_wav, target_wav, pct):
-    if pct == 0:
-        shutil.copyfile(src_wav, target_wav)
-        return
-    factor = max(0.5, min(2.0, 1.0 + pct / 100.0))
-    res = subprocess.run(
-        ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", str(src_wav),
-         "-af", _atempo_chain(factor), str(target_wav)],
-        capture_output=True, text=True, timeout=30, creationflags=NO_WINDOW,
+    req = urllib.request.Request(
+        FAL_ENDPOINT,
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Authorization": f"Key {key}", "Content-Type": "application/json", "User-Agent": "HVStudio/1.0"},
+        method="POST",
     )
-    if res.returncode != 0:
-        raise RuntimeError("Không chỉnh được tốc độ giọng đọc: " + res.stderr.strip()[-200:])
-
-
-@lru_cache(maxsize=2)
-def get_piper_voice(model):
-    from piper import PiperVoice
-
-    if not installed(model):
-        raise RuntimeError("Model Piper chưa tải xong. Mở mục Giọng đọc để bấm Tải model 1-click.")
-    weights, config = model_paths(model)
-    with config.open(encoding="utf-8") as stream:
-        settings = json.load(stream).get("inference", {})
-    return PiperVoice.load(weights, config_path=config), settings
-
-
-def _synthesize_neural(text, voice, rate, target):
-    custom = _custom_voice_map().get(voice)
-    if custom:
-        engine = custom["engine"]
-        payload = {"text": text, "ref": custom["ref"]}
-        if engine == "chatterbox":
-            payload.update(lang=custom["lang"], exag=0.62, cfg=0.42)
-    elif voice in VIENEU_VOICES:
-        engine = "vieneu"
-        payload = {"text": text, "voice": voice.split(":", 1)[1]}
-    elif voice in CHATTERBOX_VOICES:
-        engine = "chatterbox"
-        _, lang, _, _, _, exag, cfg = CHATTERBOX_VOICES[voice]
-        payload = {"text": text, "lang": lang, "exag": exag, "cfg": cfg}
-    else:
-        raise ValueError("Giọng AI này chưa có trong thư viện Studio.")
-
-    if not pack_installed("pack:" + engine):
-        raise RuntimeError(f"Model {PACK_SPECS['pack:' + engine]['name']} chưa cài. Hãy bấm nút “⬇ Cài model 1-click”.")
-
-    RAW_CACHE.mkdir(parents=True, exist_ok=True)
-    raw_key = hashlib.md5(json.dumps({"v": voice, **payload}, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
-    raw_wav = RAW_CACHE / f"{raw_key}.wav"
-    if not raw_wav.is_file() or raw_wav.stat().st_size < 256:
-        with tempfile.NamedTemporaryFile(dir=RAW_CACHE, suffix=".wav", delete=False) as tmp:
-            pending = Path(tmp.name)
-        try:
-            _worker_infer(engine, {**payload, "out": str(pending)})
-            if not pending.is_file() or pending.stat().st_size < 256:
-                raise RuntimeError("File giọng tạo ra bị rỗng.")
-            os.replace(pending, raw_wav)
-        finally:
-            pending.unlink(missing_ok=True)
-    _apply_rate_wav(raw_wav, target, rate_percent(rate))
+    try:
+        with urllib.request.urlopen(req, timeout=90) as r:
+            res = json.loads(r.read().decode("utf-8", "replace"))
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"fal.ai lỗi HTTP {e.code}: {e.read().decode('utf-8', 'replace')[:240]}")
+    audio_url = (res.get("audio") or {}).get("url")
+    if not audio_url:
+        raise RuntimeError("fal.ai không trả về URL âm thanh.")
+    raw_wav = urllib.request.urlopen(urllib.request.Request(audio_url, headers={"User-Agent": "HVStudio/1.0"}), timeout=60).read()
+    pct = rate_percent(rate)
+    out = Path(target)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    if pct == 0:
+        out.write_bytes(raw_wav)
+        return str(out)
+    tmp_in = out.with_suffix(".fal_raw.wav")
+    try:
+        tmp_in.write_bytes(raw_wav)
+        tempo = max(0.5, min(2.0, 1.0 + pct / 100.0))
+        subprocess.run(
+            ["ffmpeg", "-v", "error", "-y", "-i", str(tmp_in), "-af", f"atempo={tempo:.3f}", str(out)],
+            check=True, capture_output=True, timeout=60, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    finally:
+        tmp_in.unlink(missing_ok=True)
+    return str(out)
 
 
 def synthesize(text, voice, rate, target):
-    if str(voice or "").startswith(("vieneu:", "chatterbox:")):
-        _synthesize_neural(text, voice, rate, target)
-        return
-
-    from piper import SynthesisConfig
-
-    if voice not in LOCAL:
-        raise ValueError("Giọng này chưa có trong thư viện Studio.")
-    _, model, *speaker = voice.split(":")
-    with SPEAK_LOCK:
-        piper_voice, settings = get_piper_voice(model)
-        syn = SynthesisConfig(speaker_id=int(speaker[0]) if speaker else None,
-                              length_scale=settings.get("length_scale", 1.0) / (1 + rate_percent(rate) / 100),
-                              normalize_audio=False)
-        with wave.open(str(target), "wb") as output:
-            piper_voice.synthesize_wav(text, output, syn_config=syn)
+    if str(voice or "").startswith("fal:"):
+        return _synthesize_fal(text, voice, rate, target)
+    return voice_runtime.synthesize(text, voice, rate, target, sys.modules[__name__])

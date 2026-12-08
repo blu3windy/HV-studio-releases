@@ -93,9 +93,158 @@ def save_settings(body):
         atomic(MACHINE,saved)
         return {'ok':True,**settings()}
 
+_MEDIA_VID = {'.mp4', '.mov', '.mkv', '.m4v', '.webm', '.avi'}
+_MEDIA_IMG = {'.jpg', '.jpeg', '.png', '.webp', '.heic'}
+
+
+def _quick_roots():
+    home = Path.home()
+    roots = []
+    seen = set()
+
+    def add(label, path):
+        try:
+            p = Path(path)
+            if not p.is_dir():
+                return
+            key = os.path.normcase(str(p.resolve()))
+            if key in seen:
+                return
+            seen.add(key)
+            roots.append({'label': label, 'path': str(p.resolve())})
+        except Exception:
+            pass
+
+    add('🏠 Home', home)
+    add('🖥 Desktop', home / 'Desktop')
+    add('⬇ Downloads', home / 'Downloads')
+    add('📄 Documents', home / 'Documents')
+    if sys.platform == 'darwin':
+        vols = Path('/Volumes')
+        if vols.is_dir():
+            try:
+                for entry in sorted(vols.iterdir(), key=lambda x: x.name.lower()):
+                    if entry.is_dir() and not entry.name.startswith('.'):
+                        add('💾 ' + entry.name, entry)
+            except OSError:
+                pass
+        add('📁 /', Path('/'))
+    elif os.name == 'nt':
+        for ch in 'CDEFGHIJKLMNOPQRSTUVWXYZ':
+            drv = Path(f'{ch}:\\')
+            if drv.is_dir():
+                add(f'💾 Ổ {ch}:', drv)
+    return roots
+
+
+def list_directory(path=''):
+    """Duyệt thư mục ngay trên web (không cần tkinter/osascript nên không bao giờ bị đơ hay tụt cửa sổ trên macOS)."""
+    raw = str(path or '').strip().strip('"')
+    target = Path(raw).expanduser() if raw else Path.home()
+    try:
+        if not target.exists() or not target.is_dir():
+            target = Path.home()
+        target = target.resolve()
+    except Exception:
+        target = Path.home().resolve()
+
+    dirs = []
+    videos = 0
+    images = 0
+    error = ''
+
+    def _scan():
+        nonlocal videos, images, error
+        try:
+            with os.scandir(target) as it:
+                for entry in it:
+                    name = entry.name
+                    if not name or name.startswith('.') or name in ('$RECYCLE.BIN', 'System Volume Information'):
+                        continue
+                    try:
+                        if entry.is_dir(follow_symlinks=True):
+                            dirs.append({'name': name, 'path': entry.path})
+                        elif entry.is_file(follow_symlinks=True):
+                            ext = os.path.splitext(name)[1].lower()
+                            if ext in _MEDIA_VID:
+                                videos += 1
+                            elif ext in _MEDIA_IMG:
+                                images += 1
+                    except OSError:
+                        continue
+        except PermissionError:
+            error = 'Chưa có quyền đọc thư mục này (trên macOS: vào System Settings → Privacy & Security → Files and Folders để bật cho HV Studio).'
+        except OSError as exc:
+            error = str(exc)
+
+    worker = threading.Thread(target=_scan, daemon=True)
+    worker.start()
+    worker.join(timeout=3.5)
+    if worker.is_alive():
+        error = 'macOS đang chờ bạn bấm «Allow / Cho phép» trên hộp thoại hỏi quyền truy cập thư mục này (nếu bị che hãy nhìn sau cửa sổ trình duyệt), rồi bấm «Thử lại».'
+
+    dirs.sort(key=lambda d: d['name'].lower())
+    parent = str(target.parent) if target.parent != target else ''
+    return {
+        'ok': True,
+        'current': str(target),
+        'parent': parent,
+        'roots': _quick_roots(),
+        'dirs': dirs,
+        'videos': videos,
+        'images': images,
+        'error': error,
+    }
+
+
+def make_directory(parent, name):
+    base = Path(str(parent or '').strip()).expanduser().resolve()
+    clean = re.sub(r'[\\/:*?"<>|]+', '_', str(name or '').strip()).strip('. ')
+    if not clean:
+        raise ValueError('Tên thư mục không hợp lệ.')
+    if not base.is_dir():
+        raise ValueError('Thư mục cha không tồn tại.')
+    new_dir = (base / clean).resolve()
+    if not new_dir.is_relative_to(base):
+        raise ValueError('Đường dẫn thư mục không hợp lệ.')
+    new_dir.mkdir(parents=False, exist_ok=True)
+    return {'ok': True, 'path': str(new_dir)}
+
+
 def pick_folder(initial=''):
     if not PICK_LOCK.acquire(blocking=False):raise ValueError('Đang có cửa sổ chọn thư mục mở trên máy.')
     try:
+        if sys.platform=='darwin':
+            # Trên macOS, tkinter filedialog gắn vào cửa sổ r.withdraw() khiến hộp thoại bị tụt xuống đáy màn hình (không có thanh kéo).
+            # Dùng osascript 'choose folder' bản địa để luôn hiện giữa màn hình, có thanh tiêu đề kéo được và mở sẵn thư mục Home.
+            script=(
+                'on run argv\n'
+                '  set initDir to item 1 of argv\n'
+                '  activate\n'
+                '  try\n'
+                '    if initDir is not "" then\n'
+                '      try\n'
+                '        set f to choose folder with prompt "Chọn thư mục cho HV Studio" default location (POSIX file initDir)\n'
+                '      on error number -128\n'
+                '        return ""\n'
+                '      on error\n'
+                '        set f to choose folder with prompt "Chọn thư mục cho HV Studio" default location (path to home folder)\n'
+                '      end try\n'
+                '    else\n'
+                '      set f to choose folder with prompt "Chọn thư mục cho HV Studio" default location (path to home folder)\n'
+                '    end if\n'
+                '    return POSIX path of f\n'
+                '  on error number -128\n'
+                '    return ""\n'
+                '  end try\n'
+                'end run\n'
+            )
+            result=subprocess.run(['osascript','-e',script,'--',initial or ''],capture_output=True,text=True,encoding='utf-8',timeout=180)
+            if result.returncode:
+                if '-128' in (result.stderr or ''):return ''
+                raise ValueError('Không mở được cửa sổ chọn thư mục. Có thể dán đường dẫn vào ô.')
+            picked=result.stdout.strip()
+            return picked.rstrip('/') if len(picked)>1 else picked
         code='import tkinter as t;from tkinter import filedialog;import sys; r=t.Tk();r.withdraw();r.attributes("-topmost",True); print(filedialog.askdirectory(parent=r,title="Chọn thư mục cho HV Studio",initialdir=sys.argv[1] or None));r.destroy()'
         options={'creationflags':subprocess.CREATE_NO_WINDOW} if os.name=='nt' else {}
         result=subprocess.run([sys.executable,'-c',code,initial],capture_output=True,encoding='utf-8',timeout=180,**options)

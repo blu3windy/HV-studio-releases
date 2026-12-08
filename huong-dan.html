@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Hướng dẫn · HV Studio</title>
+<link rel="icon" type="image/png" href="/ui-assets/hv-icon.png">
+<link rel="shortcut icon" href="/favicon.ico">
 <style>
 :root{color-scheme:dark;--bg:#0f1020;--card:#1b1e3c;--line:#33386a;--text:#f2f3ff;--mute:#b3b6da;--acc:#7c6cff;--acc2:#4cc9f0}
 *{box-sizing:border-box}
@@ -28,22 +30,29 @@ table{width:100%;border-collapse:collapse;font-size:14px;margin-top:8px}
 th,td{border-bottom:1px solid var(--line);text-align:left;padding:8px 6px;vertical-align:top}
 th{color:var(--mute);font-weight:600}
 .scroll{overflow-x:auto}
-.top{display:flex;gap:16px;flex-wrap:wrap;font-size:14px}
+.top{display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:14px}
+.top a.brand-back{display:inline-flex;align-items:center;gap:7px;font-weight:600;text-decoration:none}
+.hv-logo-sm{width:24px;height:24px;border-radius:6px;display:block;box-shadow:0 2px 8px rgba(124,58,237,.3)}
+.guide-hero{display:flex;align-items:center;gap:16px;margin:18px 0 12px}
+.guide-hero img{width:58px;height:58px;border-radius:15px;flex:none;box-shadow:0 8px 26px rgba(124,58,237,.38)}
+.guide-hero h1{margin:0}
+body.embed .guide-hero{display:none}
 body.embed .top{display:none}
 body.embed main{padding:6px 4px 30px}
 body.embed h1{display:none}
+html:is([data-theme=lavender],[data-theme=latte]){color-scheme:light;--bg:#f5f0ff;--card:#fdfbff;--line:#d8c7fa;--text:#2e204b;--mute:#6f5b96;--acc:#7c3aed;--acc2:#ec4899}
 html[data-theme=candy]{color-scheme:light;--bg:#fff0f6;--card:#fffafd;--line:#f8c3d9;--text:#4a2340;--mute:#8c5274;--acc:#c4296a;--acc2:#8a3fd0}
 html[data-theme=lotus]{color-scheme:light;--bg:#fdf3f1;--card:#fffcfb;--line:#eccfd4;--text:#2f3a35;--mute:#5f6f65;--acc:#b13462;--acc2:#27704f}
-html:is([data-theme=candy],[data-theme=lotus]) b{color:var(--text)}
-html:is([data-theme=candy],[data-theme=lotus]) :is(.key,code){background:var(--bg)}
-html:is([data-theme=candy],[data-theme=lotus]) .tip{background:color-mix(in srgb,var(--acc) 9%,transparent)}
+html:is([data-theme=lavender],[data-theme=latte],[data-theme=candy],[data-theme=lotus]) b{color:var(--text)}
+html:is([data-theme=lavender],[data-theme=latte],[data-theme=candy],[data-theme=lotus]) :is(.key,code){background:var(--bg)}
+html:is([data-theme=lavender],[data-theme=latte],[data-theme=candy],[data-theme=lotus]) .tip{background:color-mix(in srgb,var(--acc) 9%,transparent)}
 </style>
 <script>try{const t=localStorage.getItem("cs_theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 </head>
 <body>
 <main>
-<div class="top"><a href="/">← HV Studio</a><a href="/kho-sang-tao">💡 Kho sáng tạo</a><a href="/pro">Nâng cao</a></div>
-<h1>📖 Hướng dẫn dùng HV Studio</h1>
+<div class="top"><a class="brand-back" href="/"><img class="hv-logo-sm" src="/ui-assets/hv-icon.png" alt="HV Studio">← Trang chủ</a><a href="/kho-sang-tao">💡 Kho sáng tạo</a><a href="/pro">Nâng cao</a></div>
+<div class="guide-hero"><img src="/ui-assets/hv-icon.png" alt="HV Studio"><h1>Hướng dẫn sử dụng</h1></div>
 <nav>
  <a href="#bat-dau">Bắt đầu</a><a href="#mau">Làm theo video mẫu</a><a href="#kho">Kho sáng tạo</a><a href="#ai">Tìm ý tưởng bằng AI</a>
  <a href="#clip">Clip &amp; thư mục</a><a href="#tach">Tách nền / chữ</a><a href="#muse">Tạo cảnh bằng AI</a><a href="#nang-cao">Nâng cao</a><a href="#tu-sua">Tự sửa &amp; cập nhật</a><a href="#skill">Skill cho AI</a><a href="#loi">Gặp lỗi</a>

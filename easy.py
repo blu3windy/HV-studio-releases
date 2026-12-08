@@ -459,6 +459,16 @@ def edit(body):
         try:
             if text and body.get("add"):   # thêm một khối chữ nữa vào cảnh (khối đầu giữ nguyên)
                 layers_kit.add_text(slot, text, recipe or "chipWhite", body.get("y"), body.get("size"), body.get("t0"), body.get("t1"), body.get("fg"))
+                target_t = slot["texts"][-1]
+                for k, hi in (("bgOpacity", 1), ("strokeWidth", 0.3), ("shadow", 1)):
+                    if body.get(k) not in (None, ""):
+                        target_t[k] = layers_kit.number(body[k], k, 0, hi)
+                        if k == "bgOpacity":
+                            target_t["background"] = "transparent" if target_t[k] <= 0 else "solid"
+                if body.get("bg"):
+                    target_t["bg"] = str(body["bg"])[:9]
+                if body.get("anim") in ("none", "fade", "slide", "drop", "pop", "bounce", "wipe", "slideLeft"):
+                    target_t["anim"] = body["anim"]
             elif text:
                 first = slot["texts"][0] if slot.get("texts") else {"t0": 0, "t1": None}
                 plain = not slot.get("texts") or text_styles.is_plain(first)
@@ -470,6 +480,15 @@ def edit(body):
                     text_styles.dress(first, recipe, **override, **({"fg": str(body["fg"])[:9]} if body.get("fg") else {}))
                 elif plain:   # chữ chưa ai chỉnh kiểu → tự mặc kiểu của chủ kênh
                     text_styles.auto(first, idx, len(project["slots"]))
+                for k, hi in (("bgOpacity", 1), ("strokeWidth", 0.3), ("shadow", 1)):
+                    if body.get(k) not in (None, ""):
+                        first[k] = layers_kit.number(body[k], k, 0, hi)
+                        if k == "bgOpacity":
+                            first["background"] = "transparent" if first[k] <= 0 else "solid"
+                if body.get("bg"):
+                    first["bg"] = str(body["bg"])[:9]
+                if body.get("anim") in ("none", "fade", "slide", "drop", "pop", "bounce", "wipe", "slideLeft"):
+                    first["anim"] = body["anim"]
                 if not slot.get("texts"):
                     slot["texts"] = [first]
             else:

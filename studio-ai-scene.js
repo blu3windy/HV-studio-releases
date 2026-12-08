@@ -156,7 +156,20 @@ window.StudioAI = (() => {
     body.querySelector("#saiNotes").value = mine.notes || "";
     const warn = (html) => { if (run === mine) body.querySelector("#saiWarn")?.insertAdjacentHTML("beforeend", `<div class="sai-warn">${html}</div>`) };
     let ok = true;
-    if (!document.documentElement.dataset.studioMuse) { ok = false; warn(`<b>Trang này chưa nối được với Muse.</b><br>Mở Studio bằng Chrome đã cài tiện ích 26Flow (Chrome đang đăng nhập muse.ai), rồi bấm lại nút này.<div class="sai-row"><button type="button" data-sai="copyurl">Chép địa chỉ trang này</button><a href="/huong-dan" target="_blank" rel="noopener" style="color:#9fb4ff">Xem hướng dẫn</a></div>`) }
+    let directMuse = null;
+    try { directMuse = await fetch("/api/muse/browser/status", { cache: "no-store" }).then(r => r.json()); } catch (e) { }
+    const directReady = Boolean(directMuse?.ok && directMuse.config?.enabled && directMuse.config?.has_proxy);
+    if (directReady) {
+      const ipTxt = directMuse.ip?.ok ? `IP ${directMuse.ip.ip} (${directMuse.ip.country})` : "IP Guard sẽ kiểm tra trước khi gửi";
+      if (directMuse.chrome_running && directMuse.muse_tabs > 0) {
+        body.querySelector("#saiWarn")?.insertAdjacentHTML("beforeend", `<div style="border:1px solid #1f7a4d;background:#102b1e;border-radius:10px;padding:9px 12px;margin:0 0 12px;font-size:12px">✔ <b>Kết nối thẳng Chrome Muse (không cần Extension)</b> · ${esc(ipTxt)} · ${directMuse.muse_tabs} tab muse.ai đang mở.</div>`);
+      } else {
+        body.querySelector("#saiWarn")?.insertAdjacentHTML("beforeend", `<div style="border:1px solid #35588a;background:#132136;border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:12px"><b>🌐 Chrome Muse (Proxy US · không cần Extension)</b> đã cấu hình sẵn (${esc(directMuse.config.proxy_masked)}).<br>Nếu lần đầu chưa đăng nhập muse.ai, bấm mở cửa sổ Chrome Muse để đăng nhập 1 lần:<div class="sai-row"><button type="button" data-sai="launch-muse">🚀 Mở Chrome Muse (Proxy US)</button><button type="button" data-sai="open-muse-settings">⚙ Cài đặt Proxy</button></div></div>`);
+      }
+    } else if (!document.documentElement.dataset.studioMuse) {
+      ok = false;
+      warn(`<b>Chưa cấu hình trình duyệt Muse (Proxy US).</b><br>Vào <b>Cài đặt → Muse</b> để dán Proxy US rồi bấm mở Chrome Muse (không cần cài Extension).<div class="sai-row"><button type="button" data-sai="open-muse-settings">⚙ Cài đặt Muse &amp; Proxy</button></div>`);
+    }
     try {
       const v = await view(); if (run !== mine || mine.phase !== "setup") return;
       mine.times = mine.o.scenes.map(i => ({ a: v.scenes[i].a, b: v.scenes[i].b }));
@@ -328,6 +341,19 @@ window.StudioAI = (() => {
     if (what === "zoom") { const z = document.createElement("div"); z.id = "saiZoom"; z.innerHTML = `<img src="${esc(button.src)}" alt="">`; z.onclick = () => z.remove(); return document.body.append(z) }
     if (what === "detail") { root.classList.toggle("sai-detail"); return paint() }
     if (what === "copyurl") { navigator.clipboard.writeText(location.href).catch(() => { }); button.textContent = "✔ Đã chép"; return }
+    if (what === "open-muse-settings") { close(); if (typeof openStudioSettings === "function") openStudioSettings("muse"); return }
+    if (what === "launch-muse") {
+      button.disabled = true; button.textContent = "⏳ Đang kiểm tra IP & mở Chrome Muse…";
+      try {
+        const res = await fetch("/api/muse/browser/launch", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).then(r => r.json());
+        if (!res.ok) throw Error(res.error || "Không mở được Chrome Muse.");
+        button.textContent = `✔ Đã mở (IP ${res.ip?.ip || ""} · ${res.ip?.country || ""})`;
+      } catch (e) {
+        button.disabled = false; button.textContent = "🚀 Mở Chrome Muse (Proxy US)";
+        body.querySelector("#saiWarn")?.insertAdjacentHTML("beforeend", `<div class="sai-warn">⚠ ${esc(e.message)}</div>`);
+      }
+      return;
+    }
     if (what === "setup") { const o = run.o; close(); return o.setup() }
     if (what === "advanced") { const o = run.o; close(); return o.advanced() }
     if (what === "quit") return close();

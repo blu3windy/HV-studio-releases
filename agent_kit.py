@@ -150,10 +150,20 @@ def write_runner(data):
         runner.write_bytes(("\r\n".join(lines) + "\r\n").encode("utf-8"))
         return '& "' + runner.as_posix() + '"'
     runner = data / "studio-py.sh"
+    py_str = str(python)
     lines = ["#!/bin/sh", "export PYTHONIOENCODING=utf-8"]
-    if folder:
+    if folder and "/AppTranslocation/" not in folder:
         lines.append('export PATH=' + shlex.quote(folder) + ':"$PATH"')
-    lines.append('exec ' + shlex.quote(str(python)) + ' "$@"')
+    if "/AppTranslocation/" in py_str:
+        # Không ghi cứng đường dẫn tạm AppTranslocation (UUID đổi mỗi lần mở); dò động lúc chạy
+        lines += [
+            'for cand in "/Applications/HV Studio.app/Contents/Resources/runtime/python/bin/python3" "/Applications/Clone Studio.app/Contents/Resources/runtime/python/bin/python3" "$HOME/Applications/HV Studio.app/Contents/Resources/runtime/python/bin/python3"; do',
+            '  [ -x "$cand" ] && exec "$cand" "$@"',
+            'done',
+            'exec python3 "$@"',
+        ]
+    else:
+        lines.append('if [ -x ' + shlex.quote(py_str) + ' ]; then exec ' + shlex.quote(py_str) + ' "$@"; else exec python3 "$@"; fi')
     runner.write_bytes(("\n".join(lines) + "\n").encode("utf-8"))
     runner.chmod(0o755)
     return '"' + str(runner) + '"'

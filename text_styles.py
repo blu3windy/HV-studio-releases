@@ -6,8 +6,8 @@ auto(text, cảnh, tổng) → chế độ đơn giản tự chọn kiểu: tiê
 """
 
 _BASE = dict(style="chip-white", pos="top", x=50, maxWidth=90, minWidth=0, lh=1.1, padX=26, padY=16, radiusPx=14,
-             fg="#ffffff", bg="#ffffff", background="transparent", plate="rounded", stroke="#101319",
-             strokeWidth=0, edge="#65dfff", edgeWidth=0, anim="none", animDur=.25, exit="none")
+             fg="#ffffff", bg="#ffffff", background="transparent", bgOpacity=1.0, plate="rounded", stroke="#101319",
+             strokeWidth=0, edge="#65dfff", edgeWidth=0, shadow=0.0, anim="none", animDur=.25, exit="none")
 
 _SUB = dict(font="narrow", size=.98, y=73, stroke="#101921", strokeWidth=.09, edgeWidth=.045, anim="fade", animDur=.14)
 _CHIP = dict(background="solid", padY=18, anim="pop", animDur=.18)
@@ -42,6 +42,17 @@ RECIPES = {
     "figmaSpotlight": dict(_CHIP, font="bold", size=1.04, y=66, background="transparent", plate="figma",
                            fg="#ffffff", stroke="#0b0e17", strokeWidth=.07, edgeWidth=0, padX=34, padY=22, lh=1.28, anim="pop", animDur=.18),
     "ingredientGreen": dict(_CHIP, font="narrow", size=.84, y=18, x=28, padX=24, padY=14, bg="#007d68", stroke="#064c45", strokeWidth=.04, edge="#f9cf1f", edgeWidth=.035),
+    # bộ kiểu chữ mới kiểu CapCut: nền bán trong suốt (glass), viền mảnh tinh tế, viền to nổi bật, viền kép 2 màu có đổ bóng
+    "glassDark": dict(_CHIP, font="bold", size=.96, y=68, fg="#ffffff", bg="#0c101a", bgOpacity=.62,
+                      stroke="#000000", strokeWidth=.03, edgeWidth=0, shadow=.45, padX=28, padY=16, radiusPx=18, anim="slide", animDur=.22),
+    "glassLight": dict(_CHIP, font="bold", size=.94, y=20, fg="#11131a", bg="#ffffff", bgOpacity=.78,
+                       stroke="#ffffff", strokeWidth=0, edgeWidth=0, shadow=.25, padX=26, padY=15, radiusPx=18, anim="pop", animDur=.2),
+    "thinOutline": dict(_CHIP, font="bold", size=.98, y=70, background="transparent", fg="#ffffff",
+                        stroke="#0b0e17", strokeWidth=.048, edgeWidth=0, shadow=.68, anim="fade", animDur=.18),
+    "heavyOutline": dict(_CHIP, font="impact", size=1.16, y=22, background="transparent", fg="#ffffff",
+                         stroke="#000000", strokeWidth=.18, edgeWidth=0, shadow=.75, anim="bounce", animDur=.24),
+    "dualGlow": dict(_CHIP, font="impact", size=1.08, y=66, background="transparent", fg="#ffffff",
+                     stroke="#0b0e17", strokeWidth=.085, edge="#55cbed", edgeWidth=.055, shadow=.6, anim="pop", animDur=.2),
 }
 
 

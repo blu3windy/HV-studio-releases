@@ -344,16 +344,19 @@ window.addEventListener("resize",()=>{wsApplySizes();wsRedraw()});
 new ResizeObserver(()=>wsFitVideo()).observe($("#left"));
 wsApplySizes();
 
-// ── Lớp "Người nói": một lớp riêng cho cả video (P.talker), luôn nằm trên cùng khung hình, thanh riêng ở đáy timeline.
-// Mỗi cảnh nhận một bản suy ra (slot.talkerView) để máy chủ dựng; chỗ đứng riêng của cảnh nằm ở slot.talkerPos.
-// Giây của video nguồn tại giây T trên timeline = talker.in + (T - talker.a), nên miệng luôn khớp dù đổi cảnh.
+// ── Lớp "Người nói": một lớp hiển thị nằm trong danh sách layer của timeline, theo quy tắc ưu tiên z-order.
+// Mặc định z = "below_overlay" (trên nền, dưới chữ & icon/lớp phụ); có thể đổi nhanh sang "below_text" (dưới chữ) hoặc "top" (trên cùng).
+const TALKER_Z_ORDER=["below_overlay","below_text","top"];
+const TALKER_Z_LABEL={below_overlay:"↕ Dưới icon & chữ",below_text:"↕ Trên icon, dưới chữ",top:"↕ Trên cùng"};
+const TALKER_Z_CSS={below_overlay:10,below_text:30,top:60};
+function talkerZOf(slot){return slot?.talkerPos?.z||P?.talker?.z||"below_overlay"}
 function talkerSync(){
  if(!P?.slots)return;const t=P.talker;
  for(const s of P.slots){
   const from=t?Math.max(t.a,s.a):0,to=t?Math.min(t.b,s.b):0;
   if(to-from<.034){delete s.talkerView;continue}
   const p=s.talkerPos||t;
-  s.talkerView={uid:"talker",talker:true,clip:{id:t.id,path:t.path,name:t.name,w:t.w,h:t.h,in:+(t.in+s.a-t.a).toFixed(3)},x:p.x,y:p.y,w:p.sw,
+  s.talkerView={uid:"talker",talker:true,z:talkerZOf(s),clip:{id:t.id,path:t.path,name:t.name,w:t.w,h:t.h,in:+(t.in+s.a-t.a).toFixed(3)},x:p.x,y:p.y,w:p.sw,
    t0:from-s.a<.001?0:+(from-s.a).toFixed(3),t1:s.b-to<.001?null:+(to-s.a).toFixed(3),audio:t.audio,vol:t.vol??1,
    opacity:1,anim:"none",shape:"rect",radius:0,cx:50,cy:50,cz:1,bw:0,sb:0,sdx:0,sdy:0,sop:0}
  }
@@ -363,18 +366,19 @@ function talkerSet(item,audio){
  talkerChange(()=>{
   for(const s of P.slots){s.layers=(s.layers||[]).filter(layer=>!layer.cutout);delete s.talkerPos}
   const end=total(),length=item.dur>0?Math.min(end,item.dur):end;
-  P.talker={id:item.id,path:item.path,name:item.name,w:item.w,h:item.h,dur:item.dur||0,a:0,b:+length.toFixed(3),in:0,x:30,y:72,sw:58,audio:!!audio&&!item.img,vol:1}
+  P.talker={id:item.id,path:item.path,name:item.name,w:item.w,h:item.h,dur:item.dur||0,a:0,b:+length.toFixed(3),in:0,x:30,y:72,sw:58,audio:!!audio&&!item.img,vol:1,z:"below_overlay"}
  });
  if(mode!=="layer")setMode("layer")
 }
 const talkTrackStyle=wsNode("style");talkTrackStyle.textContent=`
-#talkLane{flex:none;border-top:2px solid var(--acc);background:var(--p);overflow:hidden}#talkLane[hidden]{display:none}
-#talkLane .head{display:flex;gap:8px;align-items:center;padding:3px 10px;font-size:12px}#talkLane .head span{flex:1;color:var(--mut);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-#talkLane .head button{padding:2px 8px;font-size:11px}
-#talkTrack{position:relative;height:30px;overflow:hidden}
-#talkItem{position:absolute;top:2px;height:26px;border-radius:7px;background:var(--acc);color:var(--acc-fg);cursor:grab;touch-action:none;user-select:none;display:flex;align-items:center;justify-content:center;font-size:11px;white-space:nowrap}
-#talkItem i{position:absolute;top:0;bottom:0;width:10px;cursor:ew-resize;background:#ffffff80}#talkItem i[data-edge=a]{left:0;border-radius:7px 0 0 7px}#talkItem i[data-edge=b]{right:0;border-radius:0 7px 7px 0}
-#stage .talker{position:absolute;transform:translate(-50%,-50%);z-index:60;cursor:move;pointer-events:auto;touch-action:none}
+.track-heading .talk-act{display:inline-flex;gap:5px;align-items:center;margin-left:8px}
+.track-heading .talk-act button{padding:1px 7px;font-size:10.5px;border-radius:6px;background:var(--p2);border:1px solid var(--line);color:var(--fg)}
+.track-heading .talk-act button:hover{border-color:var(--acc);color:var(--acc)}
+#lanes .bar.talker-bar{background:var(--grad);color:var(--acc-fg);cursor:grab;touch-action:none;user-select:none;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;white-space:nowrap;border-radius:7px;height:24px}
+#lanes .bar.talker-bar i{position:absolute;top:0;bottom:0;width:9px;cursor:ew-resize;background:#ffffff75}
+#lanes .bar.talker-bar i[data-edge=a]{left:0;border-radius:7px 0 0 7px}
+#lanes .bar.talker-bar i[data-edge=b]{right:0;border-radius:0 7px 7px 0}
+#stage .talker{position:absolute;transform:translate(-50%,-50%);z-index:10;cursor:move;pointer-events:auto;touch-action:none}
 #stage .talker>canvas,#stage .talker>img{width:100%;display:block;pointer-events:none}
 #stage .talker>video{position:absolute;width:1px;height:1px;opacity:0;pointer-events:none}
 #stage .talker:hover{outline:2px dashed #ffd60a}
@@ -383,39 +387,57 @@ const talkTrackStyle=wsNode("style");talkTrackStyle.textContent=`
 body.mode-live #stage .talker{pointer-events:none}
 `;
 document.head.append(talkTrackStyle);
-const talkLane=wsNode("div");talkLane.id="talkLane";talkLane.hidden=true;
-talkLane.innerHTML=`<div class="head"><b>👤 Người nói</b><span>Kéo hai đầu thanh để chỉnh độ dài · kéo người trên khung để đổi chỗ từng cảnh</span>
-<button type="button" id="talkMute"></button><button type="button" id="talkSame" title="Lấy chỗ đứng ở cảnh đang xem cho tất cả các cảnh">Cùng chỗ mọi cảnh</button><button type="button" id="talkRemove">Xóa người</button></div>
-<div id="talkTrack"><div id="talkItem"><i data-edge="a"></i><em></em><i data-edge="b"></i></div></div>`;
-$("#wsTimeline").append(talkLane);
 const talkSceneAt=time=>{const i=P.slots.findIndex(s=>time>=s.a-.001&&time<s.b);return i<0?sel:i};
-function talkerBar(){
- const t=P?.talker;talkLane.hidden=!t;if(!t)return;
- const item=$("#talkItem");item.style.left=(10+t.a*PXS-$("#tlwrap").scrollLeft)+"px";item.style.width=Math.max(24,(t.b-t.a)*PXS)+"px";
- item.querySelector("em").textContent=`${fmt(t.a)} – ${fmt(t.b)} giây`;item.title=t.name;
- $("#talkMute").textContent=t.audio?"🔊 Có tiếng":"🔇 Tắt tiếng"
-}
-$("#tlwrap").addEventListener("scroll",talkerBar);
+window.talkerPriority=()=>P?.talker?.z||"below_overlay";
+window.renderTalkerTrack=function(el,top,addActions){
+ const t=P?.talker;if(!t)return 0;
+ const zMode=t.z||"below_overlay";
+ if(typeof addActions==="function"){
+  const act=wsNode("span","talk-act");
+  const zBtn=wsButton(TALKER_Z_LABEL[zMode]||TALKER_Z_LABEL.below_overlay,"Đổi thứ tự ưu tiên hiển thị của Người nói (so với icon/ảnh phụ và chữ)",()=>{
+   const next=TALKER_Z_ORDER[(TALKER_Z_ORDER.indexOf(zMode)+1)%TALKER_Z_ORDER.length];
+   talkerChange(()=>{P.talker.z=next;for(const s of P.slots)if(s.talkerPos)delete s.talkerPos.z});
+   status("Thứ tự Người nói: "+(TALKER_Z_LABEL[next]||next));
+  });
+  const mBtn=wsButton(t.audio?"🔊 Tiếng":"🔇 Tắt tiếng","Bật/tắt tiếng gốc của clip Người nói",()=>talkerChange(()=>{P.talker.audio=!P.talker.audio}));
+  const sBtn=wsButton("Cùng chỗ","Lấy chỗ đứng ở cảnh đang xem cho tất cả các cảnh",()=>{
+   const p=P.slots[talkSceneAt(vc.currentTime)].talkerPos||t,place={x:p.x,y:p.y,sw:p.sw};
+   talkerChange(()=>{Object.assign(t,place);for(const s of P.slots)delete s.talkerPos});
+   status("Người nói đứng cùng một chỗ ở mọi cảnh.");
+  });
+  const rBtn=wsButton("✕","Xóa người nói khỏi video này",()=>{
+   if(confirm("Xóa người nói khỏi video này? (Người vẫn còn trong kho.)"))talkerChange(()=>{delete P.talker;for(const s of P.slots){delete s.talkerPos;delete s.talkerView}});
+  });
+  act.append(zBtn,mBtn,sBtn,rBtn);
+  addActions(act);
+ }
+ const item=wsNode("div","bar talker-bar");item.id="talkItem";
+ item.innerHTML=`<i data-edge="a"></i><em>👤 ${fmt(t.a)} – ${fmt(t.b)}s</em><i data-edge="b"></i>`;
+ item.style.cssText=`left:${10+t.a*PXS}px;width:${Math.max(28,(t.b-t.a)*PXS)}px;top:${top}px`;
+ item.title=`Người nói (${t.name}) · Kéo để dời, kéo 2 đầu để chỉnh độ dài`;
+ item.addEventListener("pointerdown",event=>{
+  if(event.button||!P?.talker)return;event.preventDefault();event.stopPropagation();
+  const edge=event.target.dataset.edge,from={a:t.a,b:t.b,in:t.in,x:event.clientX},cuts=[0,...P.slots.map(s=>s.b)];
+  item.setPointerCapture(event.pointerId);
+  finishDrag(item,ev=>{
+   const moved=(ev.clientX-from.x)/PXS,snap=value=>{if(ev.altKey)return value;const near=cuts.find(cut=>Math.abs(cut-value)<8/PXS);return near??value};
+   const round=value=>+value.toFixed(3);
+   if(edge==="a"){const a=clamp(snap(from.a+moved),Math.max(0,from.a-from.in),from.b-.3);t.a=round(a);t.in=round(from.in+a-from.a)}
+   else if(edge==="b")t.b=round(clamp(snap(from.b+moved),from.a+.3,Math.min(total(),t.dur>0?from.a+t.dur-from.in:total())));
+   else{const length=from.b-from.a,a=clamp(snap(from.a+moved),0,Math.max(0,total()-length));t.a=round(a);t.b=round(a+length)}
+   talkerSync();
+   item.style.left=(10+t.a*PXS)+"px";item.style.width=Math.max(28,(t.b-t.a)*PXS)+"px";
+   item.querySelector("em").textContent=`👤 ${fmt(t.a)} – ${fmt(t.b)}s`;
+   status(`Người nói: giây ${fmt(t.a)} đến ${fmt(t.b)}`);
+  },()=>{dirty=true;buildTL();renderSlot()});
+ });
+ el.append(item);
+ return LANE_H+4;
+};
 const talkerBaseTL=buildTL;
-buildTL=function(){talkerSync();const result=talkerBaseTL.apply(this,arguments);talkerBar();return result};
+buildTL=function(){talkerSync();return talkerBaseTL.apply(this,arguments)};
 const talkerBaseSave=save;
 save=function(){talkerSync();return talkerBaseSave.apply(this,arguments)};
-$("#talkItem").addEventListener("pointerdown",event=>{
- if(event.button||!P?.talker)return;event.preventDefault();
- const item=$("#talkItem"),edge=event.target.dataset.edge,t=P.talker,from={a:t.a,b:t.b,in:t.in,x:event.clientX},cuts=[0,...P.slots.map(s=>s.b)];
- item.setPointerCapture(event.pointerId);
- finishDrag(item,ev=>{
-  const moved=(ev.clientX-from.x)/PXS,snap=value=>{if(ev.altKey)return value;const near=cuts.find(cut=>Math.abs(cut-value)<8/PXS);return near??value};
-  const round=value=>+value.toFixed(3);
-  if(edge==="a"){const a=clamp(snap(from.a+moved),Math.max(0,from.a-from.in),from.b-.3);t.a=round(a);t.in=round(from.in+a-from.a)}
-  else if(edge==="b")t.b=round(clamp(snap(from.b+moved),from.a+.3,Math.min(total(),t.dur>0?from.a+t.dur-from.in:total())));
-  else{const length=from.b-from.a,a=clamp(snap(from.a+moved),0,Math.max(0,total()-length));t.a=round(a);t.b=round(a+length)}
-  talkerSync();talkerBar();status(`Người nói: giây ${fmt(t.a)} đến ${fmt(t.b)}`)
- },()=>{dirty=true;buildTL();renderSlot()})
-});
-$("#talkMute").onclick=()=>talkerChange(()=>{P.talker.audio=!P.talker.audio});
-$("#talkSame").onclick=()=>{const t=P.talker,p=P.slots[talkSceneAt(vc.currentTime)].talkerPos||t,place={x:p.x,y:p.y,sw:p.sw};talkerChange(()=>{Object.assign(t,place);for(const s of P.slots)delete s.talkerPos});status("Người nói đứng cùng một chỗ ở mọi cảnh.")};
-$("#talkRemove").onclick=()=>{if(confirm("Xóa người nói khỏi video này? (Người vẫn còn trong kho.)"))talkerChange(()=>{delete P.talker;for(const s of P.slots){delete s.talkerPos;delete s.talkerView}})};
 const talkFigure=wsNode("div","talker"),talkVideo=wsNode("video"),talkImage=wsNode("img"),talkGrip=wsNode("div","rz");
 const talkCanvas=wsNode("canvas"),talkScratch=wsNode("canvas"),talkRead=talkScratch.getContext("2d",{willReadFrequently:true}),talkDraw=talkCanvas.getContext("2d");
 let talkPixels,lastTalkFrame=-1;
@@ -445,18 +467,21 @@ function paintTalker(){
 }
 function talkerTick(){
  requestAnimationFrame(talkerTick);
- const t=P?.talker,stage=$("#stage");if(talkLane.hidden!==!t)talkerBar();
+ const t=P?.talker,stage=$("#stage");
  const time=vc.currentTime;
  if(!t||!stage.offsetParent||time<t.a-.001||time>=t.b){if(!talkVideo.paused)talkVideo.pause();talkFigure.remove();return}
  const picture=isImg(t.path);
- if(talkFigure.dataset.id!==t.id){
-  talkFigure.dataset.id=t.id;const id=encodeURIComponent(t.id);
+ const talkKey=(t.id||"")+"|"+(t.path||"");
+ if(talkFigure.dataset.id!==talkKey){
+  talkFigure.dataset.id=talkKey;const id=encodeURIComponent(t.id||"talker"),pq=t.path?"?path="+encodeURIComponent(t.path):"";
   talkDraw.clearRect(0,0,talkCanvas.width,talkCanvas.height);lastTalkFrame=-1;
-  if(picture){talkVideo.pause();talkVideo.removeAttribute("src");talkVideo.load();talkFigure.replaceChildren(talkImage,talkGrip);talkImage.src="/media/"+id+".png"}
-  else{talkFigure.replaceChildren(talkCanvas,talkVideo,talkGrip);talkVideo.src="/talker-preview/"+id+".mp4"}
+  if(picture){talkVideo.pause();talkVideo.removeAttribute("src");talkVideo.load();talkFigure.replaceChildren(talkImage,talkGrip);talkImage.src="/media/"+id+".png"+pq}
+  else{talkFigure.replaceChildren(talkCanvas,talkVideo,talkGrip);talkVideo.src="/talker-preview/"+id+".mp4"+pq}
  }
  if(talkFigure.parentNode!==stage)stage.append(talkFigure);
- const p=P.slots[talkSceneAt(time)].talkerPos||t;
+ const activeSlot=P.slots[talkSceneAt(time)];
+ const p=activeSlot?.talkerPos||t;
+ talkFigure.style.zIndex=String(TALKER_Z_CSS[talkerZOf(activeSlot)]??10);
  talkFigure.style.left=p.x+"%";talkFigure.style.top=p.y+"%";talkFigure.style.width=p.sw+"%";
  if(picture)return;
  const want=t.in+time-t.a;talkVideo.muted=!(playing&&t.audio&&!lastPrev);talkVideo.volume=Math.min(1,t.vol??1);

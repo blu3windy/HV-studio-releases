@@ -40,7 +40,7 @@ def output_file(filename, output_root):
 
 def render_files(name, output_root):
     prefix = re.sub(r"[^A-Za-z0-9_\-]", "_", name or "")
-    pattern = re.compile(re.escape(prefix) + r"_\d{6}_(preview|final)\.mp4$")
+    pattern = re.compile(re.escape(prefix) + r"_\d{6}(?:_HVR[0-9A-F]{6})?_(preview|final)\.mp4$")
     files = []
     for path in (p for root in output_roots(output_root) for p in root.glob("*.mp4")):
         match = pattern.fullmatch(path.name)
@@ -75,6 +75,7 @@ def projects(project_root, output_root):
         slots = project.get("slots", []) if valid else []
         result.append({"name": path.stem, "modified": stat.st_mtime, "revision": revision(raw),
                        "product": (project.get("product") if valid else None) or DEFAULT_PRODUCT,
+                       "comp": (project.get("comp") if valid else "") or "",
                        "valid": valid, "scenes": len(slots),
                        "duration": max((slot.get("b", 0) for slot in slots), default=0),
                        "renderCount": len(files), "latestRender": files[0] if files else None})
@@ -174,11 +175,36 @@ def open_location(body, project_root, output_root):
     return {"ok": True}
 
 
+def clone_project(body, project_root, data_root):
+    with LOCK:
+        src_name = name_key(body.get("source") or body.get("name") or "")
+        dst_name = name_key(body.get("target") or body.get("newName") or "")
+        if not src_name or not dst_name:
+            raise ProjectError("Nhập tên dự án mới hợp lệ.")
+        source = Path(project_root) / (src_name + ".json")
+        if not source.is_file():
+            raise ProjectError("Không tìm thấy dự án gốc để nhân bản.", 404)
+        destination = Path(project_root) / (dst_name + ".json")
+        if destination.exists():
+            raise ProjectError(f"Đã có dự án tên “{dst_name}”. Chọn tên khác.", 409)
+        data = json.loads(source.read_bytes())
+        if not isinstance(data, dict) or not isinstance(data.get("slots"), list):
+            raise ProjectError("File dự án gốc bị lỗi, không nhân bản được.")
+        data["name"] = dst_name
+        data["_projectGeneration"] = uuid.uuid4().hex
+        from app_manager import atomic
+        atomic(destination, data)
+        os.utime(destination, None)
+        return {"ok": True, "name": dst_name}
+
+
 def handle_post(path, body, project_root, output_root, data_root):
     if path.endswith("/delete"):
         return delete_project(body, project_root, data_root)
     if path.endswith("/restore"):
         return restore_project(body, project_root, data_root)
+    if path.endswith("/clone"):
+        return clone_project(body, project_root, data_root)
     if path.endswith("/open"):
         return open_location(body, project_root, output_root)
     raise ProjectError("Không tìm thấy thao tác.", 404)
