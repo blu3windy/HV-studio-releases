@@ -9,6 +9,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import uuid
 import urllib.request
@@ -83,7 +84,25 @@ def supported(here):
     )
 
 
-def configure(here, port):
+def _write_desktop_shortcut(python, safe):
+    try:
+        desktop = _desktop()
+        if not desktop.is_dir():
+            return
+        if os.name == "nt":
+            shortcut = desktop / "HV Studio - Recovery.cmd"
+            command = f'"{python}" "{safe / "recovery.py"}"'.replace("%", "%%")
+            shortcut.write_bytes(("@echo off\r\nsetlocal DisableDelayedExpansion\r\nchcp 65001 >nul\r\n" + command +
+                                  "\r\nif errorlevel 1 pause\r\n").encode("utf-8"))
+        else:
+            shortcut = desktop / "HV Studio - Recovery.command"
+            shortcut.write_text("#!/bin/sh\nexec " + shlex.join([str(python), str(safe / "recovery.py")]) + "\n", encoding="utf-8")
+            shortcut.chmod(0o755)
+    except OSError:
+        pass
+
+
+def configure(here, port, create_shortcut=True):
     home = os.environ.get("CLONE_STUDIO_HOME")
     if not home:
         return None
@@ -103,17 +122,12 @@ def configure(here, port):
             shutil.copy2(src, scratch)
             scratch.replace(target)
     write_json(safe / "config.json", {"app": str(here), "python": str(python), "home": str(home), "port": int(port)})
-    desktop = _desktop()
-    if desktop.is_dir() and os.environ.get("CLONE_STUDIO_RECOVERY_NO_SHORTCUT") != "1":
+    if create_shortcut and os.environ.get("CLONE_STUDIO_RECOVERY_NO_SHORTCUT") != "1":
+        # Tạo lối tắt Desktop trên luồng nền riêng để macOS TCC không bao giờ treo luồng cập nhật OTA
         if os.name == "nt":
-            shortcut = desktop / "HV Studio - Recovery.cmd"
-            command = f'"{python}" "{safe / "recovery.py"}"'.replace("%", "%%")
-            shortcut.write_bytes(("@echo off\r\nsetlocal DisableDelayedExpansion\r\nchcp 65001 >nul\r\n" + command +
-                                  "\r\nif errorlevel 1 pause\r\n").encode("utf-8"))
+            _write_desktop_shortcut(python, safe)
         else:
-            shortcut = desktop / "HV Studio - Recovery.command"
-            shortcut.write_text("#!/bin/sh\nexec " + shlex.join([str(python), str(safe / "recovery.py")]) + "\n", encoding="utf-8")
-            shortcut.chmod(0o755)
+            threading.Thread(target=_write_desktop_shortcut, args=(python, safe), daemon=True).start()
     return safe, python
 
 

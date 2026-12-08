@@ -352,7 +352,7 @@ def start_update(restart, port=None):
             info=check_update()
             if (port is not None and info.get('source') in ('repo','feed') and info.get('can_update')
                     and recovery.supported(HERE)):
-                safe,python=recovery.configure(HERE,port)
+                safe,python=recovery.configure(HERE,port,create_shortcut=False)
                 token=secrets.token_urlsafe(24)
                 (safe/'update-request').write_text(token,encoding='ascii')
                 progress('restarting','Đang chuyển sang bộ cập nhật độc lập…')
