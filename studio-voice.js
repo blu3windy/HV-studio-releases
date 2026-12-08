@@ -1,5 +1,5 @@
 /* HV Studio Pro — Thư viện giọng đọc AI 3 ngôn ngữ, 1-click install, nhân bản giọng */
-let studioVoices=[],studioPacks=[],voiceLangs=[],voiceSamples={},voiceActiveLang="vi",voiceRefresh=null,voicePoll=0,voiceSampleRequest=0;
+let studioVoices=[],studioPacks=[],voiceLangs=[],voiceSamples={},voiceActiveLang="vi",voiceRefresh=null,voicePoll=0,voiceSampleRequest=0,lipsyncState=null,lipsyncPoll=0;
 function isDefaultVoiceSample(txt){
   const t=(txt||"").trim();
   return !t||Object.values(voiceSamples).some(s=>s.trim()===t)
@@ -51,6 +51,80 @@ async function triggerModelDownload(model,name){
     if(result.error)throw new Error(result.error);
     await refreshVoiceLibrary()
   }catch(e){label.textContent="Không cài được "+name+": "+e.message}
+}
+function renderLipsyncPack(){
+  const host=$("#lipsyncPackBox");if(!host)return;
+  if(!lipsyncState){host.replaceChildren();return}
+  const st=lipsyncState,compat=st.compat||{},inst=st.install||{};
+  const box=document.createElement("div"),row=document.createElement("div");
+  box.className="voice-pack";box.dataset.ready=String(!!st.ready);row.className="row";
+  box.append(
+    voiceElement("b",(st.ready?"✓ ":"⚡ ")+"👄 Lip-sync GPU · ByteDance LatentSync 1.5"),
+    voiceElement("small","Khớp khẩu hình môi/răng người nói theo giọng Chatterbox/TTS mới (~8.2 GB cài đặt · ~3.7 GB VRAM khi chạy · cần NVIDIA CUDA)")
+  );
+  if(compat.badge){
+    const checks=(compat.checks||[]).map(c=>`${c.ok?"✔":"!"} ${c.detail||c.label}`).join(" · ");
+    const hwLine=voiceElement("small",compat.badge+(checks?" — "+checks:""));
+    hwLine.style.color=compat.level==="block"?"var(--bad,#ff6b81)":(compat.level==="warn"?"var(--warn,#ffb454)":"var(--ok,#35d49a)");
+    box.appendChild(hwLine)
+  }
+  if(compat.warning){
+    const w=voiceElement("div","⚠ "+compat.warning);
+    w.className="voice-warn "+(compat.level||"warn");
+    box.appendChild(w)
+  }
+  if(st.ready){
+    const stTxt=(st.warm?"🔥 GPU Worker đang giữ ấm · ":"")+"Đã cài sẵn tại "+(st.tools_dir||"TOOLS/lipsync");
+    row.append(voiceElement("small",stTxt));
+    const openLink=voiceElement("a","👄 Mở công cụ Lip-sync ↗");
+    openLink.href="/tach?k=lipsync";openLink.target="_blank";openLink.rel="noopener";
+    openLink.style.fontWeight="600";
+    row.append(openLink);
+    if(st.warm){
+      row.append(voiceButton("🧹 Nhả VRAM",async()=>{
+        try{await api("/api/lipsync/unload",{});await refreshLipsyncPack()}
+        catch(e){$("#voiceLibraryStatus").textContent="Lỗi nhả VRAM: "+e.message}
+      }))
+    }
+  }else if(inst.state==="installing"){
+    const pct=inst.percent||2;
+    row.append(voiceElement("small","⏳ Đang cài "+pct+"% · "+(inst.stage||"Đang chuẩn bị…")));
+    const bar=document.createElement("div"),fill=document.createElement("i");
+    bar.className="voice-pbar";fill.style.width=pct+"%";bar.appendChild(fill);box.appendChild(bar)
+  }else{
+    const btn=voiceButton(inst.state==="error"?"↻ Thử cài lại Lip-sync":"⬇ Cài Lip-sync 1-click (~8.2 GB)",()=>triggerLipsyncInstall(),"pri");
+    btn.disabled=compat.level==="block";
+    row.append(btn);
+    const guideLink=voiceElement("a","Xem cấu hình chi tiết ↗");
+    guideLink.href="/tach?k=lipsync";guideLink.target="_blank";guideLink.rel="noopener";
+    row.append(guideLink);
+    if(inst.error)row.append(voiceElement("small","⚠ "+inst.error))
+  }
+  box.appendChild(row);
+  host.replaceChildren(box)
+}
+async function triggerLipsyncInstall(){
+  const compat=lipsyncState?.compat||{};
+  if(compat.level==="block"){$("#voiceLibraryStatus").textContent="⚠ "+(compat.warning||"Máy chưa đạt chuẩn GPU NVIDIA.");return}
+  if(compat.level==="warn"&&compat.warning&&!confirm("⚠ Cảnh báo cấu hình máy:\n\n"+compat.warning+"\n\nBạn vẫn muốn cài đặt Lip-sync (~8.2 GB)?"))return;
+  $("#voiceLibraryStatus").textContent="Đang bắt đầu cài Lip-sync GPU (LatentSync 1.5)…";
+  try{
+    const r=await api("/api/lipsync/install",{});
+    if(r.error)throw new Error(r.error);
+    await refreshLipsyncPack()
+  }catch(e){$("#voiceLibraryStatus").textContent="Không cài được Lip-sync: "+e.message}
+}
+async function refreshLipsyncPack(){
+  clearTimeout(lipsyncPoll);
+  try{
+    const r=await fetch("/api/lipsync/status",{cache:"no-store"});
+    if(!r.ok)return;
+    lipsyncState=await r.json();
+    renderLipsyncPack();
+    if(lipsyncState?.install?.state==="installing"){
+      lipsyncPoll=setTimeout(refreshLipsyncPack,2000)
+    }
+  }catch{}
 }
 function renderVoicePacks(){
   const host=$("#voicePacks");if(!host)return;
@@ -181,6 +255,7 @@ function refreshVoiceLibrary(){
         $("#voiceSampleText").value=voiceSamples[voiceActiveLang]||result.sample
       }
       renderVoicePacks();
+      refreshLipsyncPack();
       renderVoiceCards();
       if(P?.voice)api("/api/voices/warmup",{voice:P.voice}).catch(()=>{});
       if(studioVoices.some(v=>v.state==="downloading")||studioPacks.some(p=>p.state==="downloading"||p.warming)){

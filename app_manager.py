@@ -1,3 +1,5 @@
+# Copyright (c) 2026 blu3windy (https://github.com/blu3windy) — Proprietary Software. All Rights Reserved.
+# Unauthorized copying, modification, rebranding, redistribution, or license bypass is strictly prohibited.
 """Per-machine media folders and the app updater: Git (fast-forward only) for a clone, a web feed (updater.py) for an installed app."""
 import argparse
 import json

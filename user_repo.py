@@ -1,3 +1,5 @@
+# Copyright (c) 2026 blu3windy (https://github.com/blu3windy) — Proprietary Software. All Rights Reserved.
+# Unauthorized copying, modification, rebranding, redistribution, or license bypass is strictly prohibited.
 """Bản cài là một repo Git: người dùng tự sửa, tạo nhánh tuỳ ý; "Cập nhật" kéo nhánh phát hành về ghép vào nhánh đang mở.
 
 Cập nhật: tự lưu (commit) chỗ đang sửa → fetch origin/app → merge → kiểm app còn chạy được → cài thư viện nếu đổi.

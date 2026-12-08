@@ -39,14 +39,14 @@ chrome.tabs={query:async()=>{try{return await window.studioExt('tabs.query')}cat
  if(!message||message.type!=='MUSEFLOW_GENERATE')return window.studioExt('tabs.send',{tabId,message},30000);
  /* Tạo ảnh/video có thể mất vài phút: tab Muse tự chạy (STUDIO_START), trang này hỏi thăm từng 2,5 giây (STUDIO_POLL) nên service worker của Chrome có bị tắt giữa chừng cũng không mất kết quả. */
  const st=await window.studioExt('tabs.send',{tabId,message:{type:'STUDIO_START',message}},30000);
- if(!st||!st.started)throw Error('Tab Muse chưa nhận lệnh: tải lại tab muse.ai (và tiện ích 26Flow ở chrome://extensions) rồi chạy lại.');
+ if(!st||!st.started)throw Error('Tab Muse chưa sẵn sàng nhận lệnh. Kiểm tra cửa sổ Chrome Muse đã mở đúng khung chat muse.ai và đã đăng nhập chưa, rồi bấm Thử lại.');
  let bad=0;
  for(;;){
   await new Promise(r=>setTimeout(r,2500));
   let r;try{r=await window.studioExt('tabs.send',{tabId,message:{type:'STUDIO_POLL',requestId:message.requestId}},30000);bad=0}catch(e){if(++bad>=6)throw e;continue}
   if(r&&r.visible!==undefined){window.studioMuseHidden=!r.visible;if(!r.visible&&Date.now()-(window.studioShowAt||0)>20000){window.studioShowAt=Date.now();window.studioExt('showMuse',{tabId}).catch(()=>{})}}
   if(r&&r.state==='done'){window.studioMuseHidden=false;return r.value}
-  if(!r||r.state==='unknown')throw Error('Tab Muse đã tải lại hoặc đóng giữa chừng nên mất lượt này. Giữ nguyên tab muse.ai rồi chạy lại node này.');
+  if(!r||r.state==='unknown')throw Error('Cửa sổ Chrome Muse vừa tải lại hoặc bị đóng giữa chừng. Mở lại Chrome Muse (giữ mở trong lúc tạo) rồi bấm Thử lại.');
  }
 },onUpdated:{addListener(){}},onCreated:{addListener(){}}};
 chrome.scripting={executeScript:async options=>window.studioExt('scripting.inject',{tabId:options.target.tabId})};

@@ -101,7 +101,7 @@ async function home() {
    <button class="big rec" id="c1" type="button"><span class="tagrec">Bắt đầu từ đây</span><span class="ico">🎬</span><b>Làm theo video mẫu</b><span>Chọn 1 video quảng cáo mẫu. Tool tự ghép clip của mình vào đúng nhịp.</span><span class="n" id="n1"></span></button>
    <button class="big" id="c2" type="button"><span class="ico">🎞️</span><b>Làm từ clip của mình</b><span>Chọn vài clip hoặc ảnh. Tool nối lại thành 1 video dọc.</span><span class="n" id="n2"></span></button>
    <button class="big" id="c3" type="button"><span class="ico">📁</span><b>Video đã làm</b><span>Xem lại, sửa tiếp hoặc tải về.</span><span class="n" id="n3"></span></button>
-   <button class="big" id="c4" type="button"><span class="ico">◩</span><b>Tách nền / tách chữ</b><span>Kéo video hoặc ảnh vào: giữ người bỏ nền, hoặc xóa chữ chèn. Kết quả tự vào kho clip.</span></button>
+   <button class="big" id="c4" type="button"><span class="ico">◩</span><b>Tách nền · Chữ · Lip&#8209;sync</b><span>Giữ người bỏ nền, xóa chữ chèn, hoặc khớp khẩu hình môi theo giọng AI (Chatterbox / TTS).</span></button>
   </div>`;
   $("#c1").onclick = pickRef; $("#c2").onclick = pickClips; $("#c3").onclick = myVideos; $("#c4").onclick = () => location.href = "/tach";
   homeInfo($("#c1")).catch(fail);

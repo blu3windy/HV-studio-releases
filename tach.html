@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Tách · HV Studio</title>
+<title>Tách &amp; Lip-sync · HV Studio</title>
 <link rel="icon" type="image/png" href="/ui-assets/hv-icon.png">
 <link rel="shortcut icon" href="/favicon.ico">
 <script>try{const t=localStorage.getItem("cs_theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <link rel="stylesheet" href="/easy.css?v=3">
 <style>
-.tabs{display:flex;gap:10px;margin:0 0 16px}
-.tabs button{flex:1;max-width:320px;text-align:left;border:2px solid var(--line);background:var(--card);border-radius:16px;padding:14px 16px;color:var(--text)}
-.tabs button b{display:block;font-size:18px;margin-bottom:2px}
-.tabs button span{color:var(--mute);font-size:14px}
+.tabs{display:flex;gap:10px;margin:0 0 16px;flex-wrap:wrap}
+.tabs button{flex:1;min-width:210px;text-align:left;border:2px solid var(--line);background:var(--card);border-radius:16px;padding:14px 16px;color:var(--text);cursor:pointer}
+.tabs button b{display:block;font-size:17px;margin-bottom:3px}
+.tabs button span{color:var(--mute);font-size:13px;line-height:1.4;display:block}
 .tabs button.on{border-color:var(--acc);background:var(--card2)}
 .drop.dragging{border-color:var(--acc)}
 .checker{background-color:#e9e9ef;background-image:linear-gradient(45deg,#c8c8d2 25%,transparent 25%),linear-gradient(-45deg,#c8c8d2 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#c8c8d2 75%),linear-gradient(-45deg,transparent 75%,#c8c8d2 75%);background-size:20px 20px;background-position:0 0,0 10px,10px -10px,-10px 0}
@@ -20,6 +20,36 @@
 .erpair .checker video,.erpair .checker img{background:transparent}
 .erpair .checker{border-radius:10px}
 .saved{color:var(--ok);font-weight:600}
+.ls-card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px 18px;margin-bottom:14px}
+.ls-card h2{margin:0 0 8px;font-size:16px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ls-steps{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:10px}
+.ls-step{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:12px}
+.ls-step>b{display:block;font-size:14px;margin-bottom:5px}
+.ls-step p{margin:0;font-size:12.5px;color:var(--mute);line-height:1.55}
+.ls-step p b{color:var(--text);font-weight:600}
+.ls-badge{display:inline-flex;align-items:center;gap:5px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:600}
+.ls-badge.ok{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+.ls-badge.warn{background:color-mix(in srgb,#f59e0b 18%,transparent);color:#f59e0b}
+.ls-badge.block{background:color-mix(in srgb,#ef4444 18%,transparent);color:#f87171}
+.ls-hw-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:10px 0}
+.ls-hw-row{display:flex;gap:8px;align-items:flex-start;padding:9px 11px;border-radius:10px;border:1px solid var(--line);background:var(--card2);font-size:12.5px}
+.ls-hw-row i{font-style:normal;font-weight:700;width:18px;flex:none;text-align:center}
+.ls-hw-row.ok i{color:var(--ok)}.ls-hw-row.no i{color:#f59e0b}
+.ls-hw-row small{display:block;color:var(--mute);margin-top:2px;line-height:1.4}
+.ls-packs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.ls-pack{border:1px solid var(--line);border-radius:12px;padding:12px 14px;background:var(--card2);display:grid;gap:6px;align-content:start}
+.ls-pack b{font-size:14px}
+.ls-pack small{font-size:12px;color:var(--mute);line-height:1.45}
+.ls-pbar{height:7px;border-radius:999px;background:var(--line);overflow:hidden;margin-top:4px}
+.ls-pbar i{display:block;height:100%;background:var(--acc);transition:width .25s}
+.ls-form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:10px}
+.ls-slot{border:1.5px dashed var(--line);border-radius:12px;padding:13px;background:var(--card2);display:grid;gap:8px}
+.ls-slot input[type="text"],.ls-opts input,.ls-opts select{width:100%;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:var(--card);color:var(--text);font:inherit;font-size:13px;box-sizing:border-box}
+.ls-opts{display:flex;gap:10px;flex-wrap:wrap;align-items:flex-end;margin-top:12px}
+.ls-opts label{display:grid;gap:4px;font-size:12.5px;color:var(--mute)}
+.ls-opts label input{width:92px}
+.ls-opts label select{min-width:255px;width:auto}
+@media(max-width:740px){.ls-steps,.ls-hw-grid,.ls-packs,.ls-form-grid{grid-template-columns:1fr}}
 </style>
 </head>
 <body>
@@ -30,16 +60,81 @@
   <a class="adv" href="/pro">Nâng cao</a>
 </header>
 <main id="app">
-  <h1>◩ Tách</h1>
-  <p class="sub">Kéo video hoặc ảnh vào là tool tự làm. Kết quả tự lưu vào kho clip của sản phẩm đang chọn để dùng lại. File gốc giữ nguyên.</p>
+  <h1>◩ Tách &amp; Khớp khẩu hình AI</h1>
+  <p class="sub">Tách nền người, xóa chữ chèn, hoặc khớp khẩu hình bác sĩ/người dẫn theo lời thoại mới. File gốc giữ nguyên.</p>
   <div class="tabs" role="tablist">
-    <button type="button" data-k="bg" role="tab"><b>👤 Tách nền</b><span>Giữ người, bỏ nền phía sau. Ra video/ảnh trong suốt để chồng lên cảnh.</span></button>
+    <button type="button" data-k="bg" role="tab"><b>👤 Tách nền</b><span>Giữ người, bỏ nền phía sau (RVM Pro). Ra video trong suốt để chồng lên cảnh.</span></button>
     <button type="button" data-k="text" role="tab"><b>🧽 Tách chữ</b><span>Tìm chữ chèn trên video/ảnh và xóa đi.</span></button>
+    <button type="button" data-k="lipsync" role="tab"><b>👄 Khớp khẩu hình (Lip-sync)</b><span>Đổi cử động môi/răng khớp thoại Chatterbox/TTS mới. Chạy TRƯỚC rồi mới Tách nền.</span></button>
   </div>
-  <div class="drop" id="drop"><button class="btn pri" type="button" id="pick">➕ Chọn video hoặc ảnh</button>
-    <p class="note">hoặc kéo thả vào đây, thả nhiều file cũng được</p><p class="note" id="upMsg"></p></div>
-  <p class="note" id="modeNote" style="margin:0 0 12px"></p>
-  <div class="list" id="list"></div>
+
+  <!-- Khu vực Tách nền / Tách chữ -->
+  <div id="eraseSection">
+    <div class="drop" id="drop"><button class="btn pri" type="button" id="pick">➕ Chọn video hoặc ảnh</button>
+      <p class="note">hoặc kéo thả vào đây, thả nhiều file cũng được</p><p class="note" id="upMsg"></p></div>
+    <p class="note" id="modeNote" style="margin:0 0 12px"></p>
+    <div class="list" id="list"></div>
+  </div>
+
+  <!-- Khu vực Khớp khẩu hình (Lip-sync) + Giải thích Chatterbox & Lip-sync + Check cấu hình + Cài 1-click -->
+  <div id="lipsyncSection" hidden>
+    <section class="ls-card">
+      <h2>💡 Chatterbox &amp; Lip-sync dùng để làm gì?</h2>
+      <div class="ls-steps">
+        <div class="ls-step">
+          <b>1. 🎙 Chatterbox AI · Tạo &amp; Nhái giọng</b>
+          <p>Biến kịch bản mới thành giọng nói tự nhiên có hơi thở/cảm xúc (Anh, Tây Ban Nha…) hoặc <b>nhái đúng chất giọng thật</b> của bác sĩ/người dẫn từ đoạn mẫu 3–8 giây — chạy offline trên máy, không tốn tiền token.</p>
+        </div>
+        <div class="ls-step">
+          <b>2. 👄 Lip-sync AI · Khớp khẩu hình</b>
+          <p>Ghép lời thoại mới vừa tạo vào clip MP4 gốc của bác sĩ/người dẫn. AI (<b>LatentSync 1.5</b>) chỉ vẽ lại cử động môi &amp; răng cho khớp tiếng — giữ trọn khuôn mặt, râu và ánh sáng, không bị mờ bệt miệng.</p>
+        </div>
+        <div class="ls-step">
+          <b>3. 👤 Tách nền RVM Pro (khuyên làm sau cùng)</b>
+          <p><b>Quy trình chuẩn:</b> luôn chạy <b>Lip-sync trên clip MP4 gốc TRƯỚC</b> rồi bấm nút <b>«Đẩy sang Tách nền luôn»</b> ở kết quả để viền mặt/miệng sạch tuyệt đối khi ghép lên video quảng cáo.</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="ls-card">
+      <h2>⚙ Kiểm tra cấu hình máy &amp; Cài đặt 1-Click <span id="lsCompatBadge" class="ls-badge ok">Đang kiểm tra…</span><button type="button" class="btn sm" id="lsRefreshHw" style="margin-left:auto">🔄 Kiểm tra lại</button></h2>
+      <div id="lsCompatWarn" class="note" style="color:#f59e0b;margin:4px 0 8px" hidden></div>
+      <div id="lsHwGrid" class="ls-hw-grid"></div>
+      <div id="lsPacks" class="ls-packs"></div>
+    </section>
+
+    <section class="ls-card" id="lsRunCard">
+      <h2>👄 Khớp khẩu hình video mới</h2>
+      <p class="note" style="margin:0 0 8px">Chọn clip người nói gốc (chưa tách nền) + file lời thoại mới (từ Chatterbox/TTS). Nếu audio dài hơn video, AI tự nối mượt vòng lặp để khớp trọn câu.</p>
+      <div class="ls-form-grid">
+        <div class="ls-slot">
+          <b>1. Video người nói gốc (MP4 / MOV)</b>
+          <div class="row"><button type="button" class="btn sm pri" id="lsPickVideo">📂 Chọn file video</button><span class="note" id="lsVideoMeta">Chưa chọn</span></div>
+          <input type="text" id="lsVideoPath" placeholder="Hoặc dán trực tiếp đường dẫn file MP4 trên máy…">
+        </div>
+        <div class="ls-slot">
+          <b>2. Audio lời thoại mới (WAV / MP3 / M4A)</b>
+          <div class="row"><button type="button" class="btn sm pri" id="lsPickAudio">🎙 Chọn file audio</button><span class="note" id="lsAudioMeta">Chưa chọn</span></div>
+          <input type="text" id="lsAudioPath" placeholder="Hoặc dán đường dẫn file thoại Chatterbox / TTS…">
+        </div>
+      </div>
+      <div class="ls-opts">
+        <label>Cắt từ giây<input type="number" id="lsStart" min="0" step="0.5" value="0" placeholder="0"></label>
+        <label>Độ dài (s)<input type="number" id="lsDur" min="0" step="0.5" placeholder="Theo audio"></label>
+        <label>Chất lượng &amp; tốc độ
+          <select id="lsSteps">
+            <option value="20" selected>Chuẩn sắc nét (20 bước · ~50s/4s)</option>
+            <option value="15">Nhanh hơn (15 bước · ~38s/4s)</option>
+            <option value="25">Rất nét (25 bước · ~65s/4s)</option>
+          </select>
+        </label>
+        <button type="button" class="btn pri" id="lsRunBtn" style="margin-left:auto">👄 Bắt đầu khớp khẩu hình (GPU)</button>
+      </div>
+      <p class="note" id="lsRunStatus" style="margin:8px 0 0"></p>
+    </section>
+
+    <div class="list" id="lsJobsList"></div>
+  </div>
 </main>
 <div class="toast" id="toast" role="status" hidden></div>
 <script src="/tach.js"></script>

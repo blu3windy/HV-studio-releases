@@ -1,40 +1,58 @@
-/* "Dựng lại cảnh bằng AI": một hộp, một nút. Dùng chung cho trang đơn giản (easy.js) và trang Nâng cao.
-   Bên dưới vẫn là đường cũ: AI trên máy viết prompt vào flow → canvas 26Flow (chạy ẩn) đẩy sang Muse → file về Studio.
-   Người dùng chỉ: bấm Bắt đầu → duyệt ảnh 1 lần → bấm "Dùng cho cảnh này".
+/* "Dựng lại cảnh bằng AI": một hộp, bảng 3 đèn xanh tự kiểm tra, một nút chạy.
+   Dùng chung cho trang đơn giản (easy.js) và trang Nâng cao (/pro).
+   Người dùng chỉ cần: đủ 3 đèn xanh (Proxy US -> Mở Chrome Muse đăng nhập -> Hồ sơ sản phẩm) -> Bắt đầu -> Duyệt ảnh -> Dùng video.
    StudioAI.open({project, product, scenes:[chỉ số], beforeStart(), onJobs(), apply(scene{a,b}, outputId), applied(), setup(), advanced()}) */
 window.StudioAI = (() => {
   const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
   const sleep = ms => new Promise(ok => setTimeout(ok, ms));
-  const STEPS = ["AI xem cảnh mẫu và viết yêu cầu", "Muse vẽ ảnh", "Bạn duyệt ảnh", "Muse tạo video", "Chọn video cho cảnh"];
+  const STEPS = ["Chuẩn bị yêu cầu từ cảnh mẫu", "Muse vẽ ảnh", "Bạn duyệt ảnh", "Muse tạo video", "Chọn video cho cảnh"];
   const css = document.createElement("style");
   css.textContent = `
 #saiRoot{position:fixed;inset:0;z-index:9000;background:#05060ccc;display:flex;align-items:center;justify-content:center;padding:16px;color:#eef0fa;font:14px/1.45 system-ui,"Segoe UI",sans-serif}
 #saiRoot.sai-off{left:-300vw;right:300vw;pointer-events:none}
-#saiRoot .sai-box{width:min(640px,100%);max-height:100%;display:flex;flex-direction:column;background:#161826;border:1px solid #33364d;border-radius:16px;box-shadow:0 24px 70px #000a;overflow:hidden;outline:0}
+#saiRoot .sai-box{width:min(660px,100%);max-height:100%;display:flex;flex-direction:column;background:#161826;border:1px solid #33364d;border-radius:16px;box-shadow:0 24px 70px #000a;overflow:hidden;outline:0}
 #saiRoot.sai-detail .sai-box{width:min(1500px,100%);height:100%}
 #saiRoot header{display:flex;gap:12px;align-items:center;padding:14px 18px;border-bottom:1px solid #2a2d42}
 #saiRoot header h3{margin:0;font-size:18px;flex:1;color:inherit}
 #saiRoot .sai-body{padding:16px 18px;overflow:auto;flex:0 1 auto}
 #saiRoot.sai-detail .sai-body{flex:none;max-height:34%}
-#saiRoot button,#saiRoot select,#saiRoot textarea{font:inherit;color:#eef0fa;background:#232639;border:1px solid #3a3e58;border-radius:9px}
-#saiRoot button{padding:8px 13px;cursor:pointer}
+#saiRoot button,#saiRoot select,#saiRoot textarea,#saiRoot input{font:inherit;color:#eef0fa;background:#232639;border:1px solid #3a3e58;border-radius:9px}
+#saiRoot input{padding:7px 10px}
+#saiRoot button{padding:7px 12px;cursor:pointer}
+#saiRoot button:hover:not(:disabled){border-color:#7c5cff}
 #saiRoot button:disabled{opacity:.45;cursor:default}
 #saiRoot button.sai-main{display:block;width:100%;padding:13px;border:0;font-weight:700;font-size:16px;background:linear-gradient(90deg,#7c5cff,#22b8e8);color:#fff}
-#saiRoot button.sai-link{background:none;border:0;padding:4px 0;color:#9fb4ff;text-decoration:underline}
+#saiRoot button.sai-pri{background:#5d46e8;border-color:#7c5cff;color:#fff;font-weight:600}
+#saiRoot button.sai-link{background:none;border:0;padding:4px 0;color:#9fb4ff;text-decoration:underline;font-size:13px}
 #saiRoot textarea{width:100%;box-sizing:border-box;padding:10px;resize:vertical}
 #saiRoot select{padding:5px 8px}
-#saiRoot .sai-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:10px}
-#saiRoot .sai-note{color:#a9adc6;font-size:13px;margin:8px 0}
-#saiRoot .sai-warn{border:1px solid #b9812f;background:#3a2c14;border-radius:10px;padding:11px 13px;margin:0 0 12px}
-#saiRoot .sai-frames{display:flex;gap:8px;margin-bottom:12px}
-#saiRoot .sai-frames img{height:150px;border-radius:9px;background:#000}
+#saiRoot .sai-row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:8px}
+#saiRoot .sai-note{color:#a9adc6;font-size:13px;margin:7px 0}
+#saiRoot .sai-warn{border:1px solid #b9812f;background:#3a2c14;border-radius:10px;padding:11px 13px;margin:0 0 12px;font-size:13px;line-height:1.5}
+#saiRoot .sai-checks{display:grid;gap:8px;margin:0 0 14px}
+#saiRoot .sai-chk{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:11px;border:1px solid #2e324a;background:#1c1f31;font-size:13px}
+#saiRoot .sai-chk.ok{border-color:#1f7a4d;background:#10291d}
+#saiRoot .sai-chk.wait{border-color:#8a6220;background:#2a2212}
+#saiRoot .sai-chk-dot{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;flex:none;font-size:12px;font-weight:700;margin-top:1px}
+#saiRoot .sai-chk.ok .sai-chk-dot{background:#1f7a4d;color:#fff}
+#saiRoot .sai-chk.wait .sai-chk-dot{background:#8a6220;color:#fff}
+#saiRoot .sai-chk-body{flex:1;min-width:0}
+#saiRoot .sai-chk-title{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#saiRoot .sai-chk-title b{font-size:13px}
+#saiRoot .sai-chk-desc{color:#c0c4dc;font-size:12px;margin-top:3px;line-height:1.45;overflow-wrap:anywhere}
+#saiRoot .sai-proxy-inline{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+#saiRoot .sai-proxy-inline input{flex:1;min-width:200px;font-size:12px;font-family:ui-monospace,monospace}
+#saiRoot .sai-adv{margin-top:10px;border:1px solid #2a2d42;border-radius:10px;padding:8px 11px;background:#1a1c2b;font-size:13px}
+#saiRoot .sai-adv summary{cursor:pointer;color:#a9adc6;font-size:12px}
+#saiRoot .sai-frames{display:flex;gap:8px;margin-bottom:12px;overflow-x:auto}
+#saiRoot .sai-frames img{height:132px;border-radius:9px;background:#000}
 #saiRoot ol{list-style:none;margin:0 0 6px;padding:0}
 #saiRoot li{display:flex;gap:10px;align-items:center;padding:6px 0;color:#8489a6}
 #saiRoot li i{font-style:normal;width:24px;height:24px;border-radius:50%;display:grid;place-items:center;border:1px solid #454a68;flex:none}
 #saiRoot li.on{color:#fff;font-weight:650}#saiRoot li.on i{border-color:#7c5cff;background:#7c5cff}
 #saiRoot li.done{color:#c9cde2}#saiRoot li.done i{background:#1f7a4d;border-color:#1f7a4d}
 #saiRoot [hidden]{display:none}
-#saiOld figure video,#saiOld figure img{aspect-ratio:auto;height:210px}
+#saiOld figure video,#saiOld figure img{aspect-ratio:auto;height:190px}
 #saiRoot .sai-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px;margin:0 0 12px}
 #saiRoot figure{margin:0;display:flex;flex-direction:column;gap:6px}
 #saiRoot figure img,#saiRoot figure video{width:100%;aspect-ratio:9/16;object-fit:contain;background:#000;border-radius:10px}
@@ -47,7 +65,7 @@ window.StudioAI = (() => {
 #saiChip{position:fixed;right:16px;bottom:16px;z-index:8999;padding:11px 16px;border-radius:999px;border:0;background:#7c5cff;color:#fff;font:600 14px system-ui;box-shadow:0 8px 26px #0008;cursor:pointer}`;
   document.head.append(css);
 
-  let run = null, root, body, chip, timer;
+  let run = null, root, body, chip, timer, setupPoll;
 
   async function request(path, data) {
     const url = data ? path : path + (path.includes("?") ? "&" : "?") + "product=" + encodeURIComponent(run.o.product);
@@ -63,6 +81,8 @@ window.StudioAI = (() => {
   const busy = () => run && ["writing", "images", "videos", "redo"].includes(run.phase);
   const stepOf = () => ({ writing: 0, images: 1, redo: 1, review: 2, videos: 3, done: 4 })[run.phase] ?? run.step ?? 0;
 
+  function stopSetupPoll() { clearInterval(setupPoll); setupPoll = null; }
+
   function mount() {
     root = document.createElement("div"); root.id = "saiRoot";
     root.innerHTML = `<div class="sai-box" role="dialog" aria-modal="true" aria-label="Dựng lại cảnh bằng AI" tabindex="-1"><header><h3></h3><button type="button" data-sai="hide" aria-label="Đóng">✕</button></header><div class="sai-body"></div><div id="saiCanvas"></div></div>`;
@@ -77,7 +97,7 @@ window.StudioAI = (() => {
     if (run && (busy() || run.phase === "review")) { root.classList.add("sai-off"); root.classList.remove("sai-detail"); paintChip() }
     else close();
   }
-  function close() { clearInterval(timer); root?.remove(); chip?.remove(); document.getElementById("saiZoom")?.remove(); root = null; run = null }
+  function close() { stopSetupPoll(); clearInterval(timer); root?.remove(); chip?.remove(); document.getElementById("saiZoom")?.remove(); root = null; run = null }
   function paintChip() {
     if (!root || !root.classList.contains("sai-off")) return;
     chip.hidden = false;
@@ -85,6 +105,7 @@ window.StudioAI = (() => {
   }
   function phase(name, extra = {}) {
     if (!run) return;
+    if (name !== "setup") stopSetupPoll();
     run.step = stepOf(); Object.assign(run, { phase: name, since: Date.now(), msg: "" }, extra);
     if (name === "done" || name === "error") clearInterval(timer);
     paint(); paintChip();
@@ -95,7 +116,7 @@ window.StudioAI = (() => {
     return `<ol>${STEPS.map((s, i) => `<li class="${run.phase !== "error" && i === now ? "on" : i < now ? "done" : ""}"><i>${i < now ? "✓" : i + 1}</i>${s}</li>`).join("")}</ol>`;
   }
   const detailLink = () => run.frame ? `<button type="button" class="sai-link" data-sai="detail">${root.classList.contains("sai-detail") ? "Ẩn chi tiết kỹ thuật" : "Xem chi tiết kỹ thuật (flow)"}</button>` : "";
-  function outputsHtml(scenes, label, pickOne) {   // pickOne=false: cảnh chỉ có 1 kết quả thì không cần nút riêng (đã có nút lớn bên dưới)
+  function outputsHtml(scenes, label, pickOne) {
     const rows = scenes.filter(s => s.ai?.outputs?.length);
     return rows.map(s => `${scenes.length > 1 ? `<p><b>Cảnh ${s.i + 1}</b></p>` : label}<div class="sai-grid">${s.ai.outputs.map(o => `<figure>${o.img ? `<img src="${esc(o.thumb)}" alt="Ảnh AI">` : `<video src="/media/${esc(o.id)}.mp4" poster="${esc(o.thumb)}" controls muted loop playsinline preload="metadata"></video>`}
       ${pickOne || s.ai.outputs.length > 1 ? `<button type="button" data-sai="use" data-scene="${s.i}" data-id="${esc(o.id)}" ${o.using ? "disabled" : ""}>${o.using ? "✔ Đang dùng" : o.img ? "Dùng ảnh này" : "Dùng video này"}</button>` : ""}</figure>`).join("")}</div>`).join("");
@@ -104,7 +125,7 @@ window.StudioAI = (() => {
 
   function paint() {
     if (!root || !run) return;
-    root.querySelector("h3").textContent = "✨ Dựng lại " + title() + " bằng AI";
+    root.querySelector("h3").textContent = "✨ Dựng lại " + title() + " bằng AI (Muse)";
     root.querySelector("header button").textContent = busy() || run.phase === "review" ? "Ẩn (vẫn chạy)" : "✕";
     const p = run.phase;
     if (p === "setup") return paintSetup();
@@ -119,13 +140,12 @@ window.StudioAI = (() => {
         <div class="sai-row"><button type="button" data-sai="again">↻ Tạo video khác từ ảnh này</button><button type="button" data-sai="restart">Viết lại từ đầu</button><span style="flex:1"></span>${detailLink()}</div>`;
     } else if (p === "error") {
       body.innerHTML = `${steps()}<div class="sai-warn">⚠ ${esc(run.error)}</div><button type="button" class="sai-main" data-sai="retry">↻ Thử lại từ chỗ đang dở</button>
-        <div class="sai-row"><button type="button" data-sai="restart">Làm lại từ đầu</button><span style="flex:1"></span>${detailLink()}</div>`;
+        <div class="sai-row"><button type="button" data-sai="launch-muse">🚀 Mở / kiểm tra cửa sổ Muse</button><button type="button" data-sai="restart">Làm lại từ đầu</button><span style="flex:1"></span>${detailLink()}</div>`;
     } else {
-      body.innerHTML = `${steps()}<p class="sai-note" id="saiMsg"></p><div class="sai-row"><button type="button" data-sai="stop">■ Dừng</button><span style="flex:1"></span>${detailLink()}</div>
-        <p class="sai-note">Bạn làm việc khác được. Giữ tab này và cửa sổ muse.ai mở, đừng thu nhỏ cửa sổ Muse.</p>`;
+      body.innerHTML = `${steps()}<p class="sai-note" id="saiMsg"></p><div class="sai-row"><button type="button" data-sai="show-muse">🪟 Xem cửa sổ Muse</button><button type="button" data-sai="stop">■ Dừng</button><span style="flex:1"></span>${detailLink()}</div>
+        <p class="sai-note">Bạn làm việc khác được. Giữ tab này và cửa sổ Chrome Muse mở (đừng đóng hay thu nhỏ cửa sổ Muse).</p>`;
       tick();
     }
-    // nút vừa bấm bị vẽ lại thì đưa tiêu điểm về hộp, để phím Esc vẫn ăn
     if (!root.classList.contains("sai-off") && !root.contains(document.activeElement)) root.querySelector(".sai-box").focus();
   }
 
@@ -136,40 +156,152 @@ window.StudioAI = (() => {
     if (run.phase !== "writing" && win?.studioNodeStates) {
       const kind = run.phase === "videos" ? "video" : "image", all = win.studioNodeStates().filter(n => n.id.includes("_" + kind));
       text = `Đã xong ${all.filter(n => n.ready && n.status !== "error").length}/${all.length} ${kind === "video" ? "video (mỗi video khoảng 3–5 phút)" : "ảnh (khoảng 1 phút)"}`;
-      if (win.studioMuseHidden) text = "⚠ Cửa sổ Muse đang bị che hoặc thu nhỏ. Đưa tab muse.ai ra trước để chạy tiếp.";
+      if (win.studioMuseHidden) text = "⚠ Cửa sổ Muse đang bị che hoặc thu nhỏ. Bấm «Xem cửa sổ Muse» để chạy tiếp.";
     }
     el.textContent = `${text} · ${clock}`;
+  }
+
+  function renderChecklist(mine) {
+    if (run !== mine || mine.phase !== "setup") return;
+    const box = body.querySelector("#saiChecks");
+    if (!box) return;
+    const m = mine.museStatus || {};
+    const cfg = m.config || {}, ip = m.ip || {}, sess = m.session || {};
+    const hasExt = Boolean(document.documentElement.dataset.studioMuse);
+    const useExtFallback = !cfg.has_proxy && hasExt;
+
+    // Đèn 1: Proxy US & IP Guard
+    const step1Ok = useExtFallback || Boolean(cfg.has_proxy && (ip.ok || (m.chrome_running && sess.signedIn)));
+    const showProxyEdit = mine.editProxy || !cfg.has_proxy || (cfg.has_proxy && ip.error && !ip.ok);
+    const step1Desc = useExtFallback
+      ? "Đang dùng tiện ích Chrome 26Flow (cách cũ)."
+      : ip.ok
+        ? `IP ${ip.ip} (${ip.country}${ip.country_name ? " · " + ip.country_name : ""}) · Proxy ${cfg.proxy_masked}`
+        : ip.error
+          ? `Lỗi Proxy: ${ip.error}`
+          : cfg.has_proxy
+            ? `Đã lưu ${cfg.proxy_masked}${mine.checkingIp ? " · Đang kiểm tra IP…" : " · Bấm «Kiểm tra IP» để xác nhận"}`
+            : "Dán Proxy HTTP/HTTPS US (dạng host:port:user:pass) để mở Chrome Muse riêng, không dính IP Việt Nam.";
+
+    // Đèn 2: Chrome Muse & Đăng nhập muse.ai
+    const step2Ok = useExtFallback || Boolean(m.chrome_running && m.muse_tabs > 0 && sess.signedIn);
+    let step2Desc = "";
+    if (useExtFallback) {
+      step2Desc = "Đảm bảo tab muse.ai đã đăng nhập trong cùng Chrome này.";
+    } else if (step2Ok) {
+      step2Desc = "Đã mở Chrome Muse & đã đăng nhập muse.ai — sẵn sàng tạo ảnh và video.";
+    } else if (m.chrome_running && m.muse_tabs > 0) {
+      step2Desc = sess.needsChatPage
+        ? "Đã thấy tab muse.ai nhưng chưa ở giao diện chat. Hãy bấm vào khung chat (nơi có ô gõ tin nhắn) — Studio sẽ tự nhận sau 2 giây."
+        : "Đã mở Chrome Muse — hãy đăng nhập tài khoản muse.ai trong cửa sổ vừa mở. Đăng nhập xong đèn này sẽ tự chuyển xanh!";
+    } else if (cfg.has_proxy) {
+      step2Desc = m.browser_found === false
+        ? "Chưa tìm thấy Google Chrome / Edge trên máy. Vào Cài đặt → Muse để chỉ đường dẫn trình duyệt."
+        : "Bấm nút bên dưới để mở cửa sổ Chrome Muse riêng rồi đăng nhập muse.ai (chỉ cần đăng nhập 1 lần).";
+    } else {
+      step2Desc = "Hoàn tất Bước 1 (lưu Proxy US) trước để mở Chrome Muse an toàn.";
+    }
+
+    // Đèn 3: Hồ sơ sản phẩm & ảnh bao bì
+    const prod = mine.prodReady || { loading: true };
+    const step3Ok = Boolean(prod.ready);
+    const step3Desc = prod.loading
+      ? "Đang kiểm tra hồ sơ sản phẩm…"
+      : step3Ok
+        ? "Đã có mô tả sản phẩm và ảnh bao bì thật cho Muse tham chiếu."
+        : (prod.why || "Cần điền mô tả ngắn + chọn ít nhất 1 ảnh bao bì sản phẩm để Muse vẽ đúng hàng.");
+
+    box.innerHTML = `
+      <div class="sai-chk ${step1Ok ? "ok" : "wait"}">
+        <span class="sai-chk-dot">${step1Ok ? "✓" : "1"}</span>
+        <div class="sai-chk-body">
+          <div class="sai-chk-title"><b>1. Proxy US &amp; bảo vệ IP</b>${cfg.has_proxy && !showProxyEdit ? `<button type="button" class="sai-link" data-sai="toggle-proxy" style="margin-left:auto">Đổi proxy</button>` : ""}</div>
+          <div class="sai-chk-desc">${esc(step1Desc)}</div>
+          ${showProxyEdit ? `<div class="sai-proxy-inline"><input id="saiProxyInput" type="text" placeholder="host:port:user:pass hoặc http://user:pass@host:port" autocomplete="off" spellcheck="false"><button type="button" class="sai-pri" data-sai="save-proxy">Lưu &amp; kiểm tra</button>${cfg.has_proxy ? `<button type="button" data-sai="toggle-proxy">Hủy</button>` : ""}</div><div id="saiProxyErr" class="sai-chk-desc" style="color:#ff8a8a"></div>` : (!ip.ok && cfg.has_proxy && !mine.checkingIp ? `<div class="sai-row"><button type="button" data-sai="check-ip">🛡 Kiểm tra IP Proxy</button></div>` : "")}
+        </div>
+      </div>
+      <div class="sai-chk ${step2Ok ? "ok" : "wait"}">
+        <span class="sai-chk-dot">${step2Ok ? "✓" : "2"}</span>
+        <div class="sai-chk-body">
+          <div class="sai-chk-title"><b>2. Cửa sổ Chrome Muse &amp; đăng nhập muse.ai</b></div>
+          <div class="sai-chk-desc">${esc(step2Desc)}</div>
+          ${!step2Ok && !useExtFallback ? `<div class="sai-row">${cfg.has_proxy ? `<button type="button" class="sai-pri" data-sai="launch-muse">${m.chrome_running ? "🪟 Đưa cửa sổ Muse ra trước" : "🚀 Mở Chrome Muse để đăng nhập"}</button><button type="button" data-sai="recheck-muse">🔄 Kiểm tra lại</button>` : ""}<button type="button" data-sai="open-muse-settings">⚙ Cài đặt Muse</button></div>` : ""}
+        </div>
+      </div>
+      <div class="sai-chk ${step3Ok ? "ok" : "wait"}">
+        <span class="sai-chk-dot">${step3Ok ? "✓" : "3"}</span>
+        <div class="sai-chk-body">
+          <div class="sai-chk-title"><b>3. Hồ sơ &amp; ảnh bao bì sản phẩm</b></div>
+          <div class="sai-chk-desc">${esc(step3Desc)}</div>
+          ${!step3Ok && !prod.loading && mine.o.setup ? `<div class="sai-row"><button type="button" class="sai-pri" data-sai="setup">📦 Khai báo sản phẩm &amp; ảnh bao bì</button></div>` : ""}
+        </div>
+      </div>`;
+
+    const allOk = step1Ok && step2Ok && step3Ok;
+    const startBtn = body.querySelector('[data-sai="start"]');
+    if (startBtn) startBtn.disabled = !allOk;
+    const hint = body.querySelector("#saiReadyHint");
+    if (hint) {
+      if (allOk) {
+        hint.textContent = "Đủ 3 đèn xanh — bấm «Bắt đầu»! Mất khoảng 3–5 phút mỗi cảnh, bạn chỉ cần duyệt ảnh 1 lần.";
+      } else {
+        const missing = [];
+        if (!step1Ok) missing.push("Bước 1 (Proxy US)");
+        if (!step2Ok) missing.push("Bước 2 (đăng nhập muse.ai)");
+        if (!step3Ok) missing.push("Bước 3 (hồ sơ sản phẩm)");
+        hint.textContent = "Hoàn tất " + missing.join(" + ") + " ở trên là nút «Bắt đầu» sẽ sáng ngay.";
+      }
+    }
+
+    // Tự động dò lại trạng thái đăng nhập muse.ai mỗi 3 giây khi Chrome Muse đã mở mà chưa xanh đèn 2
+    if (!step2Ok && cfg.has_proxy && !setupPoll) {
+      setupPoll = setInterval(() => {
+        if (run !== mine || mine.phase !== "setup" || root.classList.contains("sai-off")) return stopSetupPoll();
+        refreshMuseStatus(mine, false);
+      }, 3000);
+    } else if (step2Ok) {
+      stopSetupPoll();
+    }
+  }
+
+  async function refreshMuseStatus(mine, checkIp = false) {
+    if (checkIp) { mine.checkingIp = true; renderChecklist(mine); }
+    try {
+      const st = await fetch("/api/muse/browser/status" + (checkIp ? "?check_ip=1" : ""), { cache: "no-store" }).then(r => r.json());
+      if (run !== mine || mine.phase !== "setup") return;
+      mine.museStatus = st;
+      mine.checkingIp = false;
+      renderChecklist(mine);
+      // Nếu đã lưu proxy nhưng server mới khởi động lại chưa kiểm tra IP lần nào -> tự kiểm tra 1 lần
+      if (!checkIp && !mine.autoIpChecked && st?.config?.has_proxy && !st?.ip?.ok && !st?.ip?.ts) {
+        mine.autoIpChecked = true;
+        refreshMuseStatus(mine, true);
+      }
+    } catch (e) {
+      mine.checkingIp = false;
+    }
   }
 
   async function paintSetup() {
     const mine = run;
     if (body.dataset.run === String(mine.id) && body.querySelector("#saiNotes")) return;
     body.dataset.run = mine.id;
-    body.innerHTML = `<div id="saiWarn"></div><div class="sai-frames" id="saiFrames"></div><div id="saiOld"></div>
-      <label for="saiNotes">Muốn khác video mẫu chỗ nào? <span class="sai-note">(để trống cũng được)</span></label>
-      <textarea id="saiNotes" rows="3" placeholder="Ví dụ: người dẫn là nữ bác sĩ, cầm tuýp kem gần máy quay"></textarea>
-      <div class="sai-row"><span class="sai-note">Cách soạn prompt:</span><select id="saiAgent"><option value="template">Mẫu có sẵn của Studio</option></select><button type="button" data-sai="refresh-agents">Dò lại AI</button></div>
-      <div id="saiAgentStatus" class="sai-note" role="status"></div>
-      <div class="sai-row"><button type="button" class="sai-main" data-sai="start" disabled>✨ Bắt đầu</button></div>
-      <p class="sai-note">Mất khoảng 5 phút mỗi cảnh. Bạn chỉ cần duyệt ảnh 1 lần rồi chọn video.</p>
-      <div class="sai-row">${mine.o.switchScope ? `<button type="button" class="sai-link" data-sai="scope">${esc(mine.o.switchLabel)}</button>` : ""}<span style="flex:1"></span>${mine.o.advanced ? '<button type="button" class="sai-link" data-sai="advanced">Cách thủ công (tự dán lệnh cho Muse)</button>' : ""}</div>`;
+    body.innerHTML = `<div id="saiChecks" class="sai-checks"></div><div id="saiWarn"></div><div class="sai-frames" id="saiFrames"></div><div id="saiOld"></div>
+      <label for="saiNotes">Muốn khác video mẫu chỗ nào? <span class="sai-note">(bỏ trống để bám sát cảnh mẫu)</span></label>
+      <textarea id="saiNotes" rows="2" placeholder="Ví dụ: người dẫn là nữ 28 tuổi, cầm tuýp sản phẩm gần máy quay, ánh sáng phòng tắm tự nhiên"></textarea>
+      <div class="sai-row"><button type="button" class="sai-main" data-sai="start" disabled>✨ Bắt đầu dựng cảnh</button></div>
+      <p id="saiReadyHint" class="sai-note">Đang kiểm tra kết nối Muse…</p>
+      <details class="sai-adv" id="saiAdvBox"><summary id="saiAdvSummary">Tùy chọn nâng cao · Soạn prompt: Mẫu có sẵn của Studio</summary>
+        <div class="sai-row"><span class="sai-note">AI soạn prompt:</span><select id="saiAgent"><option value="template">Mẫu có sẵn của Studio (nhanh, không cần cài thêm)</option></select><button type="button" data-sai="refresh-agents">Dò lại AI</button></div>
+        <div id="saiAgentStatus" class="sai-note" role="status"></div>
+        <div class="sai-row">${mine.o.switchScope ? `<button type="button" class="sai-link" data-sai="scope">${esc(mine.o.switchLabel)}</button>` : ""}<span style="flex:1"></span><a href="/huong-dan#muse" target="_blank" rel="noopener" style="color:#9fb4ff;font-size:12px">📖 Hướng dẫn Muse</a>${mine.o.advanced ? ' · <button type="button" class="sai-link" data-sai="advanced">Cách thủ công (tự dán lệnh)</button>' : ""}</div>
+      </details>`;
     body.querySelector("#saiNotes").value = mine.notes || "";
     const warn = (html) => { if (run === mine) body.querySelector("#saiWarn")?.insertAdjacentHTML("beforeend", `<div class="sai-warn">${html}</div>`) };
-    let ok = true;
-    let directMuse = null;
-    try { directMuse = await fetch("/api/muse/browser/status", { cache: "no-store" }).then(r => r.json()); } catch (e) { }
-    const directReady = Boolean(directMuse?.ok && directMuse.config?.enabled && directMuse.config?.has_proxy);
-    if (directReady) {
-      const ipTxt = directMuse.ip?.ok ? `IP ${directMuse.ip.ip} (${directMuse.ip.country})` : "IP Guard sẽ kiểm tra trước khi gửi";
-      if (directMuse.chrome_running && directMuse.muse_tabs > 0) {
-        body.querySelector("#saiWarn")?.insertAdjacentHTML("beforeend", `<div style="border:1px solid #1f7a4d;background:#102b1e;border-radius:10px;padding:9px 12px;margin:0 0 12px;font-size:12px">✔ <b>Kết nối thẳng Chrome Muse (không cần Extension)</b> · ${esc(ipTxt)} · ${directMuse.muse_tabs} tab muse.ai đang mở.</div>`);
-      } else {
-        body.querySelector("#saiWarn")?.insertAdjacentHTML("beforeend", `<div style="border:1px solid #35588a;background:#132136;border-radius:10px;padding:10px 12px;margin:0 0 12px;font-size:12px"><b>🌐 Chrome Muse (Proxy US · không cần Extension)</b> đã cấu hình sẵn (${esc(directMuse.config.proxy_masked)}).<br>Nếu lần đầu chưa đăng nhập muse.ai, bấm mở cửa sổ Chrome Muse để đăng nhập 1 lần:<div class="sai-row"><button type="button" data-sai="launch-muse">🚀 Mở Chrome Muse (Proxy US)</button><button type="button" data-sai="open-muse-settings">⚙ Cài đặt Proxy</button></div></div>`);
-      }
-    } else if (!document.documentElement.dataset.studioMuse) {
-      ok = false;
-      warn(`<b>Chưa cấu hình trình duyệt Muse (Proxy US).</b><br>Vào <b>Cài đặt → Muse</b> để dán Proxy US rồi bấm mở Chrome Muse (không cần cài Extension).<div class="sai-row"><button type="button" data-sai="open-muse-settings">⚙ Cài đặt Muse &amp; Proxy</button></div>`);
-    }
+
+    renderChecklist(mine);
+    refreshMuseStatus(mine, false);
+
     try {
       const v = await view(); if (run !== mine || mine.phase !== "setup") return;
       mine.times = mine.o.scenes.map(i => ({ a: v.scenes[i].a, b: v.scenes[i].b }));
@@ -177,9 +309,8 @@ window.StudioAI = (() => {
       body.querySelector("#saiOld").innerHTML = outputsHtml(old, '<p><b>Kết quả đã tạo trước đó</b> — dùng luôn, hoặc bấm Bắt đầu để tạo mới.</p>', true);
       if (old.some(s => s.ai?.outputs?.length)) body.querySelector("#saiFrames").hidden = true;
       if (mine.o.scenes.length === 1) request(`/api/easy/ai-frames?name=${encodeURIComponent(mine.o.project)}&slot=${mine.o.scenes[0]}`).then(r => { if (run === mine) body.querySelector("#saiFrames")?.replaceChildren(...r.frames.map(u => Object.assign(new Image(), { src: u, alt: "Khung hình cảnh mẫu" }))) }).catch(() => { });
-      const ready = await request("/api/easy/ai-ready");
-      if (!ready.ready) { ok = false; warn(`<b>Chưa khai báo sản phẩm cho AI.</b><br>${esc(ready.why)}${mine.o.setup ? '<div class="sai-row"><button type="button" data-sai="setup">Khai báo sản phẩm</button></div>' : ""}`) }
-      body.querySelector('[data-sai="start"]').disabled = !ok;
+      mine.prodReady = await request("/api/easy/ai-ready");
+      renderChecklist(mine);
       await refreshAgents(mine);
     } catch (e) { warn(esc(e.message)) }
   }
@@ -195,8 +326,11 @@ window.StudioAI = (() => {
       const pick = body.querySelector("#saiAgent");
       let saved = pick.value;
       if (!force) try { saved = localStorage.getItem("studioAiAgent") || saved } catch (e) { }
-      pick.replaceChildren(new Option("Mẫu có sẵn của Studio", "template"), ...agents.filter(a => a.state === "ready").map(a => new Option(a.label, a.id)));
+      pick.replaceChildren(new Option("Mẫu có sẵn của Studio (nhanh, không cần cài thêm)", "template"), ...agents.filter(a => a.state === "ready").map(a => new Option(a.label, a.id)));
       if ([...pick.options].some(o => o.value === saved)) pick.value = saved;
+      const sum = body.querySelector("#saiAdvSummary");
+      if (sum) sum.textContent = "Tùy chọn nâng cao · Soạn prompt: " + (pick.selectedOptions[0]?.textContent.split(" (")[0] || "Mẫu có sẵn");
+      pick.onchange = () => { if (sum) sum.textContent = "Tùy chọn nâng cao · Soạn prompt: " + (pick.selectedOptions[0]?.textContent.split(" (")[0] || "Mẫu có sẵn"); };
       info.replaceChildren();
       for (const a of agents.filter(a => a.state !== "ready" && (a.id !== "antigravity" || a.state !== "missing"))) {
         const row = document.createElement("div");
@@ -208,7 +342,7 @@ window.StudioAI = (() => {
           if (a.install) link.dataset.install = "1";
           row.append(link);
         }
-        if (a.app_get) {   // người dùng tự cài app như mọi app thường; cài xong bấm "Dò lại AI"
+        if (a.app_get) {
           const app = document.createElement("a");
           app.href = a.app_get; app.target = "_blank"; app.rel = "noopener"; app.textContent = "Cài app " + a.app_name;
           row.append(app);
@@ -216,11 +350,10 @@ window.StudioAI = (() => {
         info.append(row);
       }
     } catch (e) {
-      info.textContent = "Không kiểm tra được AI trên máy. Thử bấm Dò lại.";
+      info.textContent = "Không kiểm tra được AI ngoài. Cứ dùng Mẫu có sẵn của Studio là chạy được ngay.";
     } finally { button.disabled = false; }
   }
 
-  // Mở cửa sổ đăng nhập (hoặc cài rồi đăng nhập), hỏi lại tới khi AI đó sẵn sàng thì chọn luôn.
   async function connectAgent(mine, id, install) {
     const here = () => !!root && run === mine && mine.phase === "setup";
     const say = text => { const info = here() && body.querySelector("#saiAgentStatus"); if (info) info.insertAdjacentHTML("afterbegin", `<div class="sai-warn">${esc(text)}</div>`) };
@@ -238,10 +371,14 @@ window.StudioAI = (() => {
 
   function friendly(message) {
     const m = String(message || "");
-    if (/chưa nối|26Flow/i.test(m)) return "Trang này mất kết nối với tiện ích 26Flow. Tải lại trang (F5) bằng Chrome đã cài tiện ích rồi thử lại.";
-    if (/did not confirm|not ready|not visible|upload control/i.test(m)) return "Muse không nhận được lệnh. Mở cửa sổ muse.ai cho hiện trên màn hình (không thu nhỏ) rồi bấm Thử lại.";
-    if (/log ?in|sign ?in/i.test(m)) return "muse.ai đang chưa đăng nhập trong Chrome này. Đăng nhập rồi bấm Thử lại.";
-    return m || "Muse dừng giữa chừng.";
+    if (/insufficient.*credit|out of credit|额度不足|积分不足/i.test(m)) return "Tài khoản muse.ai đã hết credit/token tạo ảnh hoặc video. Hãy kiểm tra tài khoản Muse rồi bấm Thử lại.";
+    if (/log ?in|sign ?in|đăng nhập/i.test(m)) return "Tài khoản muse.ai đang chưa đăng nhập. Bấm «Mở / kiểm tra cửa sổ Muse» để đăng nhập rồi bấm «Thử lại».";
+    if (/chat is not ready|message box is not visible|not visible|upload control/i.test(m)) return "Chưa thấy khung chat trên tab muse.ai. Bấm «Mở / kiểm tra cửa sổ Muse», mở đúng giao diện chat (có ô nhập tin nhắn, không thu nhỏ cửa sổ) rồi bấm «Thử lại».";
+    if (/did not confirm|did not accept/i.test(m)) return "Muse chưa xác nhận nhận lệnh hoặc ảnh đính kèm. Đưa cửa sổ Chrome Muse ra trước màn hình rồi bấm «Thử lại».";
+    if (/returned a (video|image)|MEDIA_TYPE_MISMATCH/i.test(m)) return "Muse vừa trả nhầm loại ảnh/video. Đưa khung chat Muse về chế độ mặc định rồi bấm «Thử lại».";
+    if (/could not generate|SCENE_REFUSED/i.test(m)) return "Muse từ chối tạo cảnh này do chính sách nội dung. Bấm «Làm lại từ đầu» và sửa nhẹ mô tả (tránh từ nhạy cảm/y tế) rồi chạy lại.";
+    if (/chưa nối|26Flow/i.test(m)) return "Mất kết nối với cửa sổ Chrome Muse. Bấm «Mở / kiểm tra cửa sổ Muse» để kết nối lại rồi bấm «Thử lại».";
+    return m || "Muse dừng giữa chừng. Kiểm tra cửa sổ Chrome Muse rồi bấm «Thử lại».";
   }
 
   async function canvas() {
@@ -257,15 +394,13 @@ window.StudioAI = (() => {
       const win = frame.contentWindow;
       if (win?.studioLoaded) {
         const prepare = win.studioPrepareRun;
-        // mỗi lần canvas tạo việc mới, trang đang mở phải nhận lại mã việc kẻo lần lưu sau ghi đè mất
         win.studioPrepareRun = async (...args) => { try { await mine.o.beforeJobs?.() } catch (e) { } const done = await prepare(...args); if (done) { try { await mine.o.onJobs?.() } catch (e) { } } else mine.prepareError = win.document.getElementById("runStatus")?.textContent; return done };
         return win;
       }
     }
-    throw Error("Không mở được flow. Tải lại trang rồi thử lại.");
+    throw Error("Không mở được quy trình tạo cảnh. Tải lại trang rồi thử lại.");
   }
 
-  // mỗi lượt chạy có số riêng: bấm Dừng/Thử lại thì lượt cũ tự thoát, không chạy chồng
   function begin() {
     const mine = run, turn = mine.turn = (mine.turn || 0) + 1;
     mine.prepareError = ""; clearInterval(timer); timer = setInterval(tick, 1000);
@@ -277,7 +412,7 @@ window.StudioAI = (() => {
     const mine = run, alive = begin();
     try {
       if (from === "writing") {
-        phase("writing", { msg: "Đang lưu dự án…" });
+        phase("writing", { msg: "Đang chuẩn bị yêu cầu từ cảnh mẫu…" });
         await mine.o.beforeStart?.();
         const r = await request("/api/easy/ai-plan", { name: mine.o.project, slots: mine.o.scenes, notes: mine.notes, agent: mine.agent });
         mine.scope = r.scope; mine.frame?.remove(); mine.frame = null;
@@ -290,7 +425,7 @@ window.StudioAI = (() => {
         mine.planned = true; from = "images";
       }
       if (from === "images") {
-        phase("images", { msg: "Đang mở Muse…" });
+        phase("images", { msg: "Đang gửi yêu cầu vẽ ảnh sang Muse…" });
         const win = await canvas(); if (!alive()) return;
         if (win.studioVideosMissing()) {
           const r = await win.studioAutoRun("generateImage"); if (!alive()) return;
@@ -302,7 +437,7 @@ window.StudioAI = (() => {
         from = "videos";
       }
       if (from === "videos") {
-        phase("videos", { msg: "Đang gửi sang Muse…" });
+        phase("videos", { msg: "Đang gửi yêu cầu tạo video sang Muse…" });
         const win = await canvas(); if (!alive()) return;
         const r = await win.studioAutoRun(); if (!alive()) return;
         if (!r.ok) throw Error(friendly(mine.prepareError || r.message));
@@ -317,15 +452,15 @@ window.StudioAI = (() => {
         phase("done", { results: scenes });
       }
     } catch (e) {
-      if (alive()) phase("error", { error: e.message, resume: resumePoint() });
+      if (alive()) phase("error", { error: friendly(e.message), resume: resumePoint() });
     }
   }
 
   function stop() {
     const win = run.frame?.contentWindow, button = win?.document?.getElementById("runBtn"), resume = run.phase === "redo" ? "images" : resumePoint();
     run.turn++;
-    if (button && /dừng/i.test(button.textContent)) button.click();       // đang tạo: báo canvas ngắt
-    else if (run.phase !== "writing") { run.frame?.remove(); run.frame = null }   // chưa kịp chạy: bỏ canvas để nó không tự chạy tiếp
+    if (button && /dừng/i.test(button.textContent)) button.click();
+    else if (run.phase !== "writing") { run.frame?.remove(); run.frame = null }
     phase("error", { error: "Bạn đã dừng.", resume });
   }
 
@@ -341,15 +476,58 @@ window.StudioAI = (() => {
     if (what === "zoom") { const z = document.createElement("div"); z.id = "saiZoom"; z.innerHTML = `<img src="${esc(button.src)}" alt="">`; z.onclick = () => z.remove(); return document.body.append(z) }
     if (what === "detail") { root.classList.toggle("sai-detail"); return paint() }
     if (what === "copyurl") { navigator.clipboard.writeText(location.href).catch(() => { }); button.textContent = "✔ Đã chép"; return }
-    if (what === "open-muse-settings") { close(); if (typeof openStudioSettings === "function") openStudioSettings("muse"); return }
+    if (what === "open-muse-settings") {
+      close();
+      if (typeof openStudioSettings === "function") openStudioSettings("muse");
+      else location.href = "/pro#muse";
+      return;
+    }
+    if (what === "toggle-proxy") { run.editProxy = !run.editProxy; return renderChecklist(run); }
+    if (what === "save-proxy") {
+      const inp = body.querySelector("#saiProxyInput"), errEl = body.querySelector("#saiProxyErr");
+      const val = (inp?.value || "").trim();
+      if (!val) { if (errEl) errEl.textContent = "Hãy dán địa chỉ Proxy US (VD: 12.34.56.78:8080:user:pass)."; inp?.focus(); return; }
+      button.disabled = true; button.textContent = "⏳ Đang kiểm tra IP…";
+      if (errEl) errEl.textContent = "";
+      try {
+        const res = await fetch("/api/muse/browser/config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ proxy: val }) }).then(r => r.json());
+        if (!res.ok) throw Error(res.error || "Không lưu được Proxy.");
+        run.editProxy = false;
+        await refreshMuseStatus(run, true);
+      } catch (e) {
+        if (errEl) errEl.textContent = "⚠ " + e.message;
+        button.disabled = false; button.textContent = "Lưu & kiểm tra";
+      }
+      return;
+    }
+    if (what === "check-ip") {
+      button.disabled = true; button.textContent = "⏳ Đang kiểm tra IP…";
+      await refreshMuseStatus(run, true);
+      return;
+    }
+    if (what === "recheck-muse") {
+      button.disabled = true; button.textContent = "⏳ Đang kiểm tra…";
+      await refreshMuseStatus(run, false);
+      return;
+    }
+    if (what === "show-muse") {
+      fetch("/api/muse/bridge", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ op: "showMuse", args: {} }) }).catch(() => { });
+      return;
+    }
     if (what === "launch-muse") {
+      const oldLabel = button.textContent;
       button.disabled = true; button.textContent = "⏳ Đang kiểm tra IP & mở Chrome Muse…";
       try {
         const res = await fetch("/api/muse/browser/launch", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }).then(r => r.json());
         if (!res.ok) throw Error(res.error || "Không mở được Chrome Muse.");
-        button.textContent = `✔ Đã mở (IP ${res.ip?.ip || ""} · ${res.ip?.country || ""})`;
+        if (run.phase === "setup") {
+          await refreshMuseStatus(run, false);
+        } else {
+          button.textContent = `✔ Đã mở (IP ${res.ip?.ip || ""} · ${res.ip?.country || ""})`;
+          setTimeout(() => { button.disabled = false; button.textContent = oldLabel; }, 2000);
+        }
       } catch (e) {
-        button.disabled = false; button.textContent = "🚀 Mở Chrome Muse (Proxy US)";
+        button.disabled = false; button.textContent = oldLabel;
         body.querySelector("#saiWarn")?.insertAdjacentHTML("beforeend", `<div class="sai-warn">⚠ ${esc(e.message)}</div>`);
       }
       return;
@@ -381,7 +559,7 @@ window.StudioAI = (() => {
     }
     if (what === "again") {
       try { const win = await canvas(); win.studioDropVideos(); return pipeline("videos") }
-      catch (e) { return phase("error", { error: e.message, resume: "images" }) }
+      catch (e) { return phase("error", { error: friendly(e.message), resume: "images" }) }
     }
     if (what === "use" || what === "useall") {
       button.disabled = true;
@@ -394,7 +572,7 @@ window.StudioAI = (() => {
   }
 
   window.addEventListener("beforeunload", e => { if (busy()) { e.preventDefault(); e.returnValue = "" } });
-  window.addEventListener("message", async e => {   // nút "Lưu flow" trong phần chi tiết
+  window.addEventListener("message", async e => {
     if (!run?.frame || e.source !== run.frame.contentWindow || e.data?.type !== "studio26flow" || e.data.action !== "save") return;
     try { await request("/api/ai/flow/save", { project: e.data.project, scope: e.data.scope, flow: e.data.flow }) } catch (er) { alert(er.message) }
   });
@@ -408,7 +586,7 @@ window.StudioAI = (() => {
         return;
       }
       if (run) close();
-      mount(); run = { o, phase: "setup", id: ++seq * 100, times: [], notes: "", since: Date.now() }; show();
+      mount(); run = { o, phase: "setup", id: ++seq * 100, times: [], notes: "", since: Date.now(), editProxy: false, autoIpChecked: false }; show();
     }
   };
 })();

@@ -58,9 +58,12 @@ def parse_proxy(raw: str) -> dict:
         s = m_md.group(1).strip() + ":" + m_md.group(2).strip()
     if "://" in s:
         u = urllib.parse.urlparse(s)
+        scheme = (u.scheme or "http").lower()
+        if scheme not in ("http", "https"):
+            raise ValueError("Hiện chỉ hỗ trợ Proxy HTTP/HTTPS (dạng host:port:user:pass hoặc http://user:pass@host:port). Không dùng proxy SOCKS5.")
         return {
             "raw": s,
-            "scheme": (u.scheme or "http").lower(),
+            "scheme": scheme,
             "host": u.hostname or "",
             "port": int(u.port or 0),
             "user": urllib.parse.unquote(u.username or ""),
@@ -68,11 +71,17 @@ def parse_proxy(raw: str) -> dict:
         }
     parts = s.split(":")
     if len(parts) == 2:
-        host, port = parts[0].strip(), int(parts[1].strip())
-        return {"raw": s, "scheme": "http", "host": host, "port": port, "user": "", "password": ""}
+        try:
+            port = int(parts[1].strip())
+        except ValueError:
+            raise ValueError("Cổng (port) của proxy phải là số. Ví dụ: 12.34.56.78:8080:user:pass")
+        return {"raw": s, "scheme": "http", "host": parts[0].strip(), "port": port, "user": "", "password": ""}
     if len(parts) >= 4:
         host = parts[0].strip()
-        port = int(parts[1].strip())
+        try:
+            port = int(parts[1].strip())
+        except ValueError:
+            raise ValueError("Cổng (port) của proxy phải là số. Ví dụ: 12.34.56.78:8080:user:pass")
         user = parts[2].strip()
         password = ":".join(parts[3:]).strip()
         return {"raw": s, "scheme": "http", "host": host, "port": port, "user": user, "password": password}
@@ -162,11 +171,22 @@ def public_config(cfg: dict = None) -> dict:
 def find_chrome(override: str = "") -> str:
     if override and Path(override).is_file():
         return override
+    pf = Path(os.environ.get("PROGRAMFILES", r"C:\Program Files"))
+    pf86 = Path(os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)"))
+    lad = Path(os.environ.get("LOCALAPPDATA", ""))
     candidates = [
-        Path(os.environ.get("PROGRAMFILES", r"C:\Program Files")) / "Google/Chrome/Application/chrome.exe",
-        Path(os.environ.get("PROGRAMFILES(X86)", r"C:\Program Files (x86)")) / "Google/Chrome/Application/chrome.exe",
-        Path(os.environ.get("LOCALAPPDATA", "")) / "Google/Chrome/Application/chrome.exe",
+        pf / "Google/Chrome/Application/chrome.exe",
+        pf86 / "Google/Chrome/Application/chrome.exe",
+        lad / "Google/Chrome/Application/chrome.exe",
+        # Fallback Edge / Brave (Edge có sẵn trên 100% máy Windows, dùng chung nhân Chromium + CDP)
+        pf86 / "Microsoft/Edge/Application/msedge.exe",
+        pf / "Microsoft/Edge/Application/msedge.exe",
+        pf / "BraveSoftware/Brave-Browser/Application/brave.exe",
+        lad / "BraveSoftware/Brave-Browser/Application/brave.exe",
         Path("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"),
+        Path.home() / "Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+        Path("/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"),
+        Path("/Applications/Brave Browser.app/Contents/MacOS/Brave Browser"),
         Path("/usr/bin/google-chrome"),
         Path("/usr/bin/chromium"),
     ]
@@ -411,11 +431,13 @@ def launch_muse_chrome(open_url: str = None) -> dict:
         tabs = muse_tabs(c["cdp_port"])
         if not tabs and (open_url or c["muse_url"]):
             open_tab(open_url or c["muse_url"], c["cdp_port"])
+        elif tabs:
+            activate_tab(tabs[0]["id"], c["cdp_port"])
         return {"ok": True, "already_running": True, "ip": guard, "cdp_port": c["cdp_port"]}
 
     chrome = find_chrome(c["chrome_path"])
     if not chrome:
-        raise RuntimeError("Không tìm thấy Google Chrome trên máy. Vui lòng chỉ định đường dẫn chrome.exe trong Cài đặt → Muse.")
+        raise RuntimeError("Không tìm thấy Google Chrome hoặc Microsoft Edge trên máy. Cài Google Chrome hoặc chỉ định đường dẫn trong Cài đặt → Muse.")
 
     PROFILE_DIR.mkdir(parents=True, exist_ok=True)
     target_url = open_url or c["muse_url"] or DEFAULT_MUSE_URL
@@ -703,14 +725,17 @@ def status_summary(check_ip: bool = False) -> dict:
     tabs = muse_tabs(c["cdp_port"]) if running else []
     ip_info = verify_ip_guard(force=True) if check_ip else dict(_LAST_IP_CHECK)
     session = None
-    if running and tabs and ip_info.get("ok"):
+    # Luôn kiểm tra phiên đăng nhập nếu Chrome Muse đang mở tab muse.ai (kể cả sau khi restart server chưa check IP lại)
+    if running and tabs:
         try:
             session = send_to_muse(tabs[0]["id"], {"type": "MUSEFLOW_CHECK_SESSION"}, c["cdp_port"])
         except Exception as e:
             session = {"ok": False, "signedIn": False, "error": str(e)}
+    pub = public_config(c)
     return {
         "ok": True,
-        "config": public_config(c),
+        "config": pub,
+        "browser_found": bool(pub.get("chrome_path")),
         "chrome_running": running,
         "muse_tabs": len(tabs),
         "ip": ip_info,

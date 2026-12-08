@@ -1,22 +1,25 @@
-/* HV Studio - mục TÁCH (/tach): tách nền (giữ người, nền trong suốt) và tách chữ (xóa chữ chèn) cho video/ảnh.
-   Dùng chung hàng đợi của text_erase.py qua /api/easy/erase*. Kết quả tự vào kho clip của sản phẩm đang chọn. */
+/* HV Studio - mục TÁCH & KHỚP KHẨU HÌNH (/tach):
+   1) Tách nền (RVM Pro)  2) Tách chữ  3) Khớp khẩu hình Lip-sync (LatentSync 1.5 GPU + Check cấu hình + Cài 1-click Chatterbox & Lip-sync). */
 "use strict";
 const $ = (s, r = document) => r.querySelector(s);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const lsGet = k => { try { return localStorage.getItem(k) || "" } catch (e) { return "" } };
 const lsSet = (k, v) => { try { localStorage.setItem(k, v) } catch (e) { } };
 const TYPES = [".mp4", ".mov", ".mkv", ".m4v", ".webm", ".jpg", ".jpeg", ".png", ".webp"];
-const IMAGE = /\.(jpe?g|png|webp)$/i;
-const st = { kind: new URLSearchParams(location.search).get("k") === "text" ? "text" : lsGet("tachKind") || "bg", product: "", products: [], timer: null };
+const VID_TYPES = [".mp4", ".mov", ".mkv", ".m4v", ".webm"];
+const AUD_TYPES = [".wav", ".mp3", ".m4a", ".ogg", ".flac", ".aac"];
+const urlKind = new URLSearchParams(location.search).get("k");
+const initKind = ["bg", "text", "lipsync"].includes(urlKind) ? urlKind : (["bg", "text", "lipsync"].includes(lsGet("tachKind")) ? lsGet("tachKind") : "bg");
+const st = { kind: initKind, product: "", products: [], timer: null, lsTimer: null, lsStatus: null, voicesData: null };
 const NOTE = {
   bg: d => d.bg ? `✓ Tách nền studio (${d.bgEngine || "RVM"}) chạy trên máy, không cần mạng — giữ tóc/ngón tay mịn và tự khử viền ám màu.` : "Máy này chưa có bộ tách nền (thiếu mô hình RVM / u2net). Cài lại bản mới của app.",
   text: d => ({ pro: "✓ Dùng bộ xóa chữ xịn trên card đồ họa. Làm kỹ nên chậm: video 15 giây mất khoảng 10 phút. Ảnh dùng bản nhanh.", fast: "Đang dùng bản nhanh: chỗ xóa hơi mờ.", "": d.image ? "Video chưa xóa chữ được trên máy này, ảnh thì được." : "Máy này chưa xóa chữ được." })[d.mode]
 };
 
 let toastT;
-function toast(msg, good) { const t = $("#toast"); t.textContent = msg; t.className = "toast" + (good ? " good" : ""); t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 4500) }
+function toast(msg, good) { const t = $("#toast"); t.textContent = msg; t.className = "toast" + (good ? " good" : ""); t.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => t.hidden = true, 4800) }
 async function api(path, body) {
-  const res = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ product: st.product, ...body }) } : {});
+  const res = await fetch(path, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ product: st.product, ...body }) } : { cache: "no-store" });
   let d = {}; try { d = await res.json() } catch (e) { }
   if (!res.ok || d.error) throw new Error(d.error || "Có lỗi, thử lại nhé.");
   return d;
@@ -31,8 +34,19 @@ function send(file, say) {
     x.send(file);
   });
 }
+function uploadLipsyncFile(file, role, onPct) {
+  return new Promise((ok, no) => {
+    const x = new XMLHttpRequest(); x.open("POST", "/api/lipsync/upload");
+    x.setRequestHeader("X-Filename", encodeURIComponent(file.name));
+    x.setRequestHeader("X-Role", role);
+    x.upload.onprogress = e => { if (e.lengthComputable && onPct) onPct(Math.round(e.loaded / e.total * 100)) };
+    x.onerror = () => no(new Error("Mất kết nối khi tải file lên."));
+    x.onload = () => { let d = {}; try { d = JSON.parse(x.responseText) } catch (e) { } x.status < 300 && d.ok ? ok(d) : no(new Error(d.error || "Không nhận được file này.")) };
+    x.send(file);
+  });
+}
 
-/* ---------- sản phẩm: kết quả lưu vào kho của sản phẩm này ---------- */
+/* ---------- sản phẩm ---------- */
 async function loadProducts() {
   try {
     const d = await api("/api/products");
@@ -48,17 +62,39 @@ function drawProducts() {
 }
 $("#productSeg").onclick = e => { const b = e.target.closest("button[data-p]"); if (!b) return; st.product = b.dataset.p; lsSet("studioProduct", st.product); drawProducts() };
 
-/* ---------- chọn loại việc ---------- */
+/* ---------- chuyển tab ---------- */
 function drawTabs() {
+  clearTimeout(st.timer); clearTimeout(st.lsTimer);
   document.querySelectorAll(".tabs button").forEach(b => { b.classList.toggle("on", b.dataset.k === st.kind); b.setAttribute("aria-selected", b.dataset.k === st.kind) });
-  $("#pick").textContent = st.kind === "bg" ? "➕ Chọn video hoặc ảnh có người" : "➕ Chọn video hoặc ảnh có chữ";
-  $("#list").replaceChildren();
-  refresh();
+  const isLs = st.kind === "lipsync";
+  $("#eraseSection").hidden = isLs;
+  $("#lipsyncSection").hidden = !isLs;
+  if (isLs) {
+    refreshLipsync();
+  } else {
+    $("#pick").textContent = st.kind === "bg" ? "➕ Chọn video hoặc ảnh có người" : "➕ Chọn video hoặc ảnh có chữ";
+    $("#list").replaceChildren();
+    refresh();
+  }
 }
-document.querySelector(".tabs").onclick = e => { const b = e.target.closest("button[data-k]"); if (!b || b.dataset.k === st.kind) return; st.kind = b.dataset.k; lsSet("tachKind", st.kind); drawTabs() };
+document.querySelector(".tabs").onclick = e => {
+  const b = e.target.closest("button[data-k]");
+  if (!b || b.dataset.k === st.kind) return;
+  st.kind = b.dataset.k; lsSet("tachKind", st.kind);
+  history.replaceState(null, "", location.pathname + (st.kind === "bg" ? "" : "?k=" + st.kind));
+  drawTabs();
+};
 
-/* ---------- thêm file ---------- */
+/* ---------- thêm file Tách nền / Tách chữ ---------- */
 async function add(files) {
+  if (st.kind === "lipsync") {
+    for (const f of files) {
+      const low = f.name.toLowerCase();
+      if (VID_TYPES.some(t => low.endsWith(t))) await handleLsFile(f, "video");
+      else if (AUD_TYPES.some(t => low.endsWith(t))) await handleLsFile(f, "audio");
+    }
+    return;
+  }
   const list = files.filter(f => TYPES.some(t => f.name.toLowerCase().endsWith(t))), msg = $("#upMsg");
   if (!list.length) return files.length && toast("Chỉ nhận video (MP4, MOV…) hoặc ảnh (JPG, PNG).");
   for (const [k, f] of list.entries()) {
@@ -69,15 +105,16 @@ async function add(files) {
 }
 $("#pick").onclick = () => { const i = document.createElement("input"); i.type = "file"; i.accept = TYPES.join(","); i.multiple = true; i.onchange = () => add([...i.files]); i.click() };
 const drop = $("#app");
-drop.ondragover = e => { e.preventDefault(); $("#drop").classList.add("dragging") };
-drop.ondragleave = e => { if (!drop.contains(e.relatedTarget)) $("#drop").classList.remove("dragging") };
-drop.ondrop = e => { e.preventDefault(); $("#drop").classList.remove("dragging"); add([...e.dataTransfer.files]) };
+drop.ondragover = e => { e.preventDefault(); $("#drop")?.classList.add("dragging") };
+drop.ondragleave = e => { if (!drop.contains(e.relatedTarget)) $("#drop")?.classList.remove("dragging") };
+drop.ondrop = e => { e.preventDefault(); $("#drop")?.classList.remove("dragging"); add([...e.dataTransfer.files]) };
 for (const type of ["dragover", "drop"]) addEventListener(type, e => e.preventDefault());
 
-/* ---------- danh sách việc ---------- */
+/* ---------- danh sách việc Tách nền / Tách chữ ---------- */
 async function refresh() {
   clearTimeout(st.timer);
   const kind = st.kind;
+  if (kind === "lipsync") return;
   let d;
   try { d = await api("/api/easy/erase?kind=" + kind) } catch (e) { st.timer = setTimeout(refresh, 3000); return }
   if (kind !== st.kind) return;
@@ -85,7 +122,7 @@ async function refresh() {
   $("#pick").disabled = kind === "bg" ? !d.bg : !(d.mode || d.image);
   const host = $("#list"), ids = new Set(d.jobs.map(j => j.id));
   [...host.children].forEach(el => { if (!ids.has(el.dataset.id)) el.remove() });
-  d.jobs.forEach((j, i) => {   // chỉ vẽ lại thẻ đổi trạng thái: video đang xem không bị giật về đầu
+  d.jobs.forEach((j, i) => {
     const sign = `${j.state}|${j.mode}|${j.kept ? 1 : 0}|${j.msg || ""}`;
     let el = host.querySelector(`[data-id="${j.id}"]`);
     if (!el || el.dataset.sign !== sign) {
@@ -129,6 +166,238 @@ $("#list").onclick = async e => {
     if (act === "keep") toast("Đã thêm vào kho clip của " + (st.products.find(p => p.id === st.product)?.label || "sản phẩm đang chọn"), true);
   } catch (er) { b.disabled = false; return toast(er.message) }
   if (act !== "open") refresh(); else b.disabled = false;
+};
+
+/* ---------- MỤC KHỚP KHẨU HÌNH (LIP-SYNC) + CÀI 1-CLICK + CHECK CẤU HÌNH ---------- */
+async function handleLsFile(file, role) {
+  const meta = $(role === "video" ? "#lsVideoMeta" : "#lsAudioMeta");
+  const inp = $(role === "video" ? "#lsVideoPath" : "#lsAudioPath");
+  meta.textContent = `Đang tải ${file.name}…`;
+  try {
+    const res = await uploadLipsyncFile(file, role, p => { meta.textContent = `Đang tải ${file.name} · ${p}%` });
+    inp.value = res.path;
+    meta.textContent = `✓ ${res.name}${res.duration ? ` (${res.duration}s)` : ""}`;
+  } catch (e) {
+    meta.textContent = "⚠ " + e.message;
+    toast(e.message);
+  }
+}
+$("#lsPickVideo").onclick = () => { const i = document.createElement("input"); i.type = "file"; i.accept = VID_TYPES.join(","); i.onchange = () => i.files[0] && handleLsFile(i.files[0], "video"); i.click() };
+$("#lsPickAudio").onclick = () => { const i = document.createElement("input"); i.type = "file"; i.accept = AUD_TYPES.join(","); i.onchange = () => i.files[0] && handleLsFile(i.files[0], "audio"); i.click() };
+$("#lsRefreshHw").onclick = () => refreshLipsync();
+
+function paintLipsyncPanel() {
+  const d = st.lsStatus;
+  if (!d) return;
+  const c = d.compat || { level: "warn", badge: "Chưa rõ", checks: [] };
+  const badge = $("#lsCompatBadge");
+  badge.textContent = c.badge || "";
+  badge.className = "ls-badge " + (c.level || "ok");
+  const warnEl = $("#lsCompatWarn");
+  warnEl.hidden = !c.warning;
+  warnEl.textContent = c.warning ? "⚠ " + c.warning : "";
+
+  $("#lsHwGrid").innerHTML = (c.checks || []).map(row =>
+    `<div class="ls-hw-row ${row.ok ? "ok" : "no"}"><i>${row.ok ? "✓" : "!"}</i><div><b>${esc(row.label)}</b><small>${esc(row.detail || "")}</small></div></div>`
+  ).join("");
+
+  // Thẻ 1: Lip-sync 1-click  |  Thẻ 2: Chatterbox 1-click (đồng bộ từ /api/voices)
+  const inst = d.install || {};
+  let lsAction = "";
+  if (d.ready) {
+    lsAction = `<div class="row"><span class="saved">✓ Đã cài &amp; sẵn sàng${d.warm ? " · 🔥 GPU đang giữ ấm (~50s/4s)" : ""}</span>${d.warm ? `<button type="button" class="btn sm" data-ls-act="unload">🧹 Nhả VRAM</button>` : ""}</div>`;
+  } else if (inst.state === "installing") {
+    const pct = inst.percent || 4;
+    lsAction = `<small>⏳ Đang cài ${pct}% · ${esc(inst.stage || "Đang tải…")}</small><div class="ls-pbar"><i style="width:${pct}%"></i></div>`;
+  } else {
+    const blocked = c.level === "block";
+    lsAction = `<div class="row"><button type="button" class="btn sm pri" data-ls-act="install-ls" ${blocked ? "disabled" : ""}>${inst.state === "error" ? "↻ Thử cài lại Lip-sync" : "⬇ Cài Lip-sync 1-click (~8.2 GB)"}</button></div>`
+      + (inst.error ? `<small style="color:#f87171">⚠ ${esc(inst.error)}</small>` : "");
+  }
+
+  const cbPack = (st.voicesData?.packs || []).find(p => p.id === "pack:chatterbox");
+  let cbAction = `<small>Đang kiểm tra trạng thái Chatterbox…</small>`;
+  if (cbPack) {
+    if (cbPack.state === "ready") {
+      cbAction = `<div class="row"><span class="saved">✓ Đã cài sẵn${cbPack.warm ? " · 🔥 GPU đang nóng" : ""}</span><a class="btn sm" href="/pro" target="_blank" rel="noopener">🎙 Mở Lồng tiếng / Nhái giọng ↗</a></div>`;
+    } else if (cbPack.state === "downloading") {
+      const pct = cbPack.percent || 4;
+      cbAction = `<small>⏳ Đang cài ${pct}% · ${esc(cbPack.stage || "Đang tải…")}</small><div class="ls-pbar"><i style="width:${pct}%"></i></div>`;
+    } else {
+      cbAction = `<div class="row"><button type="button" class="btn sm pri" data-ls-act="install-cb" ${cbPack.warn_level === "block" ? "disabled" : ""}>${cbPack.state === "error" ? "↻ Thử cài lại" : "⬇ Cài Chatterbox 1-click (~2.1 GB)"}</button><a class="btn sm" href="/pro" target="_blank" rel="noopener">Mở Lồng tiếng ↗</a></div>`
+        + (cbPack.warning ? `<small style="color:#f59e0b">⚠ ${esc(cbPack.warning)}</small>` : "")
+        + (cbPack.error ? `<small style="color:#f87171">⚠ ${esc(cbPack.error)}</small>` : "");
+    }
+  }
+
+  $("#lsPacks").innerHTML = `
+    <div class="ls-pack">
+      <b>👄 Bộ Lip-sync GPU (ByteDance LatentSync 1.5)</b>
+      <small>Khớp khẩu hình răng/môi sắc nét ~3.7 GB VRAM (cần NVIDIA CUDA ≥ 6–8 GB · tự nhả VRAM khi chạy Chatterbox).</small>
+      ${lsAction}
+    </div>
+    <div class="ls-pack">
+      <b>🎙 Bộ Giọng AI Chatterbox Multilingual</b>
+      <small>Tạo lời thoại Anh / Tây Ban Nha tự nhiên + nhái giọng bác sĩ/người dẫn từ 3–8s mẫu (chạy offline trên máy).</small>
+      ${cbAction}
+    </div>`;
+
+  $("#lsRunBtn").disabled = !d.ready || d.busy;
+  if (!d.ready) {
+    $("#lsRunStatus").textContent = inst.state === "installing" ? "Đang cài đặt bộ Lip-sync… cài xong nút chạy sẽ tự mở." : "Hãy bấm «⬇ Cài Lip-sync 1-click» ở trên trước khi chạy.";
+  } else if (d.busy) {
+    $("#lsRunStatus").textContent = "⏳ GPU đang xử lý 1 video Lip-sync…";
+  } else {
+    $("#lsRunStatus").textContent = d.warm ? "✓ Sẵn sàng (GPU worker đang giữ ấm — khoảng 45–60 giây cho clip 4 giây)." : "✓ Sẵn sàng (lần đầu nạp model ~2–3 phút, các clip sau chỉ ~50 giây).";
+  }
+
+  // Render jobs list
+  const host = $("#lsJobsList");
+  const jobs = d.jobs || [];
+  if (!jobs.length) {
+    host.innerHTML = `<p class="note">Chưa có video Lip-sync nào trong phiên này. Chọn video gốc + file audio ở trên rồi bấm «Bắt đầu khớp khẩu hình».</p>`;
+    return;
+  }
+  const ids = new Set(jobs.map(j => j.id));
+  [...host.children].forEach(el => { if (!ids.has(el.dataset.id)) el.remove() });
+  jobs.forEach((j, i) => {
+    const sign = `${j.status}|${j.kept ? 1 : 0}|${j.stage || ""}|${j.error || ""}`;
+    let el = host.querySelector(`[data-id="${j.id}"]`);
+    if (!el || el.dataset.sign !== sign) {
+      const fresh = document.createElement("div");
+      fresh.className = "er"; fresh.dataset.id = j.id; fresh.dataset.sign = sign;
+      fresh.innerHTML = lipsyncJobCard(j);
+      if (el) el.replaceWith(fresh); else host.insertBefore(fresh, host.children[i] || null);
+    }
+  });
+}
+
+function lipsyncJobCard(j) {
+  const head = `<div class="erhead"><b>👄 ${esc(j.video_name || "Video")} + 🎙 ${esc(j.audio_name || "Audio")}</b><span class="note">${esc(j.stage || j.status)}</span></div>`;
+  if (j.status === "queued" || j.status === "running") {
+    return `${head}<div class="erbar"><i style="width:${j.status === "running" ? 65 : 15}%"></i></div><p class="note" style="margin:6px 0 0">Đang xử lý trên RTX GPU — bạn cứ làm việc khác, xong sẽ hiện video Trước/Sau ngay tại đây.</p>`;
+  }
+  if (j.status === "error") {
+    return `${head}<p class="note" style="color:#f87171">⚠ ${esc(j.error || "Có lỗi khi chạy Lip-sync.")}</p>`;
+  }
+  const r = j.result || {};
+  const meta = [r.model, r.elapsed_sec ? `${r.elapsed_sec}s` : "", r.peak_vram ? `VRAM ${r.peak_vram}` : ""].filter(Boolean).join(" · ");
+  const uIn = `/lipsync-file/${j.id}/in`, uOut = `/lipsync-file/${j.id}/out`;
+  return `${head}
+    <p class="note" style="margin:0 0 8px">✓ Hoàn tất (${esc(meta)})</p>
+    <div class="erpair">
+      <figure><video src="${uIn}" controls muted preload="metadata" playsinline></video><figcaption class="note">Trước (clip gốc)</figcaption></figure>
+      <figure><video src="${uOut}" controls preload="metadata" playsinline></video><figcaption class="note">Sau (đã khớp khẩu hình + thoại mới)</figcaption></figure>
+    </div>
+    ${j.kept ? `<p class="saved">✓ Đã lưu vào kho clip (OUTPUTS/LIPSYNC).</p>` : ""}
+    <div class="row">
+      <a class="btn sm pri" href="${uOut}" download="${esc(j.out_file || "lipsync.mp4")}">⬇ Tải về</a>
+      <button class="btn sm pri" type="button" data-ls-job="send-bg" data-jid="${esc(j.id)}">👤 Đẩy sang Tách nền luôn</button>
+      ${j.kept ? "" : `<button class="btn sm" type="button" data-ls-job="keep" data-jid="${esc(j.id)}">➕ Thêm vào kho clip</button>`}
+      <button class="btn sm" type="button" data-ls-job="open" data-jid="${esc(j.id)}">📂 Mở thư mục</button>
+    </div>`;
+}
+
+async function refreshLipsync() {
+  clearTimeout(st.lsTimer);
+  if (st.kind !== "lipsync") return;
+  try {
+    const [ls, vo] = await Promise.all([
+      api("/api/lipsync/status"),
+      api("/api/voices").catch(() => null),
+    ]);
+    if (st.kind !== "lipsync") return;
+    st.lsStatus = ls;
+    if (vo) st.voicesData = vo;
+    paintLipsyncPanel();
+    const busy = ls.install?.state === "installing"
+      || (ls.jobs || []).some(j => j.status === "queued" || j.status === "running")
+      || (vo?.packs || []).some(p => p.state === "downloading");
+    if (busy) st.lsTimer = setTimeout(refreshLipsync, 1800);
+  } catch (e) {
+    st.lsTimer = setTimeout(refreshLipsync, 3500);
+  }
+}
+
+$("#lsPacks").onclick = async e => {
+  const b = e.target.closest("[data-ls-act]"); if (!b || b.disabled) return;
+  const act = b.dataset.lsAct;
+  b.disabled = true;
+  try {
+    if (act === "install-ls") {
+      const c = st.lsStatus?.compat;
+      if (c?.level === "warn" && !confirm("⚠ Lưu ý cấu hình:\n\n" + c.warning + "\n\nBạn vẫn muốn cài Lip-sync 1-click?")) { b.disabled = false; return }
+      await api("/api/lipsync/install", {});
+      toast("Đã bắt đầu cài đặt Lip-sync 1-click (~8.2 GB). Quá trình mất vài phút tùy tốc độ mạng.", true);
+    } else if (act === "install-cb") {
+      const pk = (st.voicesData?.packs || []).find(p => p.id === "pack:chatterbox");
+      if (pk?.warning && !confirm("⚠ Lưu ý cấu hình:\n\n" + pk.warning + "\n\nBạn vẫn muốn cài Chatterbox 1-click?")) { b.disabled = false; return }
+      await api("/api/voices/download", { model: "pack:chatterbox" });
+      toast("Đã bắt đầu cài Chatterbox AI 1-click (~2.1 GB).", true);
+    } else if (act === "unload") {
+      await api("/api/lipsync/unload", {});
+      toast("Đã nhả VRAM GPU của Lip-sync.", true);
+    }
+    refreshLipsync();
+  } catch (err) {
+    b.disabled = false;
+    toast(err.message);
+  }
+};
+
+$("#lsRunBtn").onclick = async () => {
+  const video = ($("#lsVideoPath").value || "").trim();
+  const audio = ($("#lsAudioPath").value || "").trim();
+  if (!video) return toast("Hãy chọn hoặc dán đường dẫn file video người nói gốc.");
+  if (!audio) return toast("Hãy chọn hoặc dán đường dẫn file audio lời thoại mới.");
+  const startRaw = ($("#lsStart").value || "").trim();
+  const durRaw = ($("#lsDur").value || "").trim();
+  const btn = $("#lsRunBtn");
+  btn.disabled = true;
+  try {
+    await api("/api/lipsync", {
+      async: true,
+      video,
+      audio,
+      start_sec: startRaw ? Number(startRaw) : null,
+      duration_sec: durRaw ? Number(durRaw) : null,
+      steps: Number($("#lsSteps").value || 20),
+      guidance: 1.5,
+      deepcache: true,
+    });
+    toast("✓ Đã đưa vào hàng đợi Lip-sync GPU!", true);
+    refreshLipsync();
+  } catch (e) {
+    btn.disabled = false;
+    toast(e.message);
+  }
+};
+
+$("#lsJobsList").onclick = async e => {
+  const b = e.target.closest("[data-ls-job]"); if (!b || b.disabled) return;
+  const act = b.dataset.lsJob, id = b.dataset.jid;
+  b.disabled = true;
+  try {
+    if (act === "send-bg") {
+      await api("/api/lipsync/send-to-bg", { id, product: st.product });
+      toast("✓ Đã đẩy video Lip-sync sang hàng đợi Tách nền RVM Pro!", true);
+      st.kind = "bg"; lsSet("tachKind", "bg"); drawTabs();
+      return;
+    }
+    if (act === "keep") {
+      await api("/api/lipsync/keep", { id, product: st.product });
+      toast("✓ Đã lưu video Lip-sync vào kho clip (OUTPUTS/LIPSYNC).", true);
+      refreshLipsync();
+      return;
+    }
+    if (act === "open") {
+      await api("/api/lipsync/open", { id });
+      b.disabled = false;
+    }
+  } catch (err) {
+    b.disabled = false;
+    toast(err.message);
+  }
 };
 
 loadProducts().then(drawTabs);

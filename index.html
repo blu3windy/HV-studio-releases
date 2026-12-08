@@ -44,6 +44,7 @@
       <a class="ps-item" id="spyBtn" href="/kho-sang-tao" target="_blank" rel="noopener"><span>💡 Kho sáng tạo</span><small>Tìm &amp; lưu ads đối thủ</small></a>
       <a class="ps-item" id="adsBtn" href="/ads" target="_blank" rel="noopener" style="display:none"><span>📊 Ads Monitor</span><small>Xem camp đang chạy &amp; target</small></a>
       <a class="ps-item" href="/tach" target="_blank" rel="noopener"><span>◩ Tách nền / Tách chữ</span><small>Xóa nền người nói hoặc xóa chữ trên video</small></a>
+      <a class="ps-item" href="/tach?k=lipsync" target="_blank" rel="noopener"><span>👄 Khớp khẩu hình (Lip-sync)</span><small>Chỉnh môi/răng khớp tiếng mới (GPU NVIDIA)</small></a>
       <button type="button" class="ps-item" id="psOpenSettings"><span>🎨 Giao diện &amp; Cài đặt</span><small>Đổi 10 theme, thư mục &amp; cập nhật app</small></button>
       <a class="ps-item" href="/huong-dan" target="_blank" rel="noopener"><span>📖 Hướng dẫn sử dụng</span><small>Tài liệu hướng dẫn chi tiết từng công cụ</small></a>
     </div>
@@ -192,12 +193,24 @@
         </div>
         <small style="color:var(--mut)">Chọn bất kỳ file video (.mp4, .mov…) hoặc âm thanh (.mp3, .wav…): Studio tự bóc riêng tiếng nói (3–10 giây) để nhại giọng đọc kịch bản mới cho cả Việt · Anh · Tây Ban Nha. Mẹo: chọn đoạn nói rõ, ít nhạc nền nhất.</small>
       </div>
+      <div class="box" style="background:color-mix(in srgb,var(--acc) 7%,var(--p))">
+        <div class="row" style="justify-content:space-between">
+          <b>💡 Chatterbox &amp; Lip-sync để làm gì?</b>
+          <a href="/tach?k=lipsync" target="_blank" rel="noopener" style="font-size:12px;color:var(--acc);text-decoration:none;font-weight:600">👄 Mở công cụ Lip-sync ↗</a>
+        </div>
+        <ul style="margin:6px 0 4px 18px;padding:0;font-size:12px;line-height:1.55;color:var(--fg)">
+          <li><b>🎙 Chatterbox (Tạo &amp; Nhái giọng AI):</b> Biến kịch bản Tiếng Anh / Tây Ban Nha thành giọng đọc tự nhiên như người thật, hoặc <b>nhái đúng chất giọng bác sĩ / diễn viên</b> chỉ từ 3–10 giây audio mẫu (Tiếng Việt dùng <b>VieNeu v3</b>).</li>
+          <li><b>👄 Lip-sync (Khớp khẩu hình GPU):</b> Lấy file giọng mới ở bước trên và chỉnh lại <b>môi, răng, cằm</b> người nói trong video cho khớp 100% — hết cảm giác lồng tiếng bị lệch miệng.</li>
+          <li><b>⚡ Thứ tự vàng:</b> ① Tạo giọng (<b>Chatterbox/VieNeu</b>) → ② Khớp khẩu hình trên video gốc (<b>Lip-sync</b>) → ③ <b>Tách nền</b> sau cùng để viền mặt sạch tuyệt đối.</li>
+        </ul>
+      </div>
       <div class="box">
-        <div class="row"><b>Bộ model giọng AI tại chỗ · 1-Click Install</b>
+        <div class="row"><b>Bộ model giọng AI &amp; Lip-sync tại chỗ · 1-Click Install</b>
           <small id="voiceHwInfo"></small>
           <button id="voiceOpenFolder" type="button">📂 Mở thư mục model</button>
         </div>
         <div id="voicePacks" class="voice-packs"></div>
+        <div id="lipsyncPackBox" class="voice-packs" style="margin-top:8px"></div>
         <div class="row" style="margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)">
           <b>☁️ Cloud Voice (fal.ai · cho máy yếu không có card rời)</b>
           <small id="falVoiceStatus" style="color:var(--mut)"></small>
@@ -206,11 +219,11 @@
           <input id="falKeyInput" type="password" placeholder="Dán FAL_KEY (lưu riêng trong .env cục bộ)" style="flex:1;min-width:180px" autocomplete="off">
           <button id="falKeySave" type="button">💾 Lưu FAL Key</button>
         </div>
-        <details style="margin-top:8px"><summary><b>⚙ Yêu cầu cấu hình máy để chạy Lồng tiếng AI</b></summary>
+        <details style="margin-top:8px"><summary><b>⚙ Yêu cầu cấu hình máy để chạy Lồng tiếng &amp; Lip-sync AI</b></summary>
           <ul style="margin:6px 0 2px 18px;padding:0;font-size:12px;color:var(--mut);line-height:1.5">
-            <li><b>Khuyến nghị mượt (1–3 giây/câu):</b> Card rời <b>NVIDIA ≥ 4–6 GB VRAM</b> hoặc <b>Mac Apple Silicon (M1+)</b> · <b>RAM ≥ 16 GB</b> · đặt thư mục model trên <b>ổ SSD</b>.</li>
-            <li><b>Chạy thuần CPU (không card rời):</b> <b>RAM ≥ 8 GB</b> — VieNeu Tiếng Việt chạy tốt; Chatterbox Anh/Tây Ban Nha đọc chậm (~25–45s/câu).</li>
-            <li><b>Máy yếu (RAM &lt; 8 GB, không GPU):</b> Studio tự cảnh báo đỏ và ưu tiên dùng giọng <b>Edge online</b> nhẹ, không tốn tài nguyên máy.</li>
+            <li><b>🎙 Lồng tiếng (VieNeu / Chatterbox):</b> Khuyến nghị mượt (1–3s/câu) với <b>NVIDIA ≥ 4–6 GB VRAM</b> hoặc <b>Mac Apple Silicon (M1+)</b> · <b>RAM ≥ 16 GB</b> · ổ <b>SSD</b>. Máy thuần CPU (RAM ≥ 8 GB) vẫn chạy được nhưng Chatterbox đọc chậm (~25–45s/câu).</li>
+            <li><b>👄 Khớp khẩu hình (Lip-sync · LatentSync 1.5):</b> <b>Bắt buộc card rời NVIDIA CUDA ≥ 6–8 GB VRAM</b> (chạy thực tế ~3.7 GB VRAM) · <b>Ổ đĩa trống ≥ 10 GB</b> · <b>RAM ≥ 16 GB</b>. Máy Mac hoặc không có NVIDIA Studio sẽ tự khóa nút cài và báo rõ.</li>
+            <li><b>Máy yếu (RAM &lt; 8 GB, không GPU):</b> Ưu tiên dùng giọng <b>Edge online</b> hoặc <b>☁️ Fal Cloud</b> nhẹ, không tốn tài nguyên máy.</li>
           </ul>
         </details>
       </div>

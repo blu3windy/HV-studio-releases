@@ -6,49 +6,55 @@ const museWizardStyle=document.createElement('style');museWizardStyle.textConten
 `;document.head.append(museWizardStyle);
 const support=wsNode('a','studio-help','?');support.href='https://www.larksuite.com/invitation/page/add_contact/?token=c26re201-ac55-4f7e-a9ca-042cf5p228l0&unique_id=oO8ZO1NLJ2T9iLadahS-JA==';support.target='_blank';support.rel='noopener noreferrer';support.title='Cần hỗ trợ? Liên hệ Trần Anh Tài qua Lark';support.setAttribute('aria-label',support.title);const supportImage=wsNode('img');supportImage.src='/ui-assets/support-avatar.png';supportImage.alt='Liên hệ hỗ trợ';supportImage.width=40;supportImage.height=40;support.replaceChildren(supportImage);$('.settings-head').insertBefore(support,$('#settingsClose'));
 const musePanel=$('[data-settings-panel="muse"]');musePanel.innerHTML=`
-<h3>Thiết lập Muse cho sản phẩm</h3>
-<p>Dùng 26Flow trong cùng Chrome thì chỉ cần lưu hồ sơ và ảnh bao bì. Bước 3–4 dành cho luồng giao việc thủ công.</p>
-<div class="muse-steps"><span>1 · Chọn sản phẩm</span><span>2 · Khóa bao bì</span><span>3 · Sao chép yêu cầu</span><span>4 · Kiểm tra</span></div>
+<h3>Hồ sơ sản phẩm cho Muse</h3>
+<p>Chỉ cần điền mô tả ngắn và chọn 1–8 ảnh bao bì thật rồi bấm <b>Lưu hồ sơ sản phẩm</b>. Sau đó quay ra video và bấm <b>✨ Dựng lại cảnh bằng AI</b>.</p>
+<div class="muse-steps"><span>1 · Chọn sản phẩm</span><span>2 · Mô tả &amp; ảnh bao bì</span><span>3 · Lưu là xong</span></div>
 <section class="muse-step"><h4>1. Chọn kho sản phẩm</h4><label for="museSetupProduct">Sản phẩm đang thiết lập</label><select id="museSetupProduct"></select><p id="museSetupFolder"></p><button id="museSetupFolders" type="button">Cấu hình thư mục sản phẩm</button></section>
-<section class="muse-step"><h4>2. Cho Muse biết đúng sản phẩm</h4><label for="museProductBrief">Mô tả sản phẩm, công dụng và giới hạn cần giữ</label><textarea id="museProductBrief" rows="4" maxlength="8000" placeholder="Tên đầy đủ, sản phẩm dùng ở đâu, thông tin đã xác nhận, điều không được tự suy diễn…"></textarea><label for="musePackageLock">Đặc điểm bao bì phải khớp</label><textarea id="musePackageLock" rows="2" maxlength="3000" placeholder="Màu tuýp/nắp, tên nhãn, kích thước, chi tiết không được thay…"></textarea><label for="museProductLanguage">Ngôn ngữ nội dung mới</label><select id="museProductLanguage"><option value="es">Tiếng Tây Ban Nha</option><option value="en">Tiếng Anh</option><option value="vi">Tiếng Việt</option></select><p>Chọn 1–8 ảnh bao bì thật. Muse phải xem những ảnh này trước khi tạo cảnh.</p><div id="museReferenceGrid" class="muse-reference-grid"></div><div class="settings-actions"><label style="display:block;margin:0"><input id="museReferenceUpload" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden><button id="museReferenceUploadButton" type="button">＋ Thêm ảnh bao bì</button></label><button id="saveMuseProduct" type="button" class="pri">Lưu hồ sơ sản phẩm</button></div><p id="museProfileStatus" class="muse-wizard-message" role="status"></p></section>
-<section class="muse-step"><h4>3. Sao chép yêu cầu đầy đủ và dán sang Muse</h4><p>Yêu cầu đã có ngữ cảnh sản phẩm, ảnh tham chiếu, địa chỉ Studio, mã kết nối, lệnh kết nối và cách trả kết quả. Dán toàn bộ vào Muse mà bạn đã đăng nhập.</p><button id="copyMuseSetupPrompt" type="button" class="pri">Sao chép yêu cầu thiết lập Muse</button><details><summary>Xem yêu cầu sẽ gửi, gồm mã kết nối</summary><textarea id="museSetupPrompt" class="muse-prompt" rows="9" readonly aria-label="Yêu cầu đầy đủ cho Muse"></textarea></details></section>
-<section class="muse-step"><h4>4. Sau khi Muse thực hiện yêu cầu, kiểm tra kết nối</h4><button id="checkMuseSetup" type="button">Kiểm tra kết nối với Muse</button><div id="museSetupProgress" class="muse-check-progress" role="status" aria-live="polite">Sao chép yêu cầu ở bước 3, dán sang Muse rồi bấm kiểm tra.</div></section>
-<details class="muse-step"><summary>Kết nối nâng cao</summary><p>Muse cần truy cập được Studio qua cùng mạng Tailscale. Nếu chưa nối được, dùng ảnh hỗ trợ ở góc Cài đặt để liên hệ.</p><p id="museSetupEndpoint"></p><label for="museAdvancedDevice">Tên thiết bị Tailscale của Muse</label><input id="museAdvancedDevice" value="muse"><label for="museAdvancedIP">IP máy Muse</label><input id="museAdvancedIP" placeholder="100.x.x.x"><div class="settings-actions"><button id="museAdvancedSave" type="button">Lưu thiết bị</button><button id="museAdvancedDetect" type="button">Tìm thiết bị Muse</button></div><p id="museAdvancedStatus" role="status"></p></details>`;
+<section class="muse-step"><h4>2. Cho Muse biết đúng sản phẩm</h4><label for="museProductBrief">Mô tả sản phẩm, công dụng và giới hạn cần giữ</label><textarea id="museProductBrief" rows="4" maxlength="8000" placeholder="Tên đầy đủ, sản phẩm dùng ở đâu, thông tin đã xác nhận, điều không được tự suy diễn…"></textarea><label for="musePackageLock">Đặc điểm bao bì phải khớp</label><textarea id="musePackageLock" rows="2" maxlength="3000" placeholder="Màu tuýp/nắp, tên nhãn, kích thước, chi tiết không được thay…"></textarea><label for="museProductLanguage">Ngôn ngữ nội dung mới</label><select id="museProductLanguage"><option value="es">Tiếng Tây Ban Nha</option><option value="en">Tiếng Anh</option><option value="vi">Tiếng Việt</option></select><p>Chọn 1–8 ảnh bao bì thật. Muse phải xem những ảnh này trước khi tạo cảnh.</p><div id="museReferenceGrid" class="muse-reference-grid"></div><div class="settings-actions"><label style="display:block;margin:0"><input id="museReferenceUpload" type="file" accept="image/png,image/jpeg,image/webp" multiple hidden><button id="museReferenceUploadButton" type="button">＋ Thêm ảnh bao bì</button></label><button id="saveMuseProduct" type="button" class="pri">💾 Lưu hồ sơ sản phẩm</button></div><p id="museProfileStatus" class="muse-wizard-message" role="status"></p></section>
+<details class="muse-step"><summary>Nâng cao: giao việc thủ công (dán prompt) &amp; kết nối Tailscale</summary>
+<section class="muse-step"><h4>3. Sao chép yêu cầu đầy đủ và dán sang Muse (chế độ thủ công)</h4><p>Chỉ dùng khi bạn tự dán lệnh sang Muse mà không chạy tự động qua Chrome Muse.</p><button id="copyMuseSetupPrompt" type="button">Sao chép yêu cầu thiết lập Muse</button><details><summary>Xem yêu cầu sẽ gửi, gồm mã kết nối</summary><textarea id="museSetupPrompt" class="muse-prompt" rows="9" readonly aria-label="Yêu cầu đầy đủ cho Muse"></textarea></details></section>
+<section class="muse-step"><h4>4. Kiểm tra kết nối thủ công (Tailscale)</h4><button id="checkMuseSetup" type="button">Kiểm tra kết nối với Muse</button><div id="museSetupProgress" class="muse-check-progress" role="status" aria-live="polite">Sao chép yêu cầu ở bước 3, dán sang Muse rồi bấm kiểm tra.</div></section>
+<div class="muse-step"><p>Dùng khi nối máy Muse từ xa qua Tailscale.</p><p id="museSetupEndpoint"></p><label for="museAdvancedDevice">Tên thiết bị Tailscale của Muse</label><input id="museAdvancedDevice" value="muse"><label for="museAdvancedIP">IP máy Muse</label><input id="museAdvancedIP" placeholder="100.x.x.x"><div class="settings-actions"><button id="museAdvancedSave" type="button">Lưu thiết bị</button><button id="museAdvancedDetect" type="button">Tìm thiết bị Muse</button></div><p id="museAdvancedStatus" role="status"></p></div>
+</details>`;
 // Keep the product editor out of the everyday settings view.
 const museProductEditor=wsNode('div','settings-panel muse-product-editor');museProductEditor.id='museProductEditor';museProductEditor.hidden=true;
 museProductEditor.append(...musePanel.childNodes);
 const museSetupDialog=wsNode('dialog','muse-products-dialog');museSetupDialog.id='museProductsDialog';museSetupDialog.setAttribute('aria-labelledby','museProductsTitle');
 museSetupDialog.innerHTML='<header class="muse-popup-head"><div><small>MUSE · SẢN PHẨM</small><h2 id="museProductsTitle">Chọn sản phẩm để thiết lập</h2></div><button id="closeMuseProducts" type="button" aria-label="Đóng thiết lập sản phẩm Muse">✕</button></header><div class="muse-popup-intro"><div id="museProductsList" class="muse-products-list" role="group" aria-label="Sản phẩm dùng với Muse"></div><button id="museAllProducts" type="button">＋ Quản lý thư mục sản phẩm</button></div>';
 museSetupDialog.append(museProductEditor);document.body.append(museSetupDialog);
-musePanel.innerHTML='<div class="muse-overview-head"><span class="muse-overview-icon" aria-hidden="true">✦</span><div><h3>Muse cho từng sản phẩm</h3></div></div><button type="button" id="openMuseProducts" class="muse-products-launch"><span><strong>Sản phẩm &amp; thiết lập Muse</strong><small id="museProductsCount">Đang đọc danh sách sản phẩm…</small></span><b aria-hidden="true">›</b></button><p id="museOverviewState" class="muse-wizard-message" role="status"></p><aside class="muse-visual-example"><strong>Ví dụ: dựng video cho một sản phẩm</strong><div class="muse-example-steps"><div><span class="muse-example-art" aria-hidden="true">📁 <b>Sản phẩm A</b></span><b>1. Chọn đúng kho</b><small>Ảnh bao bì và tư liệu của nó</small></div><div><span class="muse-example-art muse-example-chat" aria-hidden="true">▤ <b>Yêu cầu</b></span><b>2. Dán sang Muse</b><small>Studio chuẩn bị sẵn hướng dẫn</small></div><div><span class="muse-example-art muse-example-check" aria-hidden="true">✓ <b>Đã xác nhận</b></span><b>3. Kiểm tra kết nối</b><small>Chỉ hiện xanh khi Muse xác nhận</small></div></div><p>Chuyển sang sản phẩm khác? Mở sản phẩm đó và chép yêu cầu của nó trước khi giao việc.</p></aside>';
+musePanel.innerHTML='<div class="muse-overview-head"><span class="muse-overview-icon" aria-hidden="true">✦</span><div><h3>Kết nối &amp; dựng cảnh với Muse (3 bước gọn)</h3><p style="margin:3px 0 0;font-size:12px">Không cần cài Extension. Chỉ cần làm 1 lần là dùng lâu dài. <a href="/huong-dan#muse" target="_blank" rel="noopener">📖 Xem hướng dẫn chi tiết</a></p></div></div><button type="button" id="openMuseProducts" class="muse-products-launch"><span><strong>Bước 3 · Hồ sơ &amp; ảnh bao bì sản phẩm</strong><small id="museProductsCount">Đang đọc danh sách sản phẩm…</small></span><b aria-hidden="true">›</b></button><p id="museOverviewState" class="muse-wizard-message" role="status"></p><aside class="muse-visual-example"><strong>Tóm tắt quy trình 3 bước để dựng lại cảnh</strong><div class="muse-example-steps"><div><span class="muse-example-art" aria-hidden="true">🛡 <b>Bước 1</b></span><b>Nhập Proxy US</b><small>Dán proxy HTTP/HTTPS, kiểm tra IP xanh</small></div><div><span class="muse-example-art muse-example-chat" aria-hidden="true">🚀 <b>Bước 2</b></span><b>Mở Chrome Muse</b><small>Đăng nhập muse.ai 1 lần, giữ cửa sổ mở</small></div><div><span class="muse-example-art muse-example-check" aria-hidden="true">✨ <b>Bước 3</b></span><b>Lưu bao bì &amp; chạy</b><small>Chọn ảnh sản phẩm → bấm Dựng lại cảnh</small></div></div></aside>';
 const packageExample=wsNode('aside','muse-inline-example');packageExample.innerHTML='<b>Ví dụ điền hồ sơ</b><p><strong>Mô tả:</strong> Kem dưỡng môi, tuýp 15 g, dùng hằng ngày.</p><p><strong>Bao bì:</strong> Tuýp xanh nhạt, nắp bạc; giữ đúng hình dáng và tên trên ảnh thật.</p>';
 $('#museProductBrief').before(packageExample);
 const museOnboarding=wsNode("section","muse-step");
 museOnboarding.innerHTML=`
-  <h4>🌐 Trình duyệt Muse trực tiếp (Proxy US + IP Guard · không cần Extension)</h4>
-  <p>HV Studio mở 1 cửa sổ Chrome độc lập riêng (<code>data/muse_browser</code>) tách hoàn toàn khỏi các profile IP Việt Nam, bắt buộc đi qua Proxy và kiểm tra IP trước khi chạy.</p>
+  <h4>🌐 Bước 1 &amp; 2 · Proxy US và mở Chrome Muse (không cần Extension)</h4>
+  <p>HV Studio tự mở 1 cửa sổ Chrome/Edge riêng (<code>data/muse_browser</code>) đi qua Proxy US, tách hoàn toàn khỏi trình duyệt IP Việt Nam của bạn.</p>
   <form id="museBrowserForm">
     <div class="settings-grid">
-      <label style="grid-column:1/-1">Proxy cho Muse (<code>host:port:user:pass</code> hoặc <code>http://user:pass@host:port</code>)
-        <input id="mbProxy" placeholder="Để trống nếu giữ nguyên proxy đã lưu" autocomplete="off">
+      <label style="grid-column:1/-1"><span>Proxy HTTP/HTTPS cho Muse (<code>host:port:user:pass</code> hoặc <code>http://user:pass@host:port</code> — không dùng SOCKS5)</span>
+        <input id="mbProxy" placeholder="Để trống nếu giữ nguyên proxy đã lưu" autocomplete="off" spellcheck="false">
         <small id="mbProxySaved" style="color:var(--mut)"></small>
       </label>
-      <label>Quốc gia IP cho phép (IP Guard)<input id="mbCountries" value="US" placeholder="US" autocomplete="off"></label>
-      <label>Đường dẫn Chrome (để trống = tự tìm)<input id="mbChromePath" placeholder="Tự nhận chrome.exe trên máy" autocomplete="off"></label>
     </div>
-    <div class="settings-actions" style="margin-top:8px">
-      <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0"><input type="checkbox" id="mbRequireProxy" checked> Bắt buộc có Proxy (cấm mở trần)</label>
-      <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0"><input type="checkbox" id="mbBlockHostIp" checked> Chặn nếu trùng IP thật</label>
-    </div>
+    <details style="margin:8px 0 4px"><summary>Tùy chọn bảo vệ IP &amp; đường dẫn trình duyệt (mặc định đã chuẩn)</summary>
+      <div class="settings-grid" style="margin-top:8px">
+        <label>Quốc gia IP cho phép (IP Guard)<input id="mbCountries" value="US" placeholder="US" autocomplete="off"></label>
+        <label>Đường dẫn Chrome/Edge (để trống = tự tìm)<input id="mbChromePath" placeholder="Tự nhận Chrome hoặc Microsoft Edge" autocomplete="off"></label>
+      </div>
+      <div class="settings-actions" style="margin-top:8px">
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0"><input type="checkbox" id="mbRequireProxy" checked> Bắt buộc có Proxy (cấm mở trần)</label>
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0"><input type="checkbox" id="mbBlockHostIp" checked> Chặn nếu trùng IP thật</label>
+      </div>
+    </details>
     <div class="settings-actions">
-      <button type="submit" class="pri">💾 Lưu Proxy</button>
-      <button type="button" id="mbCheckIp">🛡 Kiểm tra IP Proxy</button>
-      <button type="button" id="mbLaunch" class="pri">🚀 Mở Chrome Muse (Proxy US)</button>
+      <button type="submit" class="pri">💾 1. Lưu &amp; Kiểm tra IP</button>
+      <button type="button" id="mbLaunch" class="pri">🚀 2. Mở Chrome Muse (Proxy US)</button>
+      <button type="button" id="mbCheckIp">🔄 Kiểm tra lại</button>
     </div>
   </form>
   <div id="mbStatus" class="settings-checks" role="status" aria-live="polite"></div>
-  <details style="margin-top:12px"><summary>Cách cũ: dùng Chrome Extension 26Flow</summary>
-    <p style="margin-top:8px">Bật proxy/VPN ở Mỹ, Canada hoặc Anh rồi đăng ký/đăng nhập Muse và cài tiện ích 26Flow.</p>
+  <details style="margin-top:12px"><summary>Cách cũ (không khuyến nghị): dùng Chrome Extension 26Flow</summary>
+    <p style="margin-top:8px">Chỉ dùng nếu máy không mở được Chrome Muse trực tiếp ở trên.</p>
     <div class="settings-actions">
       <a href="https://muse.ai/join" target="_blank" rel="noopener noreferrer">Đăng ký Muse</a>
       <a href="/huong-dan#muse" target="_blank" rel="noopener">Hướng dẫn</a>
@@ -59,37 +65,64 @@ museOnboarding.innerHTML=`
     <p id="museBridgeStatus" class="muse-wizard-message" role="status"></p>
   </details>`;
 musePanel.querySelector(".muse-overview-head").after(museOnboarding);
+let mbPollTimer=null;
+function stopMbPoll(){clearInterval(mbPollTimer);mbPollTimer=null;}
 function paintMuseBrowserBox(st){
   const box=$("#mbStatus");if(!box||!st)return;
   const cfg=st.config||{},ip=st.ip||{},sess=st.session||{};
-  if($("#mbProxySaved"))$("#mbProxySaved").textContent=cfg.has_proxy?("Đang lưu: "+cfg.proxy_masked+" · Profile: "+cfg.profile_dir):"Chưa nhập Proxy (nút mở Chrome Muse đang khóa an toàn).";
+  if($("#mbProxySaved"))$("#mbProxySaved").textContent=cfg.has_proxy?("Đang lưu: "+cfg.proxy_masked):"Chưa nhập Proxy (dán proxy US vào ô trên rồi bấm Lưu & Kiểm tra IP).";
   if($("#mbCountries")&&!$("#mbCountries").matches(":focus"))$("#mbCountries").value=(cfg.allowed_countries||["US"]).join(", ");
   if($("#mbChromePath")&&!$("#mbChromePath").matches(":focus")&&cfg.chrome_path)$("#mbChromePath").placeholder=cfg.chrome_path;
   if($("#mbRequireProxy"))$("#mbRequireProxy").checked=cfg.require_proxy!==false;
   if($("#mbBlockHostIp"))$("#mbBlockHostIp").checked=cfg.block_host_ip!==false;
+  const sessDetail=sess.signedIn
+    ?"Đã đăng nhập muse.ai · Sẵn sàng dựng cảnh!"
+    :(st.chrome_running&&st.muse_tabs>0
+      ?(sess.needsChatPage?"Đã thấy tab muse.ai nhưng chưa ở giao diện chat — bấm vào khung chat (có ô gõ chữ), đèn sẽ tự xanh!":"Đăng nhập muse.ai trong cửa sổ vừa mở — đăng nhập xong đèn này sẽ tự chuyển xanh!")
+      :"Bấm «2. Mở Chrome Muse» rồi đăng nhập muse.ai 1 lần");
   const rows=[
-    {label:"Proxy & IP Guard",ok:!!ip.ok,detail:ip.ok?`✔ IP ${ip.ip} (${ip.country}${ip.country_name?" · "+ip.country_name:""}) — khác IP máy`:(ip.error||"Bấm 'Kiểm tra IP Proxy' để xác nhận")},
-    {label:"Chrome Muse độc lập",ok:!!st.chrome_running,detail:st.chrome_running?`Đang chạy (cổng CDP ${cfg.cdp_port}, ${st.muse_tabs||0} tab muse.ai)`:"Chưa mở — bấm 'Mở Chrome Muse (Proxy US)'"},
-    {label:"Phiên đăng nhập muse.ai",ok:!!sess.signedIn,detail:sess.signedIn?"Đã đăng nhập muse.ai · Sẵn sàng dựng cảnh & Canvas":(st.chrome_running?"Đăng nhập muse.ai 1 lần trong cửa sổ Chrome Muse vừa mở":"Sẽ kiểm tra sau khi mở Chrome Muse")},
+    {label:"1. Proxy & IP Guard",ok:!!ip.ok,detail:ip.ok?`✔ IP ${ip.ip} (${ip.country}${ip.country_name?" · "+ip.country_name:""}) — an toàn, khác IP máy`:(ip.error||(cfg.has_proxy?"Đã lưu proxy — bấm «Kiểm tra lại» để xác nhận IP":"Chưa nhập Proxy US"))},
+    {label:"2. Cửa sổ Chrome Muse",ok:!!(st.chrome_running&&st.muse_tabs>0),detail:st.chrome_running?`Đang chạy (${st.muse_tabs||0} tab muse.ai)`:(st.browser_found===false?"Chưa tìm thấy Chrome/Edge — mở Tùy chọn để chỉ đường dẫn":"Chưa mở — bấm «2. Mở Chrome Muse (Proxy US)»")},
+    {label:"3. Phiên đăng nhập muse.ai",ok:!!sess.signedIn,detail:sessDetail},
   ];
   box.replaceChildren(...rows.map(c=>{const row=wsNode("div","settings-check"),icon=wsNode("span",c.ok?"check-ok":"check-wait",c.ok?"✓":"○"),copy=wsNode("div");copy.append(wsNode("strong","",c.label),wsNode("small","",c.detail));row.append(icon,copy);return row}));
+  // Tự kiểm tra lại mỗi 3 giây khi hộp Cài đặt -> Muse đang mở mà chưa đăng nhập xong
+  const museTabOpen=settingsDialog.open&&!$('[data-settings-panel="muse"]')?.hidden;
+  if(museTabOpen&&st.chrome_running&&!sess.signedIn&&!mbPollTimer){
+    mbPollTimer=setInterval(()=>{
+      if(!settingsDialog.open||$('[data-settings-panel="muse"]')?.hidden)return stopMbPoll();
+      window.loadMuseBrowserStatus(false).catch(()=>{});
+    },3000);
+  }else if(!museTabOpen||sess.signedIn){
+    stopMbPoll();
+  }
 }
+settingsDialog.addEventListener("close",stopMbPoll);
+let mbAutoChecked=false;
 window.loadMuseBrowserStatus=async(checkIp=false)=>{
   const st=await directorRequest("/api/muse/browser/status"+(checkIp?"?check_ip=1":""));
-  paintMuseBrowserBox(st);return st;
+  paintMuseBrowserBox(st);
+  if(!checkIp&&!mbAutoChecked&&st?.config?.has_proxy&&!st?.ip?.ok&&!st?.ip?.ts){
+    mbAutoChecked=true;
+    window.loadMuseBrowserStatus(true).catch(()=>{});
+  }
+  return st;
 };
 $("#museBrowserForm").onsubmit=async ev=>{
   ev.preventDefault();
+  const subBtn=ev.currentTarget.querySelector('button[type="submit"]');
+  if(subBtn){subBtn.disabled=true;subBtn.textContent="⏳ Đang lưu & kiểm tra IP…";}
   const patch={allowed_countries:$("#mbCountries").value,require_proxy:$("#mbRequireProxy").checked,block_host_ip:$("#mbBlockHostIp").checked};
   const p=$("#mbProxy").value.trim();if(p)patch.proxy=p;
   const cp=$("#mbChromePath").value.trim();if(cp)patch.chrome_path=cp;
   try{await directorRequest("/api/muse/browser/config",patch);$("#mbProxy").value="";await window.loadMuseBrowserStatus(true)}
-  catch(e){alert("Lỗi lưu cấu hình Proxy: "+e.message)}
+  catch(e){alert("Lỗi lưu cấu hình Proxy:\n"+e.message)}
+  finally{if(subBtn){subBtn.disabled=false;subBtn.textContent="💾 1. Lưu & Kiểm tra IP";}}
 };
 $("#mbCheckIp").onclick=async()=>{
-  const b=$("#mbCheckIp");b.disabled=true;b.textContent="⏳ Đang kiểm tra IP…";
+  const b=$("#mbCheckIp");b.disabled=true;b.textContent="⏳ Đang kiểm tra…";
   try{await window.loadMuseBrowserStatus(true)}catch(e){alert(e.message)}
-  finally{b.disabled=false;b.textContent="🛡 Kiểm tra IP Proxy"}
+  finally{b.disabled=false;b.textContent="🔄 Kiểm tra lại"}
 };
 $("#mbLaunch").onclick=async()=>{
   const b=$("#mbLaunch");b.disabled=true;b.textContent="⏳ Đang kiểm tra IP & mở Chrome Muse…";
@@ -98,7 +131,7 @@ $("#mbLaunch").onclick=async()=>{
     await window.loadMuseBrowserStatus(false);
     if(typeof status==="function")status(`✔ Đã mở Chrome Muse (IP ${r.ip?.ip||""} · ${r.ip?.country||""})`);
   }catch(e){alert("Không mở được Chrome Muse:\n"+e.message)}
-  finally{b.disabled=false;b.textContent="🚀 Mở Chrome Muse (Proxy US)"}
+  finally{b.disabled=false;b.textContent="🚀 2. Mở Chrome Muse (Proxy US)"}
 };
 setTimeout(()=>{window.loadMuseBrowserStatus(false).catch(()=>{})},300);
 async function museExtensionFolder(open) {

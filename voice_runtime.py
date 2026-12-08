@@ -91,6 +91,11 @@ def _ensure_worker_unlocked(engine, vl):
         _ACTIVE_WORKER["last_used"] = time.time()
         return proc
     _close_worker_unlocked()
+    try:
+        import lipsync_runtime
+        lipsync_runtime.close_worker()
+    except Exception:
+        pass
     py = vl._venv_python(engine)
     if not py.is_file():
         raise RuntimeError(f"Bộ giọng {engine} chưa được cài. Hãy bấm nút “Cài model 1-click” trong mục Giọng đọc.")

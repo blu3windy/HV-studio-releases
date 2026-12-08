@@ -62,7 +62,7 @@ function settingsMessage(text,error=false){const el=$("#museSettingsMessage");el
 function selectSettingsTab(tab){
  document.querySelectorAll("[data-settings-tab]").forEach(b=>{const on=b.dataset.settingsTab===tab;b.classList.toggle("on",on);b.setAttribute("aria-pressed",String(on))});
  document.querySelectorAll("[data-settings-panel]").forEach(p=>p.hidden=p.dataset.settingsPanel!==tab);
- if(tab==="muse"){loadMuseBrowserStatus().catch(()=>{});if(!settingsLoaded)loadDirectorConnection({fill:true}).catch(e=>settingsMessage(e.message,true));}
+ if(tab==="muse"){(window.loadMuseBrowserStatus||loadMuseBrowserStatus)().catch(()=>{});if(!settingsLoaded)loadDirectorConnection({fill:true}).catch(e=>settingsMessage(e.message,true));}
 }
 function openStudioSettings(tab="appearance"){
  if(tab==="files")tab="folders";

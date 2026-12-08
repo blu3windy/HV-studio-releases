@@ -1,3 +1,5 @@
+# Copyright (c) 2026 blu3windy (https://github.com/blu3windy) — Proprietary Software. All Rights Reserved.
+# Unauthorized copying, modification, rebranding, redistribution, or license bypass is strictly prohibited.
 """Cập nhật như app thường: đọc latest.json ở một địa chỉ web, tải gói mã nguồn mới, kiểm SHA-256, chép đè rồi mở lại.
 
 Dành cho bản cài (không cần Git, không đăng nhập). Bản clone mã nguồn vẫn cập nhật bằng Git (app_manager).
@@ -164,6 +166,22 @@ def _allowed(url):
     return address.is_loopback or address in ipaddress.ip_network("100.64.0.0/10")
 
 
+def _hw_hash():
+    try:
+        import license_guard
+        return license_guard.hw_hash()
+    except Exception:
+        return ""
+
+
+def _is_owner():
+    try:
+        import license_guard
+        return license_guard.is_owner()
+    except Exception:
+        return False
+
+
 def _fetch(url, limit, here=None, method="GET", body=None, extra_headers=None, timeout=30):
     if not _allowed(url):
         raise ValueError("Địa chỉ cập nhật phải là https.")
@@ -173,6 +191,9 @@ def _fetch(url, limit, here=None, method="GET", body=None, extra_headers=None, t
         if key:
             headers["X-HV-Key"] = key
         headers["X-HV-Machine"] = machine_id(here)
+        hw = _hw_hash()
+        if hw:
+            headers["X-HV-HW"] = hw
     payload = None
     if body is not None:
         payload = json.dumps(body).encode("utf-8")
@@ -198,7 +219,7 @@ def _fetch(url, limit, here=None, method="GET", body=None, extra_headers=None, t
             pass
         code = str(info.get("code") or "")
         msg = str(info.get("error") or f"HTTP {error.code}")
-        if error.code in (401, 403) and (code.startswith("KEY_") or code == "CLAIM_CLOSED"):
+        if error.code in (401, 403) and (code.startswith("KEY_") or code in ("CLAIM_CLOSED", "APP_LOCKDOWN", "MACHINE_BLOCKED")):
             raise LicenseRequired(msg, code or "KEY_REQUIRED")
         raise ValueError("Không tải được bản cập nhật: " + msg[:200])
     except OSError as error:
@@ -291,7 +312,7 @@ def check(here):
     url = feed_url(here)
     if not url:
         raise ValueError("Bản cài này chưa được gắn nơi nhận bản cập nhật.")
-    if is_gateway(url, here):
+    if is_gateway(url, here) and not _is_owner():
         key = ensure_license_key(here, auto_claim=True)
         if not key:
             raise LicenseRequired("Cần nhập mã License Key nội bộ công ty một lần để nhận bản cập nhật mới.", "KEY_REQUIRED")

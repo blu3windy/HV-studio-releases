@@ -1,3 +1,5 @@
+# Copyright (c) 2026 blu3windy (https://github.com/blu3windy) — Proprietary Software. All Rights Reserved.
+# Unauthorized copying, modification, rebranding, redistribution, or license bypass is strictly prohibited.
 """HV Studio - local server (127.0.0.1:8780).  Run: python server.py"""
 import asyncio
 import copy
@@ -40,6 +42,8 @@ from studio_paths import ENCODER, REFERENCE, ROOT, SOUND, open_path
 import voice_library
 import voice_rhythm
 import muse_browser
+import lipsync_runtime
+import license_guard
 try:
     import ads_monitor
 except ImportError:
@@ -1431,11 +1435,35 @@ class H(BaseHTTPRequestHandler):
         except (ConnectionAbortedError, ConnectionResetError, BrokenPipeError):
             pass
 
+    def _license_gate(self, path, is_post=False):
+        if not license_guard.is_locked(HERE):
+            return True
+        allow_exact = {
+            "/api/app/session", "/api/app/session/recheck",
+            "/api/app/license", "/api/app/version",
+            "/favicon.ico",
+        }
+        if path in allow_exact or path.startswith("/ui-assets/"):
+            return True
+        if not is_post and not path.startswith("/api/"):
+            self._bytes(403, license_guard.render_lock_page(HERE), "text/html; charset=utf-8")
+            return False
+        st = license_guard.status(HERE)
+        self._json({
+            "ok": False,
+            "locked": True,
+            "code": st.get("code") or "APP_LOCKDOWN",
+            "error": st.get("message") or "HV Studio đã tạm ngừng cấp phép sử dụng.",
+        }, 403)
+        return False
+
     def do_GET(self):
         if not self._guard():
             return
         u = urllib.parse.urlparse(self.path)
         p, q = u.path, urllib.parse.parse_qs(u.query)
+        if not self._license_gate(p, is_post=False):
+            return
         try:
             if p == "/api/agent":   # hosted UI asks: is the agent here, which version, is this browser paired?
                 return self._json({**web_access.info(self.headers, PORT), "dir": HERE, "build": CODE_STAMP})
@@ -1702,6 +1730,10 @@ class H(BaseHTTPRequestHandler):
                 parts = p.split("/")
                 found = text_erase.video(parts[2], parts[3]) if len(parts) == 4 else ""
                 return self._file(found, mimetypes.guess_type(found)[0] or "video/mp4")
+            if p.startswith("/lipsync-file/"):   # video trước / sau của mục "Khớp khẩu hình"
+                parts = p.split("/")
+                found = lipsync_runtime.job_file(parts[2], parts[3]) if len(parts) == 4 else ""
+                return self._file(found, "video/mp4") if found else self._bytes(404, b"not found", "text/plain")
             if p.startswith(("/media/", "/talker-preview/")):
                 load_lib()
                 it = _lib.get("by_id", {}).get(os.path.basename(p).split(".")[0])
@@ -1738,6 +1770,10 @@ class H(BaseHTTPRequestHandler):
                 if self.client_address[0] not in ("127.0.0.1", "::1"):
                     return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
                 return self._json(app_manager.license_status())
+            if p == "/api/app/session":
+                if self.client_address[0] not in ("127.0.0.1", "::1"):
+                    return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+                return self._json(license_guard.status(HERE))
             if p == "/api/muse/product":
                 return self._json(muse_setup.context(q["product"][0]))
             if p == "/api/muse/assets":
@@ -1752,6 +1788,10 @@ class H(BaseHTTPRequestHandler):
                 return self._json(options[:150])
             if p == "/api/muse/browser/status":
                 return self._json(muse_browser.status_summary(check_ip=(q.get("check_ip", ["0"])[0] == "1")))
+            if p == "/api/lipsync/status":
+                return self._json(lipsync_runtime.status())
+            if p == "/api/lipsync/job":
+                return self._json(lipsync_runtime.get_job((q.get("id") or [""])[0]))
             if p == "/api/muse/setup/status":
                 return self._json(muse_setup.setup_status(q["id"][0],agent_api.token()))
             if p == "/api/ai/flow":
@@ -1768,6 +1808,8 @@ class H(BaseHTTPRequestHandler):
 
     def do_POST(self):
         if not self._guard():
+            return
+        if not self._license_gate(self.path.split("?")[0], is_post=True):
             return
         n = int(self.headers.get("Content-Length", "0"))
         if self.path == "/api/sounds/import" and n > 30 * 1024 * 1024:
@@ -1802,6 +1844,18 @@ class H(BaseHTTPRequestHandler):
             except Exception as e:
                 self.close_connection = True
                 return self._json({"error": str(e)}, 400)
+        if self.path == "/api/lipsync/upload":
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+            try:
+                if not 0 < n <= 500 * 1024 * 1024:
+                    raise ValueError("File tải lên tối đa 500 MB.")
+                fname = urllib.parse.unquote(self.headers.get("X-Filename", "upload.bin"))
+                role = (self.headers.get("X-Role", "video") or "video").strip().lower()
+                return self._json(lipsync_runtime.save_upload(self.rfile.read(n), fname, role))
+            except Exception as e:
+                self.close_connection = True
+                return self._json({"error": str(e)}, 400)
         if self.path == "/api/voices/clone":
             try:
                 if not 0 < n <= 150 * 1024 * 1024:
@@ -1826,6 +1880,93 @@ class H(BaseHTTPRequestHandler):
         if self.path.startswith("/api/ext/"):
             obj, code = ext_link.handle(self.path, raw, self.headers, self.client_address[0])
             return self._json(obj, code)
+        if self.path == "/api/lipsync/install":
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+            try:
+                body = json.loads(raw or b"{}")
+                return self._json(lipsync_runtime.start_install(force=bool(body.get("force"))))
+            except Exception as error:
+                return self._json({"ok": False, "error": str(error)}, 400)
+        if self.path == "/api/lipsync/send-to-bg":
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+            try:
+                body = json.loads(raw or b"{}")
+                out_file = lipsync_runtime.job_file(body.get("id", ""), "out")
+                if not out_file or not os.path.isfile(out_file):
+                    raise ValueError("Chưa có video kết quả để đẩy sang Tách nền.")
+                size = os.path.getsize(out_file)
+                with open(out_file, "rb") as fp:
+                    queued = text_erase.add(fp, size, os.path.basename(out_file), "bg", easy._product(str(body.get("product") or "")), "1")
+                return self._json({"ok": True, "erase_job": queued})
+            except Exception as error:
+                return self._json({"ok": False, "error": str(error)}, 400)
+        if self.path == "/api/lipsync/keep":
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+            try:
+                body = json.loads(raw or b"{}")
+                jid = str(body.get("id") or "")
+                out_file = lipsync_runtime.job_file(jid, "out")
+                if not out_file or not os.path.isfile(out_file):
+                    raise ValueError("Không tìm thấy file kết quả Lip-sync.")
+                pid = easy._product(str(body.get("product") or ""))
+                dst_dir = Path(studio_paths.PRODUCTS[pid]["sources"]) / "OUTPUTS" / "LIPSYNC"
+                dst_dir.mkdir(parents=True, exist_ok=True)
+                dst = dst_dir / os.path.basename(out_file)
+                shutil.copy2(out_file, dst)
+                if jid in lipsync_runtime.JOBS:
+                    lipsync_runtime.JOBS[jid]["kept"] = True
+                    lipsync_runtime.JOBS[jid]["kept_path"] = str(dst)
+                _lib["mtime"] = 0
+                return self._json({"ok": True, "path": str(dst)})
+            except Exception as error:
+                return self._json({"ok": False, "error": str(error)}, 400)
+        if self.path == "/api/lipsync/open":
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+            try:
+                body = json.loads(raw or b"{}")
+                out_file = lipsync_runtime.job_file(body.get("id", ""), "out")
+                folder = os.path.dirname(out_file) if out_file else str(lipsync_runtime.HERE / "out" / "lipsync")
+                os.makedirs(folder, exist_ok=True)
+                if os.name == "nt":
+                    os.startfile(folder)
+                else:
+                    subprocess.Popen(["open", folder])
+                return self._json({"ok": True, "folder": folder})
+            except Exception as error:
+                return self._json({"ok": False, "error": str(error)}, 400)
+        if self.path == "/api/lipsync/unload":
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+            lipsync_runtime.close_worker()
+            return self._json({"ok": True, "warm": False})
+        if self.path == "/api/lipsync":
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+            try:
+                body = json.loads(raw or b"{}")
+                if body.get("async"):
+                    return self._json(lipsync_runtime.start_job(body))
+                res = lipsync_runtime.run_sync(
+                    body.get("video") or body.get("video_mp4") or "",
+                    body.get("audio") or body.get("audio_wav") or "",
+                    body.get("out") or body.get("out_mp4") or "",
+                    model=str(body.get("model", "1.5")),
+                    steps=int(body.get("steps", 20)),
+                    guidance=float(body.get("guidance", 1.5)),
+                    seed=int(body.get("seed", 1247)),
+                    deepcache=bool(body.get("deepcache", True)),
+                    start_sec=float(body["start_sec"]) if body.get("start_sec") is not None else None,
+                    duration_sec=float(body["duration_sec"]) if body.get("duration_sec") is not None else None,
+                )
+                return self._json(res)
+            except ValueError as error:
+                return self._json({"ok": False, "error": str(error)}, 400)
+            except Exception as error:
+                return self._json({"ok": False, "error": str(error)}, 500)
         if self.path in ("/api/muse/browser/config", "/api/muse/browser/check-ip", "/api/muse/browser/launch", "/api/muse/bridge"):
             if self.client_address[0] not in ("127.0.0.1", "::1"):
                 return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
@@ -1976,7 +2117,16 @@ class H(BaseHTTPRequestHandler):
                 if self.path == "/api/app/license":
                     if self.client_address[0] not in ("127.0.0.1", "::1"):
                         return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
-                    return self._json(app_manager.save_license(body.get("key", "")))
+                    res = app_manager.save_license(body.get("key", ""))
+                    try:
+                        license_guard.check_remote(HERE, timeout=8)
+                    except Exception:
+                        pass
+                    return self._json(res)
+                if self.path == "/api/app/session/recheck":
+                    if self.client_address[0] not in ("127.0.0.1", "::1"):
+                        return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+                    return self._json(license_guard.check_remote(HERE, timeout=10))
                 if self.path == "/api/app/folder":
                     return self._json({"path": app_manager.pick_folder(body.get("initial", ""))})
                 return self._json({"error": "Không có thao tác này"}, 404)
@@ -2325,6 +2475,7 @@ if __name__ == "__main__":
                 print(f"Chưa tạo được lối tắt khôi phục: {error}", flush=True)
         threading.Thread(target=prepare_recovery, daemon=True).start()
     threading.Thread(target=app_manager.ensure_license_background, daemon=True).start()
+    license_guard.start_background(HERE)
     agent_api.start()  # restricted muse-only API, bound to this PC's Tailscale IP only
     print(f"HV Studio: http://localhost:{PORT}/  | muse agent: {agent_api.STATUS}", flush=True)
     try:

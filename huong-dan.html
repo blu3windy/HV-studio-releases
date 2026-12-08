@@ -56,7 +56,7 @@ html:is([data-theme=lavender],[data-theme=latte],[data-theme=candy],[data-theme=
 <div class="guide-hero"><img src="/ui-assets/hv-icon.png" alt="HV Studio"><h1>Hướng dẫn sử dụng</h1></div>
 <nav>
  <a href="#bat-dau">Bắt đầu</a><a href="#mau">Làm theo video mẫu</a><a href="#kho">Kho sáng tạo</a><a href="#ai">Tìm ý tưởng bằng AI</a>
- <a href="#clip">Clip &amp; thư mục</a><a href="#tach">Tách nền / chữ</a><a href="#muse">Tạo cảnh bằng AI</a><a href="#nang-cao">Nâng cao</a><a href="#tu-sua">Tự sửa &amp; cập nhật</a><a href="#skill">Skill cho AI</a><a href="#loi">Gặp lỗi</a>
+ <a href="#clip">Clip &amp; thư mục</a><a href="#tach">Tách nền · Chữ · Lip-sync</a><a href="#lipsync">Chatterbox &amp; Lip-sync</a><a href="#muse">Tạo cảnh bằng AI</a><a href="#nang-cao">Nâng cao</a><a href="#tu-sua">Tự sửa &amp; cập nhật</a><a href="#skill">Skill cho AI</a><a href="#loi">Gặp lỗi</a>
 </nav>
 
 <section id="bat-dau">
@@ -129,12 +129,12 @@ html:is([data-theme=lavender],[data-theme=latte],[data-theme=candy],[data-theme=
 </section>
 
 <section id="tach">
-<h2>6. Tách nền và tách chữ</h2>
-<p>Mục <span class="key">◩ TÁCH</span> mở trang riêng <span class="key">/tach</span>: ở trang chủ bấm ô <span class="key">◩ Tách nền / tách chữ</span>, hoặc trong bản Nâng cao bấm <span class="key">◩ TÁCH</span> ở thanh công cụ bên trái.</p>
+<h2>6. Tách nền, tách chữ và khớp khẩu hình (Lip-sync)</h2>
+<p>Mục <span class="key">◩ TÁCH</span> mở trang riêng <span class="key">/tach</span>: ở trang chủ bấm ô <span class="key">◩ Tách nền · Xóa chữ · Lip-sync</span>, hoặc trong bản Nâng cao mở <span class="key">⚙ Công cụ ▾</span> → <span class="key">◩ Tách nền / Tách chữ</span> hoặc <span class="key">👄 Khớp khẩu hình (Lip-sync)</span>.</p>
 <ol>
- <li>Chọn <b>👤 Tách nền</b> (giữ người, bỏ nền) hoặc <b>🧽 Tách chữ</b> (xóa chữ chèn trên hình).</li>
+ <li>Chọn <b>👤 Tách nền</b> (giữ người, bỏ nền), <b>🧽 Tách chữ</b> (xóa chữ chèn trên hình), hoặc <b>👄 Khớp khẩu hình (Lip-sync)</b> (chỉnh môi/răng khớp tiếng mới).</li>
  <li>Kéo video hoặc ảnh từ máy vào (nhiều file cũng được, chạy lần lượt). Chọn đúng sản phẩm ở góc trên trước khi kéo.</li>
- <li>Đợi xong, so hai bản <b>Trước / Sau</b>. Kết quả tự vào kho clip của sản phẩm: tách nền ở nhóm <b>👤 Người tách nền</b>, tách chữ ở nhóm <b>Khác</b>. Bản chép nằm ở thư mục <span class="key">OUTPUTS/TACH_NEN</span> và <span class="key">OUTPUTS/XOA_CHU</span>.</li>
+ <li>Đợi xong, so hai bản <b>Trước / Sau</b>. Kết quả tự vào kho clip của sản phẩm: tách nền ở nhóm <b>👤 Người tách nền</b>, tách chữ ở nhóm <b>Khác</b>, Lip-sync ở <span class="key">OUTPUTS/LIPSYNC</span> (bấm <span class="key">➕ Thêm vào kho clip</span> để lưu).</li>
 </ol>
 <h3>Thêm người nói đè lên video</h3>
 <ol>
@@ -144,31 +144,52 @@ html:is([data-theme=lavender],[data-theme=latte],[data-theme=candy],[data-theme=
  <li>Đổi trái / phải theo cảnh: tới cảnh đó rồi giữ chuột kéo người trên khung; ô vàng ở góc để đổi cỡ. <span class="key">Cùng chỗ mọi cảnh</span> để trả về một chỗ.</li>
  <li>Bật / tắt tiếng người ở nút <span class="key">🔊</span> trên thanh đó.</li>
 </ol>
+<h3 id="lipsync">🎙 Chatterbox &amp; 👄 Lip-sync — để làm gì &amp; cách cài 1-click?</h3>
+<p>Hai công cụ này đi cặp với nhau để biến video bác sĩ / diễn viên nói bất kỳ kịch bản mới nào mà <b>giọng thật như bản gốc và miệng khớp 100%</b>:</p>
+<ul>
+ <li><b>🎙 Chatterbox Multilingual (Giọng AI &amp; Nhái giọng):</b> Nằm trong <span class="key">/pro → 🎙 Lồng tiếng</span>. Dùng để đọc kịch bản Tiếng Anh / Tây Ban Nha tự nhiên có cảm xúc, hoặc <b>nhái đúng chất giọng</b> của bác sĩ/đối thủ chỉ từ 3–10 giây audio mẫu (Tiếng Việt dùng <b>VieNeu v3</b>).</li>
+ <li><b>👄 Lip-sync GPU (ByteDance LatentSync 1.5):</b> Nằm trong <span class="key">/tach?k=lipsync</span>. Dùng để vẽ lại chuyển động <b>môi, răng, cằm</b> của người trong video theo file giọng mới ở bước trên — không bị lệch khẩu hình như lồng tiếng thường.</li>
+</ul>
+<ol>
+ <li><b>Bước 1 — Kiểm tra máy &amp; Cài 1-click:</b> Mở <a href="/tach?k=lipsync">/tach?k=lipsync</a> (hoặc tab <b>🎙 Lồng tiếng</b> trong <code>/pro</code>). Studio tự chấm điểm GPU, VRAM, RAM, ổ đĩa và hiện nút <b>⬇ Cài 1-click</b> cho cả <b>Chatterbox (~2.1 GB)</b> và <b>Lip-sync (~8.2 GB)</b>.</li>
+ <li><b>Bước 2 — Tạo giọng mới:</b> Tạo hoặc nhái giọng bằng <b>Chatterbox / VieNeu</b> để lấy file âm thanh (<code>.mp3</code> / <code>.wav</code>).</li>
+ <li><b>Bước 3 — Khớp khẩu hình TRƯỚC, tách nền SAU:</b> Đưa <b>video gốc còn nền</b> + file giọng mới vào tab <b>👄 Khớp khẩu hình</b> → bấm <b>✨ Chạy khớp khẩu hình</b>. Xong rồi bấm <b>👤 Đẩy sang Tách nền luôn</b> để viền mặt/miệng sạch tuyệt đối, không bị lem răng cưa.</li>
+</ol>
+<div class="scroll"><table>
+ <thead><tr><th>Công cụ</th><th>Dung lượng tải</th><th>Cấu hình khuyến nghị</th><th>Máy không có card NVIDIA</th></tr></thead>
+ <tbody>
+  <tr><td><b>🎙 Chatterbox AI</b></td><td>~2.1 GB</td><td>NVIDIA ≥ 4–6 GB VRAM hoặc Mac M1+, RAM ≥ 16 GB, ổ SSD</td><td>Vẫn chạy được bằng CPU (chậm ~25–45s/câu) hoặc dùng <b>Edge / Fal Cloud</b></td></tr>
+  <tr><td><b>👄 Lip-sync (LatentSync 1.5)</b></td><td>~8.2 GB</td><td><b>Bắt buộc NVIDIA CUDA ≥ 6–8 GB VRAM</b> (~3.7 GB lúc chạy), RAM ≥ 16 GB, trống ≥ 10 GB</td><td><b>Không hỗ trợ</b> (Studio tự khóa nút cài để tránh tải thừa)</td></tr>
+ </tbody>
+</table></div>
 <p class="tip">Tách nền chạy trên máy, không cần mạng: video 10 giây mất khoảng 1 phút trên Windows, Mac chậm hơn. Người đứng rõ trên nền gọn thì tách sạch nhất; tóc bay, tay cầm đồ vật sát mép khung có thể bị lem viền. Tách chữ chỉ xóa chữ chèn nằm ngang, chữ in trên bao bì được cố giữ lại; máy có card NVIDIA và bộ xóa chữ riêng thì ra đẹp (video 15 giây mất khoảng 10 phút), máy khác và ảnh dùng bản nhanh, chỗ xóa còn vết mờ. File gốc không bị đụng tới.</p>
 </section>
 
 <section id="muse">
 <h2>7. Tạo cảnh bằng AI (Muse) — không bắt buộc</h2>
-<h3>Đăng ký tài khoản Muse</h3>
+<p>HV Studio kết nối <b>trực tiếp</b> với một cửa sổ Chrome/Edge riêng có Proxy US (<b>không cần cài Extension</b>, không lo lẫn IP Việt Nam). Bạn chỉ cần thiết lập <b>1 lần</b> cho đủ <b>3 đèn xanh</b>:</p>
+<h3 id="muse-ket-noi">Thiết lập 1 lần (3 đèn xanh)</h3>
 <ol>
- <li>Bật proxy hoặc VPN của team và chọn <b>Mỹ, Canada hoặc Anh</b>. Dùng cùng một hồ sơ Chrome cho Muse và Studio.</li>
- <li>Mở <a href="https://muse.ai/join" target="_blank" rel="noopener noreferrer">trang đăng ký Muse</a>, chọn <b>Open on web</b> rồi tạo tài khoản.</li>
- <li>Sau khi đăng ký, nếu Muse không tự áp mã qua link mời thì trong vòng <b>48 giờ</b> hãy nhập thủ công mã giới thiệu <code>2330W5</code> tại <b>Cài đặt (Settings)</b>. Dùng mã này để nhận ưu đãi <b>1 tỷ token Muse</b> theo điều kiện của chương trình.</li>
+ <li><b>Đèn 1 — Nhập Proxy US:</b> Mở <a href="/pro#muse">⚙ Cài đặt → Muse</a> (hoặc bấm thẳng <span class="key">✨ Dựng lại bằng AI</span> ở bất kỳ cảnh nào), dán <b>Proxy HTTP/HTTPS US</b> dạng <code>host:port:user:pass</code> (hoặc <code>http://user:pass@host:port</code>) rồi bấm <span class="key">💾 Lưu &amp; Kiểm tra IP</span>. Khi thấy <code>✔ IP ... (US)</code> là đạt. <i>Lưu ý: chưa hỗ trợ proxy SOCKS5.</i></li>
+ <li><b>Đèn 2 — Mở Chrome Muse &amp; đăng nhập muse.ai:</b> Bấm <span class="key">🚀 Mở Chrome Muse (Proxy US)</span>. Một cửa sổ trình duyệt riêng sẽ bật lên — hãy đăng nhập tài khoản <b>muse.ai</b> trong cửa sổ đó (nếu tạo tài khoản mới qua <a href="https://muse.ai/join" target="_blank" rel="noopener noreferrer">muse.ai/join</a>, chọn <b>Open on web</b> và nhập mã giới thiệu <code>2330W5</code> trong 48 giờ tại Settings). Đảm bảo màn hình đang ở <b>khung chat có ô nhập tin nhắn</b> → quay lại HV Studio, sau 2–3 giây đèn 2 tự chuyển xanh.</li>
+ <li><b>Đèn 3 — Khai báo hồ sơ &amp; ảnh bao bì sản phẩm:</b> Trong <b>Cài đặt → Muse → Bước 3 · Hồ sơ &amp; ảnh bao bì sản phẩm</b>, chọn đúng sản phẩm, viết 2–3 dòng mô tả + đặc điểm bao bì, chọn 1–8 ảnh bao bì thật rồi bấm <span class="key">💾 Lưu hồ sơ sản phẩm</span>.</li>
 </ol>
-<h3 id="muse-ket-noi">Kết nối một lần với Studio</h3>
-<p class="tip"><b>Bắt buộc:</b> để Studio gửi yêu cầu tạo ảnh/video sang Muse, hãy cài tiện ích Chrome <b>HV Studio · Muse</b> một lần trong đúng hồ sơ Chrome dùng để mở Studio và đăng nhập Muse. Studio có sẵn thư mục tiện ích nhưng Chrome không tự cài tiện ích.</p>
+<p class="tip">Không cần cài thêm tiện ích Chrome, không cần cài Claude/Codex: mặc định <b>Mẫu có sẵn của Studio</b> đã tự soạn prompt gửi sang Muse.</p>
+<h3>Dựng lại một cảnh</h3>
 <ol>
- <li>Trong <a href="/pro#muse">Cài đặt → Muse</a>, bấm <b>Mở thư mục tiện ích</b> để mở thư mục có sẵn <b>HV Studio · Muse</b>.</li>
- <li>Trong cùng hồ sơ Chrome, gõ <code>chrome://extensions</code> vào thanh địa chỉ. Bật <b>Chế độ nhà phát triển (Developer mode)</b>, bấm <b>Tải tiện ích đã giải nén (Load unpacked)</b> rồi chọn thư mục <code>muse-extension</code> có tệp <code>manifest.json</code>. Có thể chép đường dẫn từ Studio để chọn đúng thư mục.</li>
- <li>Tải lại hai tab Studio và Muse. Đăng nhập Muse, quay lại <b>Cài đặt → Muse</b> và bấm <b>Kiểm tra cầu nối</b>. Khi Studio thấy cả tiện ích và tab Muse trong cùng hồ sơ Chrome, chọn <b>Sản phẩm &amp; thiết lập Muse</b> để lưu mô tả và ảnh bao bì.</li>
+ <li>Trong video đang làm, bấm <span class="key">✨ Dựng lại bằng AI</span> ở cảnh muốn làm lại. Kiểm tra đủ <b>3 đèn xanh</b>, gõ thêm yêu cầu nếu muốn khác mẫu (bỏ trống cũng được), rồi bấm <span class="key">✨ Bắt đầu dựng cảnh</span>.</li>
+ <li>Đợi ~1 phút Muse vẽ ảnh. Bấm vào ảnh để phóng to; ảnh lỗi (thừa tay, sai bao bì) thì bấm <span class="key">↻ Vẽ lại</span>, ảnh đẹp rồi bấm <span class="key">✓ Ảnh ổn, tạo video</span>.</li>
+ <li>Đợi 3–5 phút Muse tạo video. Xem lại rồi bấm <span class="key">✓ Dùng cho cảnh</span>. Trong lúc chạy có thể bấm <b>Ẩn (vẫn chạy)</b> để làm việc khác, nhưng <b>giữ cửa sổ Chrome Muse mở, đừng đóng hay thu nhỏ</b>.</li>
 </ol>
-<p>Studio tự mở và chạy 26Flow khi bạn bấm <b>Dựng lại bằng AI</b>. Canvas dành cho lúc cần chỉnh từng node. Các bước chép yêu cầu và kiểm tra phiên chỉ dùng khi giao việc thủ công cho Muse.</p>
-<h3>Tạo cảnh đầu tiên</h3>
-<ol>
- <li>Trong video đang làm, bấm <span class="key">✨ Dựng lại bằng AI</span> ở một cảnh (bản Nâng cao: <span class="key">✨ Dựng lại cảnh này bằng AI</span>), rồi bấm <span class="key">✨ Bắt đầu</span>.</li>
- <li>Đợi Muse vẽ ảnh. Ảnh được thì bấm <span class="key">✓ Ảnh ổn, tạo video</span>, chưa được thì <span class="key">↻ Vẽ lại</span>.</li>
- <li>Video xong, bấm <span class="key">✓ Dùng cho cảnh</span>. Trong lúc đợi có thể bấm <b>Ẩn</b> để làm việc khác, nhưng đừng đóng tab và đừng thu nhỏ cửa sổ muse.ai.</li>
-</ol>
+<h3>Xử lý nhanh lỗi hay gặp ở Muse</h3>
+<div class="scroll"><table>
+ <tr><th>Tình huống</th><th>Cách xử lý nhanh</th></tr>
+ <tr><td><b>Proxy báo lỗi / 502 / trùng IP</b></td><td>Kiểm tra đúng định dạng <code>host:port:user:pass</code> và là <b>HTTP/HTTPS</b> (không dùng SOCKS5); kiểm tra proxy còn hạn không rồi bấm <b>Kiểm tra lại</b>.</td></tr>
+ <tr><td><b>Đã đăng nhập muse.ai mà đèn 2 chưa xanh</b></td><td>Trong cửa sổ Chrome Muse, bấm vào <b>khung chat</b> (nơi thấy ô gõ tin nhắn ở đáy màn hình, không đứng ở trang chủ/trang cài đặt) rồi bấm <b>🔄 Kiểm tra lại</b>.</td></tr>
+ <tr><td><b>Báo "Không thấy khung chat" hoặc dừng giữa chừng</b></td><td>Bấm <b>🚀 Mở / kiểm tra cửa sổ Muse</b> để đưa cửa sổ Chrome Muse ra trước màn hình (không thu nhỏ), kiểm tra còn đăng nhập không, rồi bấm <b>↻ Thử lại từ chỗ đang dở</b>.</td></tr>
+ <tr><td><b>Muse từ chối tạo cảnh</b></td><td>Bấm <b>Làm lại từ đầu</b> và bỏ các từ nhạy cảm (bệnh lý, thuốc chữa, hình ảnh phản cảm) trong ô mô tả rồi chạy lại.</td></tr>
+ <tr><td><b>Báo hết credit / token</b></td><td>Kiểm tra số dư credit trong tài khoản muse.ai hoặc đổi sang tài khoản Muse khác trong cửa sổ Chrome Muse.</td></tr>
+</table></div>
 </section>
 
 <section id="nang-cao">
