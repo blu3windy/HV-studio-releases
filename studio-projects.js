@@ -38,22 +38,28 @@ const filesDialog=pmNode("dialog");filesDialog.id="projectFiles";filesDialog.cla
 filesDialog.innerHTML='<div class="pm-head"><h3 id="pmFilesTitle">Tệp đã xuất</h3><button id="pmFilesClose">Đóng</button></div><div class="row"><button id="pmCurrentFiles">Dự án đang mở</button><button id="pmAllFiles">Tất cả tệp đã xuất</button><button id="pmOutputFolder">Mở thư mục xuất video</button></div><div id="pmFilesList" class="pm-list" style="margin-top:12px"></div><p id="pmFilesMessage" role="status"></p>';
 document.body.append(filesDialog);
 $("#pmClose").onclick=()=>projectDialog.close();$("#pmFilesClose").onclick=()=>filesDialog.close();
-const manageButton=pmButton("📂 Dự án",async()=>{projectDialog.showModal();await refreshProjectManager();$("#pmSearch")?.focus()});
+const manageButton=pmButton("📂 Quản lý & Tìm dự án (Ctrl+O)",async()=>{window.closeTopMenus?.();projectDialog.showModal();await refreshProjectManager();$("#pmSearch")?.focus()});
 manageButton.title="Tìm, lọc theo thời gian, nhân bản (clone), xóa & khôi phục dự án (Ctrl+O)";
-manageButton.id="btnManageProjects";$("#selProj").before(manageButton);
+manageButton.id="btnManageProjects";
+if($("#psManageSlot"))$("#psManageSlot").append(manageButton); else $("#selProj").before(manageButton);
 // Tinh gọn nhãn các nút trên thanh topbar để gọn 1 hàng, dễ nhìn hơn
 if($("#btnNew"))$("#btnNew").textContent="+ Mới";
 if($("#btnSave"))$("#btnSave").textContent="💾 Lưu";
 if($("#btnPrev"))$("#btnPrev").textContent="▶ Xem thử";
 if($("#btnFinal"))$("#btnFinal").textContent="⬇ Xuất 1080p";
-const filesButton=pmButton("Tệp đã xuất",()=>showProjectFiles(P?.name||$("#selProj").value));
+const filesButton=pmButton("🎞 Lịch sử tệp đã xuất",()=>{window.closeTopMenus?.();showProjectFiles(P?.name||$("#selProj").value)});
 filesButton.title="Lịch sử xuất video và mở nhanh thư mục chứa video";
-filesButton.id="btnProjectFiles";$("#btnFinal").after(filesButton);
-// Keep existing controls and their listeners, but put related actions together.
-for(const ids of [["selComp","btnNew"],["btnManageProjects","selProj","btnLoad"],["pname","btnSave"],["btnPrev","btnFinal","btnProjectFiles"]]){
- const group=pmNode("div");group.className="project-group";
- $("#"+ids[0]).before(group);for(const id of ids)group.append($("#"+id));
+filesButton.id="btnProjectFiles";
+if($("#psFilesSlot"))$("#psFilesSlot").append(filesButton); else $("#btnFinal").after(filesButton);
+// Nếu đang dùng layout Photoshop mới (#projMenu) thì không gom đè lại #top; chỉ fallback cho layout cũ
+if(!$("#projMenu")){
+ for(const ids of [["selComp","btnNew"],["btnManageProjects","selProj","btnLoad"],["pname","btnSave"],["btnPrev","btnFinal","btnProjectFiles"]]){
+  const group=pmNode("div");group.className="project-group";
+  $("#"+ids[0]).before(group);for(const id of ids)group.append($("#"+id));
+ }
 }
+$("#btnNew")?.addEventListener("click",()=>window.closeTopMenus?.());
+$("#selProj")?.addEventListener("change",()=>window.closeTopMenus?.());
 const resultBar=pmNode("div");resultBar.id="projectRenderResult";resultBar.className="pm-render-result";resultBar.hidden=true;
 $("#top").after(resultBar);
 function pmDate(value){return new Date(value*1000).toLocaleString("vi-VN",{dateStyle:"short",timeStyle:"short"})}

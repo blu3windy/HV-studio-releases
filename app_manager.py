@@ -279,8 +279,35 @@ def version_info():
         except (ValueError,OSError,subprocess.TimeoutExpired) as error:info['error']=str(error)
     if not info['git_available']:
         info['feed']=updater.feed_url(HERE)
+        info['has_license_key']=bool(updater.get_license_key(HERE))
+        info['license_required']=bool(updater.gateway_base(HERE))
         if not info['feed']:info.setdefault('error','Bản cài này chưa được gắn nơi nhận bản cập nhật.')
     return info
+
+
+def license_status():
+    dev = (not user_repo.is_user_repo(HERE)) and (checkout_dir()/'.git').exists()
+    st = updater.license_status(HERE)
+    st['dev_checkout'] = dev
+    if dev:
+        st['required'] = False
+    return st
+
+
+def save_license(key):
+    res = updater.verify_license_key(HERE, key)
+    return {**license_status(), **res}
+
+
+def ensure_license_background():
+    """Tự nhận key chuyển tiếp âm thầm cho máy cài cũ ngay sau khi lên v1.8.0 (không chặn mở app)."""
+    try:
+        st = license_status()
+        if st.get('dev_checkout') or not st.get('required') or st.get('has_key'):
+            return
+        updater.claim_license_key(HERE)
+    except Exception:
+        pass
 
 def check_update():
     if user_repo.is_user_repo(HERE):

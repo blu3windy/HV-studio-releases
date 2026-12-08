@@ -6,43 +6,129 @@
 <link rel="icon" type="image/png" href="/ui-assets/hv-icon.png">
 <link rel="shortcut icon" href="/favicon.ico">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<link rel="stylesheet" href="/pro.css?v=6">
+<link rel="stylesheet" href="/pro.css?v=9">
 </head>
 <body>
 <div id="top">
-  <a id="homeBtn" href="/" title="Về trang chủ chọn mẫu / tạo video mới / tách nền">← Trang chủ</a>
-  <a class="brand" href="/" title="HV Studio — Trang chủ"><img class="hv-logo" src="/ui-assets/hv-icon.png" alt="HV Studio"></a>
-  <div class="top-menu" id="growthMenu">
-    <button type="button" class="top-menu-btn" id="growthMenuBtn" title="Kho sáng tạo">💡 Kho sáng tạo ▾</button>
-    <div class="top-menu-pop">
-      <a id="spyBtn" href="/kho-sang-tao" target="_blank" rel="noopener">💡 Kho sáng tạo<small>Tìm &amp; lưu ads đối thủ</small></a>
-      <a id="adsBtn" href="/ads" target="_blank" rel="noopener" style="display:none">📊 Ads Monitor<small>Xem camp đang chạy &amp; target</small></a>
+  <a id="homeBtn" class="brand" href="/" title="Về trang chủ HV Studio"><img class="hv-logo" src="/ui-assets/hv-icon.png" alt="HV Studio"></a>
+
+  <div class="ps-menu" id="projMenu">
+    <button type="button" class="ps-menu-btn" id="projMenuBtn" aria-expanded="false" title="Đổi sản phẩm, mở hoặc tạo dự án mới">📁 Dự án ▾</button>
+    <div class="ps-menu-pop ps-menu-wide">
+      <div class="ps-sec">
+        <label class="ps-lbl" for="selProduct">Sản phẩm đang làm</label>
+        <select id="selProduct" title="Sản phẩm đang làm. Mỗi sản phẩm có kho tư liệu và dự án riêng, không lẫn nhau"></select>
+      </div>
+      <div class="ps-sec">
+        <label class="ps-lbl" for="selProj">Mở dự án đã lưu</label>
+        <div class="ps-row"><select id="selProj" title="Dự án đã lưu"></select><button id="btnLoad">Mở</button></div>
+        <div class="ps-slot" id="psManageSlot"></div>
+      </div>
+      <div class="ps-sec">
+        <label class="ps-lbl" for="selComp">Tạo mới từ video đối thủ</label>
+        <div class="ps-row"><select id="selComp" title="Video đối thủ cần clone"></select><button id="btnNew" class="pri" title="Tạo dự án mới từ video đối thủ đã chọn">+ Mới</button></div>
+      </div>
+      <div class="ps-sec">
+        <label class="ps-lbl" for="pname">Tên dự án hiện tại</label>
+        <div class="ps-row"><input id="pname" placeholder="nhập tên dự án…"><button type="button" id="psSaveInline" class="pri" title="Lưu dự án (Ctrl+S)">💾 Lưu</button></div>
+      </div>
+      <div class="ps-div"></div>
+      <div class="ps-slot" id="psFilesSlot"></div>
+      <a class="ps-item" href="/"><span>🏠 Về trang chủ HV Studio</span><small>Chọn mẫu, tạo video nhanh hoặc tách nền</small></a>
     </div>
   </div>
-  <script>
-  window.__HV_ADS__=false;
-  fetch('/api/features',{cache:'no-store'}).then(r=>r.json()).then(f=>{
-    window.__HV_ADS__=!!f?.ads;
-    if(window.__HV_ADS__){
-      const ab=document.getElementById('adsBtn'); if(ab) ab.style.display='';
-      const mb=document.getElementById('growthMenuBtn'); if(mb){mb.textContent='🚀 Ads & Kho ▾'; mb.title='Kho sáng tạo & Theo dõi Ads Meta';}
-      if(typeof renderSlot==='function' && typeof P!=='undefined' && P) try{renderSlot();}catch{}
-    }
-  }).catch(()=>{});
-  </script>
-  <select id="selProduct" title="Sản phẩm đang làm. Mỗi sản phẩm có kho tư liệu và dự án riêng, không lẫn nhau" style="font-weight:700;border-color:var(--acc,#6ee7b7)"></select>
-  <select id="selComp" title="Video đối thủ cần clone"></select>
-  <button id="btnNew" class="pri" title="Tạo dự án mới từ video đối thủ đã chọn">Tạo dự án</button>
-  <select id="selProj" title="Dự án đã lưu"></select>
-  <button id="btnLoad">Mở</button>
-  <input id="pname" placeholder="tên dự án" size="18">
-  <button id="btnSave">Lưu</button>
+
+  <div class="ps-menu" id="growthMenu">
+    <button type="button" class="ps-menu-btn" id="growthMenuBtn" aria-expanded="false" title="Kho sáng tạo, tách nền, hướng dẫn &amp; cài đặt">⚙ Công cụ ▾</button>
+    <div class="ps-menu-pop">
+      <a class="ps-item" id="spyBtn" href="/kho-sang-tao" target="_blank" rel="noopener"><span>💡 Kho sáng tạo</span><small>Tìm &amp; lưu ads đối thủ</small></a>
+      <a class="ps-item" id="adsBtn" href="/ads" target="_blank" rel="noopener" style="display:none"><span>📊 Ads Monitor</span><small>Xem camp đang chạy &amp; target</small></a>
+      <a class="ps-item" href="/tach" target="_blank" rel="noopener"><span>◩ Tách nền / Tách chữ</span><small>Xóa nền người nói hoặc xóa chữ trên video</small></a>
+      <button type="button" class="ps-item" id="psOpenSettings"><span>🎨 Giao diện &amp; Cài đặt</span><small>Đổi 10 theme, thư mục &amp; cập nhật app</small></button>
+      <a class="ps-item" href="/huong-dan" target="_blank" rel="noopener"><span>📖 Hướng dẫn sử dụng</span><small>Tài liệu hướng dẫn chi tiết từng công cụ</small></a>
+    </div>
+  </div>
+
+  <button type="button" id="topContextPill" class="ps-context" title="Bấm để đổi sản phẩm, mở hoặc đổi tên dự án">
+    <span id="ctxProd">Sản phẩm</span><span class="ps-sep">/</span><strong id="ctxProj">Chưa mở dự án</strong>
+  </button>
+
   <span class="grow"></span>
-  <select id="selTheme" title="Giao diện"><option value="midnight">🌌 Obsidian Violet</option><option value="graphite">🍃 Emerald Carbon</option><option value="light">☀️ Studio Pearl</option><option value="ember">🔥 Sunset Gold</option><option value="aurora">✨ Aurora Glass</option><option value="nord">❄️ Arctic Cyber</option><option value="rosepine">🍷 Velvet Noir</option><option value="lavender">🦋 Oải Hương Mơ</option><option value="candy">🎀 Hồng Kẹo</option><option value="lotus">🌸 Bông Sen</option></select>
-  <button id="btnPrev" class="ok">Xuất bản xem thử</button>
-  <button id="btnFinal" class="pri">Xuất video 1080p</button>
   <span id="status"></span>
   <span id="renderStatus" role="status" hidden></span>
+  <select id="selTheme" title="Giao diện" hidden><option value="midnight">🌌 Obsidian Violet</option><option value="graphite">🍃 Emerald Carbon</option><option value="light">☀️ Studio Pearl</option><option value="ember">🔥 Sunset Gold</option><option value="aurora">✨ Aurora Glass</option><option value="nord">❄️ Arctic Cyber</option><option value="rosepine">🍷 Velvet Noir</option><option value="lavender">🦋 Oải Hương Mơ</option><option value="candy">🎀 Hồng Kẹo</option><option value="lotus">🌸 Bông Sen</option></select>
+  <div class="ps-actions">
+    <button id="btnSave" title="Lưu dự án (Ctrl+S)">💾 Lưu</button>
+    <button id="btnPrev" class="ok" title="Xuất bản xem thử nhanh">▶ Xem thử</button>
+    <button id="btnFinal" class="pri" title="Xuất video hoàn thiện 1080p">⬇ Xuất 1080p</button>
+  </div>
+
+  <script>
+  (function(){
+    window.__HV_ADS__=false;
+    fetch('/api/features',{cache:'no-store'}).then(r=>r.json()).then(f=>{
+      window.__HV_ADS__=!!f?.ads;
+      if(window.__HV_ADS__){
+        const ab=document.getElementById('adsBtn'); if(ab) ab.style.display='';
+        if(typeof renderSlot==='function' && typeof P!=='undefined' && P) try{renderSlot();}catch{}
+      }
+    }).catch(()=>{});
+
+    const menus=[...document.querySelectorAll('#top .ps-menu')];
+    function closeMenus(except){
+      menus.forEach(m=>{
+        if(m===except)return;
+        m.classList.remove('open');
+        m.querySelector('.ps-menu-btn')?.setAttribute('aria-expanded','false');
+      });
+    }
+    menus.forEach(m=>{
+      const btn=m.querySelector('.ps-menu-btn');
+      if(!btn)return;
+      btn.addEventListener('click',e=>{
+        e.stopPropagation();
+        const willOpen=!m.classList.contains('open');
+        closeMenus(willOpen?m:null);
+        m.classList.toggle('open',willOpen);
+        btn.setAttribute('aria-expanded',String(willOpen));
+      });
+    });
+    document.addEventListener('click',e=>{
+      if(!e.target.closest('#top .ps-menu')&&!e.target.closest('#topContextPill'))closeMenus(null);
+    });
+    document.addEventListener('keydown',e=>{if(e.key==='Escape')closeMenus(null)});
+    document.getElementById('topContextPill')?.addEventListener('click',e=>{
+      e.stopPropagation();
+      const pm=document.getElementById('projMenu');
+      const willOpen=!pm.classList.contains('open');
+      closeMenus(willOpen?pm:null);
+      pm.classList.toggle('open',willOpen);
+      document.getElementById('projMenuBtn')?.setAttribute('aria-expanded',String(willOpen));
+    });
+    document.getElementById('psSaveInline')?.addEventListener('click',()=>{
+      document.getElementById('btnSave')?.click();
+      closeMenus(null);
+    });
+    document.getElementById('psOpenSettings')?.addEventListener('click',()=>{
+      closeMenus(null);
+      const dlg=document.getElementById('studioSettings');
+      if(dlg&&typeof dlg.showModal==='function'){dlg.showModal();return}
+      document.getElementById('tSettings')?.click();
+    });
+    window.closeTopMenus=()=>closeMenus(null);
+    window.syncTopContext=function(){
+      const sp=document.getElementById('selProduct'),pn=document.getElementById('pname'),sj=document.getElementById('selProj');
+      const prodTxt=sp?.selectedOptions?.[0]?.textContent?.trim()||'Sản phẩm';
+      const projTxt=(pn?.value||'').trim()||(sj?.value||'').trim()||'Chưa mở dự án';
+      const cp=document.getElementById('ctxProd'),cj=document.getElementById('ctxProj');
+      if(cp)cp.textContent=prodTxt;
+      if(cj)cj.textContent=projTxt;
+    };
+    ['selProduct','selProj'].forEach(id=>document.getElementById(id)?.addEventListener('change',()=>setTimeout(window.syncTopContext,60)));
+    document.getElementById('pname')?.addEventListener('input',window.syncTopContext);
+    setInterval(window.syncTopContext,800);
+  })();
+  </script>
 </div>
 <div id="main">
   <div id="left">
@@ -3496,7 +3582,7 @@ $("#aiFile").onchange=async e=>{
 <script src="/studio-audio.js?v=audio-layers-11"></script>
 <script src="/studio-sources.js?v=2"></script>
 <script src="/studio-voice-rhythm.js"></script>
-<script src="/studio-projects.js?v=3"></script>
+<script src="/studio-projects.js?v=4"></script>
 
 <script src="/studio-workspace.js"></script>
 <script src="/studio-inspector.js?v=4"></script>

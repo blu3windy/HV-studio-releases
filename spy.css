@@ -37,9 +37,10 @@ dialog{width:min(620px,calc(100vw - 28px));max-height:90vh;overflow:auto;backgro
 .ai-search form{display:flex;gap:12px;align-items:flex-end;flex-wrap:wrap;margin:0}.ai-search form>label{margin:0;width:170px}.ai-search form>label.grow{flex:1;min-width:220px}.ai-search form>label:nth-of-type(4){width:90px}.ai-search form button{height:41px}
 .ai-search textarea{margin-top:14px;font:12px/1.55 Consolas,Menlo,monospace}.ai-search-actions{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:10px;font-size:12px;color:var(--mut)}
 @media(max-width:760px){.ai-search form>label,.ai-search form>label.grow{width:100%;min-width:0}.ai-search form>label:nth-of-type(4){width:100%}}
-.page-head>.studio-link+.studio-link{margin-right:auto}
-.studio-brand-link{display:inline-flex;align-items:center;gap:7px}
-.hv-logo-sm{width:24px;height:24px;border-radius:6px;display:block;box-shadow:0 2px 8px rgba(124,58,237,.32)}
+.page-head>.studio-brand-link+.studio-link{margin-right:auto}
+.studio-brand-link{display:inline-flex;align-items:center;text-decoration:none}
+.hv-logo-sm{width:32px;height:32px;border-radius:8px;display:block;box-shadow:0 3px 10px rgba(124,58,237,.32);transition:transform .15s}
+.studio-brand-link:hover .hv-logo-sm{transform:scale(1.07)}
 
 /* 3 giao diện dễ thương cho nữ, theo lựa chọn chung */
 html:is([data-theme=lavender],[data-theme=latte]){color-scheme:light;--bg:#f5f0ff;--panel:#fdfbff;--raised:#ede3ff;--line:#d8c7fa;--fg:#2e204b;--mut:#6f5b96;--accent:#7c3aed;--green:#0d9488;--red:#e11d48}

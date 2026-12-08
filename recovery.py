@@ -96,10 +96,11 @@ def configure(here, port):
     safe = home / "recovery"
     safe.mkdir(parents=True, exist_ok=True)
     for name in ("recovery.py", "updater.py", "user_repo.py"):
+        src = here / name
         target = safe / name
-        if not target.is_file():
+        if src.is_file() and (not target.is_file() or target.read_bytes() != src.read_bytes()):
             scratch = target.with_suffix(".new")
-            shutil.copy2(here / name, scratch)
+            shutil.copy2(src, scratch)
             scratch.replace(target)
     write_json(safe / "config.json", {"app": str(here), "python": str(python), "home": str(home), "port": int(port)})
     desktop = _desktop()
@@ -281,7 +282,7 @@ def recover(safe, runtime):
                 pending["backup"] = "snapshot-" + uuid.uuid4().hex
             write_json(checkpoint, pending)
             if source == "repo":
-                user_repo.merge(app, info["latest_commit"], progress, str(runtime.python), install_dependencies=False)
+                user_repo.install(app, info, progress, str(runtime.python), install_dependencies=False)
             else:
                 updater.install(app, info, progress, snapshot=safe / pending["backup"])
         else:

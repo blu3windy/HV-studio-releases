@@ -1412,8 +1412,8 @@ class H(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype)
         self.send_header("Accept-Ranges", "bytes")
         self.send_header("Content-Length", str(length))
-        # mã giao diện phải hỏi lại mỗi lần, để vừa cập nhật xong là thấy ngay bản mới
-        self.send_header("Cache-Control", "no-cache" if str(path).lower().endswith((".html", ".js", ".css")) else "max-age=60")
+        # mã giao diện phải tải mới mỗi lần, để vừa cập nhật xong không bao giờ bị cache cũ trên Chrome/Safari
+        self.send_header("Cache-Control", "no-store" if str(path).lower().endswith((".html", ".js", ".css")) else "max-age=60")
         self._cors()
         if code == 206:
             self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
@@ -1734,6 +1734,10 @@ class H(BaseHTTPRequestHandler):
                 return self._json(autostart.state())
             if p == "/api/app/update/status":
                 return self._json(app_manager.update_status())
+            if p == "/api/app/license":
+                if self.client_address[0] not in ("127.0.0.1", "::1"):
+                    return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+                return self._json(app_manager.license_status())
             if p == "/api/muse/product":
                 return self._json(muse_setup.context(q["product"][0]))
             if p == "/api/muse/assets":
@@ -1969,9 +1973,15 @@ class H(BaseHTTPRequestHandler):
                         return self._json({"error": "Đợi render xong trước khi khởi động lại."}, 409)
                     restart_app()
                     return self._json({"ok": True, "restarting": True})
+                if self.path == "/api/app/license":
+                    if self.client_address[0] not in ("127.0.0.1", "::1"):
+                        return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+                    return self._json(app_manager.save_license(body.get("key", "")))
                 if self.path == "/api/app/folder":
                     return self._json({"path": app_manager.pick_folder(body.get("initial", ""))})
                 return self._json({"error": "Không có thao tác này"}, 404)
+            except app_manager.updater.LicenseRequired as error:
+                return self._json({"error": str(error), "code": error.code, "needs_key": True}, 401)
             except ValueError as error:
                 return self._json({"error": str(error)}, 400)
             except Exception as error:
@@ -2314,6 +2324,7 @@ if __name__ == "__main__":
             except Exception as error:
                 print(f"Chưa tạo được lối tắt khôi phục: {error}", flush=True)
         threading.Thread(target=prepare_recovery, daemon=True).start()
+    threading.Thread(target=app_manager.ensure_license_background, daemon=True).start()
     agent_api.start()  # restricted muse-only API, bound to this PC's Tailscale IP only
     print(f"HV Studio: http://localhost:{PORT}/  | muse agent: {agent_api.STATUS}", flush=True)
     try:

@@ -12,8 +12,11 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
+
+import updater
 
 MARKER = ".git/clonestudio-user"
 BRANCH = "app"                      # nhánh phát hành trên kho
@@ -81,8 +84,11 @@ def info(here):
             "auto_update": bool(_read(here / "data" / "machine_settings.json").get("auto_update", True))}
     try:
         commit = git(here, "rev-parse", "HEAD")
+        feed = updater.feed_url(here) or git(here, "remote", "get-url", "origin")
         data.update(branch=git(here, "branch", "--show-current"), commit=commit, short_commit=commit[:8],
-                    edited=len(changed_files(here)), feed=git(here, "remote", "get-url", "origin"))
+                    edited=len(changed_files(here)), feed=feed,
+                    has_license_key=bool(updater.get_license_key(here)),
+                    license_required=bool(updater.gateway_base(here)))
     except (ValueError, OSError, subprocess.TimeoutExpired) as error:
         data["error"] = str(error)
     return data
@@ -95,7 +101,35 @@ def _version_at(here, ref):
         return "?"
 
 
+def fetch_bundle(here, bundle_url):
+    """Tải git bundle qua cổng Cloudflare có License Key và nạp vào refs/remotes/origin/app."""
+    data = updater._fetch(bundle_url, updater.LIMIT, here=here, timeout=180)
+    with tempfile.NamedTemporaryFile(prefix="hv-ota-", suffix=".bundle", delete=False) as tmp:
+        tmp.write(data)
+        tmp_path = tmp.name
+    try:
+        git(here, "fetch", "--no-tags", tmp_path, "+refs/heads/%s:refs/remotes/%s" % (BRANCH, UPSTREAM), timeout=180)
+    finally:
+        try:
+            os.unlink(tmp_path)
+        except OSError:
+            pass
+    return git(here, "rev-parse", UPSTREAM)
+
+
 def check(here):
+    feed = updater.feed_url(here)
+    if updater.is_gateway(feed, here) and not os.environ.get("CLONE_STUDIO_DIRECT_GIT"):
+        feed_info = updater.check(here)
+        latest_commit = str(feed_info.get("commit") or "").strip()
+        available = bool(feed_info.get("available"))
+        if latest_commit and len(latest_commit) >= 7:
+            if _run(here, "merge-base", "--is-ancestor", latest_commit, "HEAD").returncode == 0:
+                available = False
+        return {**info(here), "available": available, "can_update": available, "behind": int(available), "ahead": 0,
+                "needs_installer": False, "latest_commit": latest_commit or feed_info.get("sha256") or UPSTREAM,
+                "latest_version": feed_info["latest_version"], "bundle": feed_info.get("bundle", ""),
+                "notes": feed_info.get("notes", "")}
     try:
         git(here, "fetch", "--no-tags", "origin", "+refs/heads/%s:refs/remotes/%s" % (BRANCH, UPSTREAM), timeout=120)
     except (ValueError, subprocess.TimeoutExpired) as error:
@@ -215,8 +249,16 @@ def merge(here, ref, progress, python=None, *, install_dependencies=True):
     return git(here, "rev-parse", "HEAD")
 
 
-def install(here, found, progress, python=None):
-    return merge(here, found.get("latest_commit") or UPSTREAM, progress, python)
+def install(here, found, progress, python=None, *, install_dependencies=True):
+    target = found.get("latest_commit") or UPSTREAM
+    bundle_url = found.get("bundle") or ""
+    if bundle_url:
+        has_commit = (target != UPSTREAM and _run(here, "cat-file", "-e", target + "^{commit}").returncode == 0)
+        if not has_commit:
+            progress("downloading", "Đang tải bản " + str(found.get("latest_version") or "mới") + "…")
+            fetched = fetch_bundle(here, bundle_url)
+            target = fetched or UPSTREAM
+    return merge(here, target, progress, python, install_dependencies=install_dependencies)
 
 
 def merge_from(app, fresh, progress=None, python=None):

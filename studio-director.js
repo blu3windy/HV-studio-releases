@@ -74,7 +74,7 @@ document.querySelectorAll("[data-settings-tab]").forEach(b=>b.onclick=()=>select
 $("#settingsClose").onclick=()=>settingsDialog.close();settingsDialog.addEventListener("close",()=>{if(settingsReturnFocus?.isConnected)settingsReturnFocus.focus()});
 selectSettingsTab("appearance");
 
-async function directorRequest(route,body){const r=await fetch(route,body===undefined?{cache:"no-store"}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const value=await r.json();if(!r.ok||value.error)throw Error(value.error||"Không kết nối được Studio");return value}
+async function directorRequest(route,body){const r=await fetch(route,body===undefined?{cache:"no-store"}:{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});const value=await r.json();if(!r.ok||value.error){const err=Error(value.error||"Không kết nối được Studio");err.status=r.status;err.code=value.code||"";err.needs_key=!!value.needs_key;throw err}return value}
 function paintDirectorConnection(s){
  directorConnection=s;const peer=s.muse||{},badge=$("#museBadge");
  const label=!s.listening?"Cổng Muse chưa mở":!peer.online?"Muse offline":s.last_authenticated_request?"Muse đã kết nối":"Muse online · chưa xác thực";

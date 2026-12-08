@@ -32,7 +32,8 @@ th{color:var(--mute);font-weight:600}
 .scroll{overflow-x:auto}
 .top{display:flex;gap:14px;align-items:center;flex-wrap:wrap;font-size:14px}
 .top a.brand-back{display:inline-flex;align-items:center;gap:7px;font-weight:600;text-decoration:none}
-.hv-logo-sm{width:24px;height:24px;border-radius:6px;display:block;box-shadow:0 2px 8px rgba(124,58,237,.3)}
+.hv-logo-sm{width:30px;height:30px;border-radius:8px;display:block;box-shadow:0 3px 10px rgba(124,58,237,.32);transition:transform .15s}
+.top a.brand-back:hover .hv-logo-sm{transform:scale(1.07)}
 .guide-hero{display:flex;align-items:center;gap:16px;margin:18px 0 12px}
 .guide-hero img{width:58px;height:58px;border-radius:15px;flex:none;box-shadow:0 8px 26px rgba(124,58,237,.38)}
 .guide-hero h1{margin:0}
@@ -51,7 +52,7 @@ html:is([data-theme=lavender],[data-theme=latte],[data-theme=candy],[data-theme=
 </head>
 <body>
 <main>
-<div class="top"><a class="brand-back" href="/"><img class="hv-logo-sm" src="/ui-assets/hv-icon.png" alt="HV Studio">← Trang chủ</a><a href="/kho-sang-tao">💡 Kho sáng tạo</a><a href="/pro">Nâng cao</a></div>
+<div class="top"><a class="brand-back" href="/" title="Về trang chủ HV Studio"><img class="hv-logo-sm" src="/ui-assets/hv-icon.png" alt="HV Studio"></a><a href="/kho-sang-tao">💡 Kho sáng tạo</a><a href="/pro">Nâng cao</a></div>
 <div class="guide-hero"><img src="/ui-assets/hv-icon.png" alt="HV Studio"><h1>Hướng dẫn sử dụng</h1></div>
 <nav>
  <a href="#bat-dau">Bắt đầu</a><a href="#mau">Làm theo video mẫu</a><a href="#kho">Kho sáng tạo</a><a href="#ai">Tìm ý tưởng bằng AI</a>

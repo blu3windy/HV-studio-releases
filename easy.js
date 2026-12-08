@@ -13,7 +13,7 @@ async function api(path, body) {
   const res = await fetch(body ? path : url, body ? { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ product: st.product, ...body }) } : {});
   let data = {};
   try { data = await res.json() } catch (e) { }
-  if (!res.ok || data.error) { const err = new Error(data.error || "Có lỗi, thử lại nhé."); err.status = res.status; throw err }
+  if (!res.ok || data.error) { const err = new Error(data.error || "Có lỗi, thử lại nhé."); err.status = res.status; err.code = data.code || ""; err.needs_key = !!data.needs_key; throw err }
   return data;
 }
 
@@ -1010,5 +1010,28 @@ async function offerUpdate() {
         throw new Error("App chưa mở lại. Đóng rồi mở HV Studio.");
       } catch (e) { fail(e); if (e.prompt) showPrompt(e.prompt, "Nhờ AI ghép bản mới"); button.disabled = false; button.textContent = "Thử lại" }
     };
-  } catch (e) { /* mất mạng: bỏ qua, vẫn dùng bản đang có */ }
+  } catch (e) {
+    if (e && e.needs_key && !sessionStorage.getItem("hvKeyDismissed")) {
+      bar.innerHTML = `<span>🔑 ${esc(e.message || "Nhập mã License công ty 1 lần để cập nhật HV Studio")}</span><input id="hvKeyInput" type="text" placeholder="VD: HV-CTY-2026" style="padding:5px 9px;border-radius:8px;border:1px solid var(--line2);background:var(--p);color:var(--fg);font-family:ui-monospace,monospace;text-transform:uppercase;width:170px"><button class="btn pri sm" type="button" id="hvKeySave">Lưu key</button><button class="btn sm" type="button" id="hvKeyHide">Để sau</button>`;
+      bar.hidden = false;
+      $("#hvKeyHide").onclick = () => { sessionStorage.setItem("hvKeyDismissed", "1"); bar.hidden = true };
+      const submitKey = async () => {
+        const input = $("#hvKeyInput"), btn = $("#hvKeySave");
+        const key = (input.value || "").trim();
+        if (!key) { input.focus(); return }
+        btn.disabled = true; btn.textContent = "Đang kiểm…";
+        try {
+          await api("/api/app/license", { key });
+          toast("✓ Đã lưu License Key! Đang kiểm tra bản mới…", true);
+          bar.hidden = true;
+          offerUpdate();
+        } catch (err) {
+          fail(err); btn.disabled = false; btn.textContent = "Lưu key"; input.focus();
+        }
+      };
+      $("#hvKeySave").onclick = submitKey;
+      $("#hvKeyInput").onkeydown = ev => { if (ev.key === "Enter") { ev.preventDefault(); submitKey() } };
+    }
+    /* mất mạng hoặc chưa có key: app vẫn hoạt động bình thường */
+  }
 }
