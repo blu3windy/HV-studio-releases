@@ -28,18 +28,17 @@ def location(name,scope):
     return FLOW_DIR/name/(str(scope)+'.json')
 
 def lock_text(c):
-    """Clean, model-friendly natural English product lock (never dumps raw JSON/hashes into image/video prompts)."""
+    """Short, positive natural-English product lock (no raw JSON, no long negative checklists that make Muse self-retry)."""
     parts = []
     name = str(c.get('name') or '').strip()
-    brief = str(c.get('brief') or '').strip()
     pkg = str(c.get('package_lock') or '').strip()
+    brief = str(c.get('brief') or '').strip()
     if name:
-        parts.append(f'PRODUCT: {name}.')
-    if brief:
-        parts.append(f'PRODUCT CONTEXT: {brief}')
+        parts.append(f'Product: {name}.')
     if pkg:
-        parts.append(f'EXACT PACKAGING / APPEARANCE (match attached product reference photos): {pkg}')
-    parts.append('Photorealistic vertical 9:16 video ad shot, natural realistic lighting, sharp focus. No on-screen text, no subtitles, no watermarks, no competitor brands or logos.')
+        parts.append(f'Appearance (match attached product photo): {pkg[:420]}')
+    elif brief:
+        parts.append(f'Context: {brief[:320]}')
     return '\n'.join(parts)
 
 def _default_scene_visual(s, c):
@@ -77,13 +76,13 @@ def new_flow(name,scope='all'):
         base='scene_'+str(i+1)
         node(base+'_prompt','prompt',x,y,{'text':text,'sceneLabel':'Cảnh '+str(i+1)+' · chỉ đạo'})
         node(base+'_image','generateImage',x+370,y,{'model':'muse-image','size':'9:16','status':'idle','sceneLabel':'Cảnh '+str(i+1)+' · ảnh đầu','sceneIndex':i,'productId':c['product_id']})
-        node(base+'_negative','negativePrompt',x,y+280,{'text':'wrong product, wrong packaging, extra fingers, distorted face, unreadable gibberish text, captions, subtitles, watermark, competitor logo, abrupt cut.'})
+        node(base+'_negative','negativePrompt',x,y+280,{'text':''})
         edge(base+'_prompt','text',base+'_image','prompt');edge(base+'_negative','text',base+'_image','negative')
         for k,seg in enumerate(segs):
             suffix='' if k==0 else '_'+str(k+1);yy=y+520+k*500
             shown=min(sum(segs[:k+1]),length)-sum(segs[:k])
             label='Cảnh '+str(i+1)+(' · đoạn '+str(k+1)+'/'+str(len(segs)) if len(segs)>1 else '')
-            node(base+'_motion'+suffix,'prompt',x,yy,{'text':text+'\nMOTION: Animate smoothly from the approved first frame in one continuous realistic take. Natural subtle motion, stable hands and product, no scene cuts, no text.\n'+clip_marks.timing_note(length,segs,k),'sceneLabel':label+' · chuyển động'})
+            node(base+'_motion'+suffix,'prompt',x,yy,{'text':'Smooth natural motion starting from the approved first frame. Gentle realistic camera and subject movement, one continuous take.\n'+clip_marks.timing_note(length,segs,k),'sceneLabel':label+' · chuyển động'})
             node(base+'_video'+suffix,'generateVideo',x+370,yy,{'model':'muse-video','size':'9:16','duration':seg,'continuity':k>0,'status':'idle','sceneLabel':label+' · video','sceneIndex':i,'productId':c['product_id'],'editDuration':shown,'segment':k+1,'segments':len(segs)})
             edge(base+'_motion'+suffix,'text',base+'_video'+suffix,'prompt');edge(base+'_negative','text',base+'_video'+suffix,'negative')
             if k==0:edge(base+'_image','image',base+'_video','reference')

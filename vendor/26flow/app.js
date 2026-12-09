@@ -1073,15 +1073,21 @@
           const referenceImages=resolveReferences(n.id);
           state.activeGenerationId=n.id;n.data.status='running';n.data.error='';n.data.asset=null;n.data.endFrame=null;state.edges.filter(edge=>edge.source===n.id).forEach(edge=>{const target=nodeById(edge.target);if(target?.type==='preview')target.data.asset=null;});render();setRunStatus(`${targetId?'Selected node':`Generation ${generationStep}/${totalGenerations}`} · generating ${isVideo?'video':'image'}: ${n.id}`,'warn');
           try{
+            const durSec=window.STUDIO_EMBEDDED?window.studioMark(n.data.duration):n.data.duration;
             const sizeInstruction=`Output aspect ratio: ${n.data.size}. Match this frame shape exactly. ${n.data.size==='16:9'?'Use a wide landscape composition.':n.data.size==='9:16'?'Use a tall portrait composition.':n.data.size==='1:1'?'Use a square composition.':n.data.size==='4:3'?'Use a standard landscape composition.':'Use a standard portrait composition.'}`;
             const continuityInstruction=continuityStartFrame?'CONTINUITY LOCK: Attached image 1 is the exact final frame of the previous Timeline clip. Use image 1 as the exact first frame of this video: preserve its subject identity, pose, position, camera angle, crop, lighting, and background. Continue motion naturally from that precise moment. No reset, jump, flash, dissolve, or scene change at the start.':'';
-            const audioRequirement=isVideo?(window.STUDIO_EMBEDDED?'VISUAL ONLY (SILENT): Return a clean visual clip with no spoken dialogue, no background music, and no sound effects unless the prompt explicitly asks for audio.':'AUDIO IS REQUIRED: Return a video with audible, synchronized sound; do not make a silent clip. Follow the requested audio direction and make its music and sound effects clearly audible. Do not add spoken dialogue unless the prompt asks for it.'):'';
+            const audioRequirement=isVideo?'AUDIO IS REQUIRED: Return a video with audible, synchronized sound; do not make a silent clip. Follow the requested audio direction and make its music and sound effects clearly audible. Do not add spoken dialogue unless the prompt asks for it.':'';
             const fidelityInstruction=isVideo&&again?'\n\nPROMPT FIDELITY: Follow the provided prompt closely and depict its requested characters, actions, setting, sequence, mood, and visual details. Keep the main action clear and recognizable throughout the clip. Do not substitute a different scene, omit requested actions, or add unrelated events. Use the connected reference images to preserve subject identity and appearance.':'';
-            const musePrompt=isVideo?`Create a ${n.data.size} aspect ratio video clip, ${window.STUDIO_EMBEDDED?window.studioMark(n.data.duration):n.data.duration} seconds long. ${sizeInstruction}\n\n${audioRequirement}${continuityInstruction?`\n\n${continuityInstruction}`:''}${referenceImages.length?`\n\nUse the attached reference image${referenceImages.length===1?'':'s'} as visual guidance${continuityStartFrame?' while keeping image 1 as the exact opening frame.':'.'}`:''}\n\nPrompt: ${prompt}${negativePrompt?`\n\nAvoid: ${negativePrompt}`:''}${fidelityInstruction}`:`Create exactly one still image. This is an image-generation request, not a video request. Do not create a video, animation, or sequence of frames.\n\n${prompt}${referenceImages.length?'\n\nUse the attached reference image'+(referenceImages.length===1?'':'s')+' as visual guidance; follow the prompt while preserving relevant subject details.':''}\n\n${sizeInstruction}${negativePrompt?`\n\nAvoid the following (negative prompt): ${negativePrompt}`:''}`;
-            const generationRequest={type:'MUSEFLOW_GENERATE',requestId:uid('generation'),prompt:musePrompt,negativePrompt,size:n.data.size,model:n.data.model,duration:window.STUDIO_EMBEDDED?window.studioMark(n.data.duration):n.data.duration,mediaType:isVideo?'video':'image',referenceImages:referenceImages.map(item=>item.url),timeoutSec:600};state.generationRequestId=generationRequest.requestId;
+            const oneShotRule=isVideo?'SINGLE-ATTEMPT RULE (CRITICAL): Call the video generation tool ONCE and return that first clip immediately. Do NOT inspect, critique, reject, retry, or regenerate on your own even if minor details are imperfect — the human editor will review it.':'SINGLE-ATTEMPT RULE (CRITICAL): Call the image generation tool ONCE and return that first image immediately. Do NOT critique, reject, retry, or regenerate on your own — the human editor will review it.';
+            const musePrompt=window.STUDIO_EMBEDDED
+              ?(isVideo
+                ?`Animate the attached image into ONE smooth ${n.data.size} vertical video clip (${durSec} seconds, clean silent visual with no speech or music unless requested).${continuityInstruction?`\n${continuityInstruction}`:''}\n\n${prompt}\n\n${oneShotRule}`
+                :`Generate ONE single photorealistic ${n.data.size} vertical still image (image only, NOT a video).${referenceImages.length?` Use the attached reference image${referenceImages.length===1?'':'s'} as instructed below.`:''}\n\n${prompt}\n\n${oneShotRule}`)
+              :(isVideo?`Create a ${n.data.size} aspect ratio video clip, ${durSec} seconds long. ${sizeInstruction}\n\n${audioRequirement}${continuityInstruction?`\n\n${continuityInstruction}`:''}${referenceImages.length?`\n\nUse the attached reference image${referenceImages.length===1?'':'s'} as visual guidance${continuityStartFrame?' while keeping image 1 as the exact opening frame.':'.'}`:''}\n\nPrompt: ${prompt}${negativePrompt?`\n\nAvoid: ${negativePrompt}`:''}${fidelityInstruction}`:`Create exactly one still image. This is an image-generation request, not a video request. Do not create a video, animation, or sequence of frames.\n\n${prompt}${referenceImages.length?'\n\nUse the attached reference image'+(referenceImages.length===1?'':'s')+' as visual guidance; follow the prompt while preserving relevant subject details.':''}\n\n${sizeInstruction}${negativePrompt?`\n\nAvoid the following (negative prompt): ${negativePrompt}`:''}`);
+            const generationRequest={type:'MUSEFLOW_GENERATE',requestId:uid('generation'),prompt:musePrompt,negativePrompt:window.STUDIO_EMBEDDED?'':negativePrompt,size:n.data.size,model:n.data.model,duration:durSec,mediaType:isVideo?'video':'image',referenceImages:referenceImages.map(item=>item.url),timeoutSec:window.STUDIO_EMBEDDED?360:600};state.generationRequestId=generationRequest.requestId;
             let reply=await museTabMessage(generationRequest,preferredMuseTabId,abortController.signal);
             if(abortController.signal.aborted)throw new DOMException('Generation stopped by user.','AbortError');
-            if(!reply?.ok&&reply?.code==='SCENE_REFUSED'){
+            if(!window.STUDIO_EMBEDDED&&!reply?.ok&&reply?.code==='SCENE_REFUSED'){
               setRunStatus(`Muse could not create ${n.data.sceneLabel||'this scene'}; retrying once with a close, safe alternative…`,'warn');
               const retryRequest={...generationRequest,prompt:`${musePrompt}\n\nSAFE EQUIVALENT RETRY: The previous version could not be generated. Create a close, allowed alternative for the same scene now. Stay faithful to the script's story purpose, characters, relationship, setting, action, mood, visual style, framing, continuity, and requested duration/aspect ratio. Change only the specific detail that prevents generation, replacing it with the nearest safe equivalent. Keep this scene in the story; do not skip it or change what it needs to accomplish. Do not ask a follow-up question or ask permission; generate the alternative in this attempt. Follow all content and safety rules.`};
               reply=await museTabMessage(retryRequest,preferredMuseTabId,abortController.signal);
@@ -1096,11 +1102,11 @@
             const actualRatio=intrinsic.width&&intrinsic.height?intrinsic.width/intrinsic.height:0;
             const expectedRatio=ratioValue(n.data.size);
             const sizeMismatch=actualRatio&&Math.abs(Math.log(actualRatio/expectedRatio))>0.09;
-            if(sizeMismatch)throw new Error(`Muse returned ${intrinsic.width} × ${intrinsic.height}, which does not match the requested ${n.data.size} aspect ratio. The old result was cleared; retry generation after checking the Muse output.`);
+            if(sizeMismatch&&!window.STUDIO_EMBEDDED)throw new Error(`Muse returned ${intrinsic.width} × ${intrinsic.height}, which does not match the requested ${n.data.size} aspect ratio. The old result was cleared; retry generation after checking the Muse output.`);
             n.data.asset={id:uid('asset'),kind,url,name:`${isVideo?'Video':'Image'} ${n.id}`,sourceNodeId:n.id,width:intrinsic.width,height:intrinsic.height,requestedSize:n.data.size,sizeMismatch}; n.data.status='success';
             if(window.STUDIO_EMBEDDED&&!isVideo)await window.studioNodeDone(n,url,false);
             if(isVideo)n.data.endFrame=studioOut?.end_frame?{id:uid('endframe'),kind:'image',name:'Video end frame',...studioOut.end_frame}:await extractVideoEndFrame(url);
-            if(sizeMismatch)n.data.error=`Requested ${n.data.size}, received ${intrinsic.width}×${intrinsic.height}. Muse returned a different aspect ratio.`;
+            if(sizeMismatch&&!window.STUDIO_EMBEDDED)n.data.error=`Requested ${n.data.size}, received ${intrinsic.width}×${intrinsic.height}. Muse returned a different aspect ratio.`;
             state.edges.filter(e=>e.source===n.id).forEach(e=>{const target=nodeById(e.target);if(target?.type==='preview')target.data.asset=e.sourcePort==='endFrame'?n.data.endFrame:n.data.asset;});render();
           }catch(err){if(err?.name==='AbortError'||abortController.signal.aborted){n.data.status='stopped';n.data.error='Generation stopped by user.';render();throw new DOMException('Generation stopped by user.','AbortError');}n.data.status='error';n.data.error=err?.message||String(err);render();if(window.STUDIO_EMBEDDED)void window.studioNodeFail(n,n.data.error);throw err;}
         }
@@ -1363,18 +1369,13 @@
     return {format:'26flow-workflow',version:1,appVersion,workflow:graph};
   };
   window.studioMark=d=>Number(d)<=5?5:10;   // mốc clip Muse: 5 s hoặc 10 s
-  // Chế độ tự động: chạy mọi node chưa có kết quả, lỗi thì thử lại đúng phần còn thiếu thêm 1 lần
+  // Chế độ tự động: chạy ĐÚNG 1 LẦN duy nhất, TUYỆT ĐỐI không tự lặp lại nhiều vòng gây đốt limit 24h của Muse
   window.studioAutoRun=async only=>{
     const gens=()=>state.nodes.filter(n=>['generateImage','generateVideo'].includes(n.type)&&(!only||n.type===only));
     const missing=()=>gens().filter(n=>!n.data.asset?.url||n.data.status==='error').map(n=>n.id);
-    let stopped=false;   // người dùng bấm Dừng thì không tự chạy lại
-    const onStop=e=>{if(state.isRunning&&e.target.closest?.('#runBtn'))stopped=true};
-    document.addEventListener('click',onStop,true);
-    for(let attempt=0;attempt<3&&!stopped&&missing().length;attempt++){
+    if(missing().length){
       await execute(null,{generationOrder:missing()});
-      if(gens().some(n=>n.data.status==='stopped'))break;
     }
-    document.removeEventListener('click',onStop,true);
     const left=missing(),bad=gens().find(n=>n.data.status==='error');
     return {ok:!left.length,done:gens().length-left.length,total:gens().length,message:left.length?String(bad?.data.error||$('#runStatus')?.textContent||'Flow dừng giữa chừng.').slice(0,300):''};
   };

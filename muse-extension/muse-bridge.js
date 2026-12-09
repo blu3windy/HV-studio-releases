@@ -114,10 +114,15 @@
     return messages.map(item=>item.text).join('\n').slice(-6000);
   }
 
+  const _quotaLimit=/(?:24[- ]?hour|daily|hourly|weekly|monthly|video|image)\s+(?:generation\s+)?limit|rate\s+limit|quota\s+(?:exceeded|reached|limit)|limit\s+(?:reached|exceeded)|hit\s+the\s+24[- ]?hour|out of credits|insufficient credits|too many requests|try again in \d+\s*(?:hour|hr|minute|min)|额度不足|积分不足|达到.*上限|次数已用完/i;
   const _refusalExplicit=/(?:i|we)\s+(?:am\s+)?sorry[\s\S]{0,180}(?:cannot|can't|unable|won't)|(?:cannot|can't|couldn't|unable to|not able to)\s+(?:help|assist|create|generate|make|produce|fulfill|complete|comply)|(?:request|prompt).{0,100}(?:violat|disallowed|restricted|not allowed)|(?:policy|safety).{0,100}(?:prevent|restrict|unable)|generation (?:was )?(?:declined|blocked)|content (?:is )?not allowed|i can't comply/i;
   const _refusalInability=/(?:không tạo được|không thể tạo|chưa thể tạo|không thực hiện được|vẫn không tạo được|không làm được)/i;
   const _refusalSceneContext=/(?:cảnh|bản|đoạn|video|ảnh|nội dung|yêu cầu|này)/i;
   const _refusalOfferAlt=/(?:bản|phiên bản|phương án)\s+tương\s+đương|tương\s+đương.{0,100}(?:bám|theo|kịch bản)|muốn.{0,100}(?:tạo mới|thử lại|làm lại)|(?:would you like|do you want|want me to).{0,100}(?:create|make|generate|try)|equivalent alternative/i;
+
+  function isQuotaContext(context){
+    return _quotaLimit.test(String(context||''));
+  }
 
   function isRefusalContext(context){
     const text=String(context||'');
@@ -176,9 +181,10 @@
       await delay(100,signal);
     }
     if(!submitted||!accepted)throw new Error('Muse did not confirm the prompt submission. Check the chat box and try again; MuseFlow will not resubmit automatically.');
-    const deadline=Date.now()+Math.min(900,Math.max(30,Number(timeoutSec)||600))*1000;
-    let lastProgress=Date.now(),firstWrongRatioAt=0,wrongMediaSince=0;
+    const deadline=Date.now()+Math.min(600,Math.max(30,Number(timeoutSec)||360))*1000;
+    let firstWrongRatioAt=0,wrongMediaSince=0;
     let refusalContext='',refusalContextSince=0;
+    let idleText='',idleTextSince=0;
     while(Date.now()<deadline){
       throwIfAborted();
       const fresh=attachments().filter(a=>!baseline.has(a.src));
@@ -195,24 +201,32 @@
       const best=measured[0],bestRatioError=best?Math.abs(Math.log((best.width/best.height)/expectedRatio)):Infinity;
       if(best&&bestRatioError<=.09)firstWrongRatioAt=0;
       else if(best&&!firstWrongRatioAt)firstWrongRatioAt=Date.now();
-      const result=best&&(bestRatioError<=.09||Date.now()-firstWrongRatioAt>=3500)?best:null;
+      const result=best&&(bestRatioError<=.09||Date.now()-firstWrongRatioAt>=2500)?best:null;
       if(result){
         const media=mediaType==='video'?(result.el.querySelector('video')||null):(result.el.querySelector('img')||null);
         const src=mediaType==='video'?(result.videoUrl||media?.currentSrc||media?.src||''):(media?.currentSrc||media?.src||'');
-        // Muse may first render a poster and attach the playable/download URL after
-        // hydration. Keep waiting for that URL instead of rejecting a completed clip.
         if(!src){firstWrongRatioAt=firstWrongRatioAt||Date.now();await waitForAttachmentChange(Math.min(500,deadline-Date.now()),signal);continue;}
-        if(mediaType==='video'&&!src.startsWith('blob:')&&!src.startsWith('data:'))return {ok:true,url:src};
-        if(src.startsWith('data:'))return {ok:true,url:src};
+        // Nếu đã có file kết quả mà con agent Muse vẫn đang tiếp tục chạy (dấu hiệu tự retry clip thứ 2): dừng ngay sau khi lấy được link/blob!
+        const stopIfSpinning=()=>{if(document.querySelector('[data-testid="hatch-composer-stop-button"],button[aria-label*="Stop" i],button[aria-label*="停止"]'))clickMuseStop();};
+        if(mediaType==='video'&&!src.startsWith('blob:')&&!src.startsWith('data:')){stopIfSpinning();return {ok:true,url:src};}
+        if(src.startsWith('data:')){stopIfSpinning();return {ok:true,url:src};}
         try{
           const response=await fetch(src,{credentials:'include'});
           if(!response.ok)throw new Error(`${mediaType} download returned HTTP ${response.status}.`);
           const blob=await response.blob();
-          return {ok:true,url:await blobToDataUrl(blob)};
-        }catch(error){return {ok:true,url:src,error:`New ${mediaType} detected but could not be copied locally: ${error.message}`};}
+          const dataUrl=await blobToDataUrl(blob);
+          stopIfSpinning();
+          return {ok:true,url:dataUrl};
+        }catch(error){stopIfSpinning();return {ok:true,url:src,error:`New ${mediaType} detected but could not be copied locally: ${error.message}`};}
       }
       const stop=Boolean(document.querySelector('[data-testid="hatch-composer-stop-button"],button[aria-label*="Stop" i],button[aria-label*="停止"]'));
-      const currentContext=readNewAssistantContext(priorBubbleTexts),refusal=isRefusalContext(currentContext);
+      const currentContext=readNewAssistantContext(priorBubbleTexts);
+      // Bắt cứng lỗi hết limit 24h / hết credit ngay lập tức để dừng Muse khỏi đốt thêm lượt
+      if(currentContext&&isQuotaContext(currentContext)){
+        if(stop)clickMuseStop();
+        const error=new Error(`QUOTA_LIMIT: ${currentContext.slice(-400)}`);error.code='QUOTA_LIMIT';throw error;
+      }
+      const refusal=isRefusalContext(currentContext);
       if(refusal){
         if(currentContext!==refusalContext){refusalContext=currentContext;refusalContextSince=Date.now();}
         const clearRefusal=_refusalInability.test(currentContext)&&_refusalSceneContext.test(currentContext)&&_refusalOfferAlt.test(currentContext);
@@ -222,10 +236,13 @@
         }
       }
       else{refusalContext='';refusalContextSince=0;}
-      if(!stop&&Date.now()-lastProgress>5000){
-        const tail=(document.body?.innerText||'').slice(-800);
-        if(/out of credits|insufficient credits|额度不足|积分不足/i.test(tail))throw new Error('Muse account has insufficient image credits.');
-      }
+      // Nếu Muse đã dừng chạy mà chỉ trả lời bằng chữ (không tạo ảnh/video), không ngồi chờ treo 6–10 phút
+      if(!stop&&!fresh.length&&currentContext&&currentContext.trim().length>15){
+        if(currentContext!==idleText){idleText=currentContext;idleTextSince=Date.now();}
+        else if(Date.now()-idleTextSince>=12000){
+          const error=new Error(`TEXT_ONLY_REPLY: ${currentContext.slice(-360)}`);error.code='TEXT_ONLY_REPLY';throw error;
+        }
+      }else{idleText='';idleTextSince=0;}
       await waitForAttachmentChange(Math.min(500,deadline-Date.now()),signal);
     }
     throwIfAborted();

@@ -1798,9 +1798,9 @@ class H(BaseHTTPRequestHandler):
                     return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
                 return self._json(license_guard.status(HERE))
             if p == "/api/muse/product":
-                return self._json(muse_setup.context(q["product"][0]))
+                return self._json(muse_setup.context((q.get("product") or [studio_paths.DEFAULT_PRODUCT])[0]))
             if p == "/api/muse/assets":
-                pid = q["product"][0]
+                pid = (q.get("product") or [studio_paths.DEFAULT_PRODUCT])[0]
                 options = []
                 for item in muse_setup.library():
                     try:

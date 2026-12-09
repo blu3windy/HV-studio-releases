@@ -1362,21 +1362,19 @@ def ai_plan_start(body):
             if has_layout_ref:
                 if attached_prod > 0:
                     lines.append(
-                        f"COMPOSITION REFERENCE: Attached image(s) 1–{attached_prod} show OUR authentic product ({c['name']}). "
-                        f"The LAST attached image is a camera/layout reference ONLY — match its framing, shot scale, camera angle, pose and lighting mood as a brand-new original shot featuring ONLY our product. "
-                        "NEVER copy text overlays, captions, watermarks, logos, brands or competitor products from the last image."
+                        f"Reference guide: attached photo(s) 1–{attached_prod} show our product ({c['name']}). "
+                        "Use the LAST attached photo for camera angle, framing and lighting layout only, creating a fresh original shot featuring our product with clean natural details."
                     )
                 else:
                     lines.append(
-                        "COMPOSITION REFERENCE: Match the attached image's framing, shot scale, camera angle and lighting mood as a brand-new original shot for our product. "
-                        "NEVER copy text overlays, watermarks, logos or competitor brands."
+                        "Reference guide: match the attached photo's camera angle, framing and lighting mood as a fresh original shot for our product."
                     )
             if visual:
-                lines.append("SHOT PLAN: " + visual)
+                lines.append("Shot: " + visual)
             if instructions:
-                lines.append("USER DIRECTION (follow closely): " + instructions)
+                lines.append("Direction: " + instructions)
             elif not visual and not has_layout_ref:
-                lines.append("SHOT PLAN: " + flow_workspace._default_scene_visual(slot, c))
+                lines.append("Shot: " + flow_workspace._default_scene_visual(slot, c))
             prompt_text = "\n".join(lines)
             if base + "prompt" in by_id:
                 by_id[base + "prompt"]["data"]["text"] = prompt_text
@@ -1386,8 +1384,7 @@ def ai_plan_start(body):
             for k, (m, _v) in enumerate(motion_names):
                 if base + m in by_id:
                     motion_lines = [
-                        f"Animate smoothly from the approved first frame for {c['name']} ({length:.1f}s scene).",
-                        f"USER MOTION DIRECTION: {instructions}" if instructions else "Natural subtle subject motion and gentle camera movement matching the framing; keep hands, face and product completely stable. One continuous take, no cuts, no text.",
+                        f"Motion: {instructions}" if instructions else "Motion: smooth natural subject movement and gentle camera motion starting from the attached first frame. One continuous take.",
                         clip_marks.timing_note(length, segs, k),
                     ]
                     by_id[base + m]["data"]["text"] = "\n".join(motion_lines)

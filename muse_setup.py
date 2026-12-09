@@ -133,7 +133,7 @@ MỤC TIÊU
 
 KHÓA NHIỀU SẢN PHẨM
 - Công việc này CHỈ thuộc product.product_id. Tạo workspace/flow riêng theo product_id + project + job_id; xóa các giả định từ sản phẩm trước khỏi prompt và tham chiếu đang dùng.
-- Không trộn ảnh, tuýp, logo, công dụng, hướng dẫn dùng, màu nắp hoặc diễn viên của job khác. Tham chiếu video không được ghi đè ảnh bao bì thật. Kiểm tra cảnh mẫu đúng nhưng sản phẩm sai là một lỗi cần làm lại.
+- Không trộn ảnh, tuýp, logo, công dụng, hướng dẫn dùng, màu nắp hoặc diễn viên của job khác. Tham chiếu video không được ghi đè ảnh bao bì thật. Mỗi node ảnh/video CHỈ tạo đúng 1 lần rồi gửi kết quả cho người dùng duyệt trong Studio, tuyệt đối không tự tạo lặp nhiều lần gây cháy limit 24 giờ.
 - Mọi node ảnh/video phải giữ product_id/context_hash của flow. Nếu hồ sơ đổi hoặc dữ liệu mâu thuẫn, dừng báo lỗi và yêu cầu prompt mới; không đoán.
 - Tạo và duyệt một ảnh khóa người dẫn/bối cảnh/bao bì trước khi tạo các take. Chỉ đặt sản phẩm trong cảnh có yêu cầu; cảnh thành phần/3D không tự thêm người hoặc tuýp.
 - Không tự tạo giọng, claim điều trị, kết quả trước/sau hay thông tin nhãn mới. Ngôn ngữ mới theo product.language; giữ nguyên tên/nhãn thật. Mô phỏng không phải chứng cứ hiệu quả.

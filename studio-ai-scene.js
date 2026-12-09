@@ -289,7 +289,10 @@ window.StudioAI = (() => {
     const mine = run;
     if (body.dataset.run === String(mine.id) && body.querySelector("#saiNotes")) return;
     body.dataset.run = mine.id;
-    body.innerHTML = `<div id="saiChecks" class="sai-checks"></div><div id="saiWarn"></div><div class="sai-frames" id="saiFrames"></div><div id="saiOld"></div>
+    const batchWarn = mine.o.scenes.length > 3
+      ? `<div class="sai-warn">⚠ Đang chọn <b>${mine.o.scenes.length} cảnh cùng lúc</b> (tốn ít nhất ${mine.o.scenes.length} lượt ảnh + ${mine.o.scenes.length} lượt video trên Muse). Khuyên chỉ tạo <b>từng 1–2 cảnh thiếu</b> để tránh đụng giới hạn 24 giờ của Muse.</div>`
+      : "";
+    body.innerHTML = `<div id="saiChecks" class="sai-checks"></div>${batchWarn}<div id="saiWarn"></div><div class="sai-frames" id="saiFrames"></div><div id="saiOld"></div>
       <div id="saiModeBar" class="sai-mode">⚡ <b>Chế độ bám khung hình mẫu:</b> Studio tự gửi ảnh khung hình cảnh mẫu + ảnh sản phẩm sang Muse. Gõ thêm 1–2 câu mô tả hành động bên dưới (hoặc nối Claude/Codex) để ra sát mẫu nhất.</div>
       <label for="saiNotes">Mô tả cảnh &amp; hành động muốn Muse làm <span class="sai-note">(khuyên gõ 1–2 câu góc quay + động tác tay/người; bỏ trống sẽ bám khung hình mẫu)</span></label>
       <textarea id="saiNotes" rows="2" placeholder="Ví dụ: nữ 28 tuổi ngồi trước gương phòng tắm sáng tự nhiên, tay phải cầm sản phẩm đưa gần máy quay, mỉm cười nhẹ"></textarea>
@@ -398,12 +401,17 @@ window.StudioAI = (() => {
 
   function friendly(message) {
     const m = String(message || "");
-    if (/insufficient.*credit|out of credit|额度不足|积分不足/i.test(m)) return "Tài khoản muse.ai đã hết credit/token tạo ảnh hoặc video. Hãy kiểm tra tài khoản Muse rồi bấm Thử lại.";
+    if (/QUOTA_LIMIT|24[- ]?hour|generation\s+limit|daily\s+limit|rate\s+limit|quota|too many requests|insufficient.*credit|out of credit|额度不足|积分不足/i.test(m)) {
+      return "Tài khoản muse.ai đã chạm giới hạn tạo ảnh/video (hết limit 24 giờ hoặc hết credit). Studio đã DỪNG NGAY (không tự chạy lại). Đợi hết 24 giờ hoặc đổi sang tài khoản Muse khác trong cửa sổ Chrome Muse rồi thử lại.";
+    }
+    if (/TEXT_ONLY_REPLY:/i.test(m)) {
+      return "Muse chỉ trả lời bằng chữ mà chưa tạo file (đã dừng sớm, không chờ treo). Nội dung Muse nhắn: " + m.replace(/^.*TEXT_ONLY_REPLY:\s*/i, "").slice(0, 260);
+    }
     if (/log ?in|sign ?in|đăng nhập/i.test(m)) return "Tài khoản muse.ai đang chưa đăng nhập. Bấm «Mở / kiểm tra cửa sổ Muse» để đăng nhập rồi bấm «Thử lại».";
     if (/chat is not ready|message box is not visible|not visible|upload control/i.test(m)) return "Chưa thấy khung chat trên tab muse.ai. Bấm «Mở / kiểm tra cửa sổ Muse», mở đúng giao diện chat (có ô nhập tin nhắn, không thu nhỏ cửa sổ) rồi bấm «Thử lại».";
     if (/did not confirm|did not accept/i.test(m)) return "Muse chưa xác nhận nhận lệnh hoặc ảnh đính kèm. Đưa cửa sổ Chrome Muse ra trước màn hình rồi bấm «Thử lại».";
     if (/returned a (video|image)|MEDIA_TYPE_MISMATCH/i.test(m)) return "Muse vừa trả nhầm loại ảnh/video. Đưa khung chat Muse về chế độ mặc định rồi bấm «Thử lại».";
-    if (/could not generate|SCENE_REFUSED/i.test(m)) return "Muse từ chối tạo cảnh này do chính sách nội dung. Bấm «Làm lại từ đầu» và sửa nhẹ mô tả (tránh từ nhạy cảm/y tế) rồi chạy lại.";
+    if (/could not generate|SCENE_REFUSED/i.test(m)) return "Muse từ chối tạo cảnh này do chính sách nội dung (Studio đã dừng ngay, không tự retry). Bấm «Làm lại từ đầu» và sửa nhẹ mô tả rồi chạy lại.";
     if (/chưa nối|26Flow/i.test(m)) return "Mất kết nối với cửa sổ Chrome Muse. Bấm «Mở / kiểm tra cửa sổ Muse» để kết nối lại rồi bấm «Thử lại».";
     return m || "Muse dừng giữa chừng. Kiểm tra cửa sổ Chrome Muse rồi bấm «Thử lại».";
   }

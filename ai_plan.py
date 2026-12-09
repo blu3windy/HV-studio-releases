@@ -293,16 +293,16 @@ def _apply(name, scope, data, agent_label):
         if base + "motion" in by_id and video:
             slot = p["slots"][i]
             length = slot["b"] - slot["a"]
-            # Muse makes 5 s or 10 s clips only: one motion node per clip; the extra seconds at the end are cropped when editing
+            # Muse makes 5 s or 10 s clips only: keep motion prompt crisp (first frame is already attached & approved)
             names = [("motion", "video")] + [(f"motion_{k}", f"video_{k}") for k in range(2, 12) if base + f"motion_{k}" in by_id]
             segs = [int((by_id.get(base + v) or {}).get("data", {}).get("duration") or 0) or clip_marks.mark_for(length) for _, v in names]
             per_clip = s.get("video_prompts") if isinstance(s.get("video_prompts"), list) else []
             for k, (m, _v) in enumerate(names):
                 body = str(per_clip[k]).strip() if k < len(per_clip) and str(per_clip[k]).strip() else video
-                by_id[base + m]["data"]["text"] = head + "\n" + body + "\nANIMATION: One continuous take. No cuts.\n" + clip_marks.timing_note(length, segs, k)
+                by_id[base + m]["data"]["text"] = body + "\nOne continuous take.\n" + clip_marks.timing_note(length, segs, k)
                 by_id[base + m]["data"]["aiAgent"] = agent_label
-        if base + "negative" in by_id and neg:
-            by_id[base + "negative"]["data"]["text"] += " " + neg
+        if base + "negative" in by_id:
+            by_id[base + "negative"]["data"]["text"] = ""
     if not changed:
         raise ValueError("AI không viết được prompt cho cảnh nào trong flow.")
     graph.setdefault("settings", {})["studioRev"] = uuid.uuid4().hex[:8]   # canvas bỏ bản cũ trong trình duyệt, nạp flow AI vừa viết
