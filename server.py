@@ -1220,9 +1220,17 @@ def do_render(job_id, proj, quality):
         total = probe_dur(silent)
         J["pct"] = 85
         mix = build_audio(proj, total, bdir, log)
-        hvr_code = ("HVR" + hashlib.sha1(f"{proj.get('name','')}:{time.time_ns()}".encode()).hexdigest()[:6].upper()) if (quality == "final" and HAS_ADS_SUITE) else ""
-        name = re.sub(r"[^A-Za-z0-9_\-]", "_", proj.get("name", "clone")) + time.strftime("_%H%M%S") + ((f"_{hvr_code}_final" if hvr_code else "_final") if quality == "final" else "_preview") + ".mp4"
-        outp = os.path.join(FINAL_OUT if quality == "final" else OUT, name)
+        pname = re.sub(r"[^A-Za-z0-9_\-]", "_", proj.get("name", "clone")) or "clone"
+        prod = str(proj.get("product") or studio_paths.DEFAULT_PRODUCT)
+        hvr_code = ("HVR" + hashlib.sha1(f"{pname}:{time.time_ns()}".encode()).hexdigest()[:6].upper()) if (quality == "final" and HAS_ADS_SUITE) else ""
+        if quality == "final":
+            name = f"{pname}_{hvr_code}_FINAL.mp4" if hvr_code else f"{pname}_FINAL.mp4"
+            final_dir = studio_paths.final_ads_dir(prod, pname, create=True)
+            outp = os.path.join(os.fspath(final_dir), name)
+        else:
+            name = pname + time.strftime("_%H%M%S") + "_preview.mp4"
+            final_dir = None
+            outp = os.path.join(OUT, name)
         log("Ghép âm thanh…")
         captions = speech_cues(proj)
         copy_original = bool(mix and os.path.splitext(mix)[1].lower() == ".m4a")
@@ -1248,6 +1256,8 @@ def do_render(job_id, proj, quality):
                 + end_args + ["-movflags", "+faststart", outp])
         else:
             run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-i", silent, "-c", "copy", "-movflags", "+faststart", outp])
+        if quality == "final" and final_dir is not None and os.path.isfile(outp) and os.path.getsize(outp) > 10000:
+            studio_paths.cleanup_old_finals(final_dir, keep_file=outp, legacy_out_dir=OUT, project_prefix=pname)
         sheet_path = os.path.join(OUT, name[:-4] + "_soi-chu.jpg")
         if text_check.sheet(outp, checked, sheet_path):
             checked.update(sheet="/out/" + os.path.basename(sheet_path), sheetFile=sheet_path)
@@ -1255,7 +1265,7 @@ def do_render(job_id, proj, quality):
         render_manifest_id = ""
         if quality == "final" and HAS_ADS_SUITE and src_ranking is not None:
             try:
-                m = src_ranking.save_render_manifest(P, outp, output_duration, hvr_code=hvr_code)
+                m = src_ranking.save_render_manifest(proj, outp, output_duration, hvr_code=hvr_code)
                 render_manifest_id = m.get("render_id", "")
             except Exception:
                 pass
@@ -1717,7 +1727,20 @@ class H(BaseHTTPRequestHandler):
                     return self._json({"error": "Mẫu giọng không hợp lệ."}, 404)
                 return self._file(os.path.join(TTS, filename), "audio/wav" if filename.endswith(".wav") else "audio/mpeg")
             if p.startswith("/thumb/"):
-                return self._file(os.path.join(THUMBS, os.path.basename(p)), "image/jpeg")
+                base = os.path.basename(p)
+                tpath = os.path.join(THUMBS, base)
+                if not os.path.isfile(tpath) and src_ranking is not None and base.lower().endswith(".jpg"):
+                    cid = base[:-4]
+                    p_hint = (q.get("path") or [""])[0]
+                    o_hint = (q.get("out") or [""])[0]
+                    try:
+                        t_sec = float((q.get("t") or ["0.5"])[0])
+                    except ValueError:
+                        t_sec = 0.5
+                    found = src_ranking.resolve_and_ensure_thumb(cid, path_hint=p_hint, seek=t_sec, out_hint=o_hint)
+                    if found and os.path.isfile(str(found)):
+                        tpath = str(found)
+                return self._file(tpath, "image/jpeg")
             if p.startswith("/cthumb/"):
                 return self._file(os.path.join(CTHUMBS, os.path.basename(p)), "image/jpeg")
             if p.startswith("/film/"):
@@ -2019,7 +2042,21 @@ class H(BaseHTTPRequestHandler):
                 return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
             try:
                 load_lib()
-                return self._json(ads_monitor.auto_match_ads(lib_by_id=_lib.get("by_id") or {}))
+                scan = src_ranking.scan_final_ads(auto_detect=True)
+                res = ads_monitor.auto_match_ads(lib_by_id=_lib.get("by_id") or {})
+                res["scanned_finals"] = len(scan["items"])
+                res["created_manifests"] = scan["created"]
+                res["final_ads_dir"] = scan["root"]
+                return self._json(res)
+            except Exception as error:
+                return self._json({"ok": False, "error": str(error)}, 400)
+        if self.path == "/api/ads/open-final-dir":
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+            try:
+                d = studio_paths.final_ads_dir(create=True)
+                open_path(os.fspath(d))
+                return self._json({"ok": True, "path": os.fspath(d)})
             except Exception as error:
                 return self._json({"ok": False, "error": str(error)}, 400)
         if self.path == "/api/ads/link":

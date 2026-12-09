@@ -44,6 +44,9 @@ window.StudioAI = (() => {
 #saiRoot .sai-proxy-inline input{flex:1;min-width:200px;font-size:12px;font-family:ui-monospace,monospace}
 #saiRoot .sai-adv{margin-top:10px;border:1px solid #2a2d42;border-radius:10px;padding:8px 11px;background:#1a1c2b;font-size:13px}
 #saiRoot .sai-adv summary{cursor:pointer;color:#a9adc6;font-size:12px}
+#saiRoot .sai-mode{border:1px solid #2f3b5e;background:#162038;border-radius:10px;padding:9px 12px;margin:0 0 10px;font-size:12.5px;line-height:1.45;color:#d6e4ff}
+#saiRoot .sai-mode.ai{border-color:#1f7a4d;background:#10291d;color:#d6f5e5}
+#saiRoot .sai-mode b{color:#fff}
 #saiRoot .sai-frames{display:flex;gap:8px;margin-bottom:12px;overflow-x:auto}
 #saiRoot .sai-frames img{height:132px;border-radius:9px;background:#000}
 #saiRoot ol{list-style:none;margin:0 0 6px;padding:0}
@@ -287,12 +290,13 @@ window.StudioAI = (() => {
     if (body.dataset.run === String(mine.id) && body.querySelector("#saiNotes")) return;
     body.dataset.run = mine.id;
     body.innerHTML = `<div id="saiChecks" class="sai-checks"></div><div id="saiWarn"></div><div class="sai-frames" id="saiFrames"></div><div id="saiOld"></div>
-      <label for="saiNotes">Muốn khác video mẫu chỗ nào? <span class="sai-note">(bỏ trống để bám sát cảnh mẫu)</span></label>
-      <textarea id="saiNotes" rows="2" placeholder="Ví dụ: người dẫn là nữ 28 tuổi, cầm tuýp sản phẩm gần máy quay, ánh sáng phòng tắm tự nhiên"></textarea>
+      <div id="saiModeBar" class="sai-mode">⚡ <b>Chế độ bám khung hình mẫu:</b> Studio tự gửi ảnh khung hình cảnh mẫu + ảnh sản phẩm sang Muse. Gõ thêm 1–2 câu mô tả hành động bên dưới (hoặc nối Claude/Codex) để ra sát mẫu nhất.</div>
+      <label for="saiNotes">Mô tả cảnh &amp; hành động muốn Muse làm <span class="sai-note">(khuyên gõ 1–2 câu góc quay + động tác tay/người; bỏ trống sẽ bám khung hình mẫu)</span></label>
+      <textarea id="saiNotes" rows="2" placeholder="Ví dụ: nữ 28 tuổi ngồi trước gương phòng tắm sáng tự nhiên, tay phải cầm sản phẩm đưa gần máy quay, mỉm cười nhẹ"></textarea>
       <div class="sai-row"><button type="button" class="sai-main" data-sai="start" disabled>✨ Bắt đầu dựng cảnh</button></div>
       <p id="saiReadyHint" class="sai-note">Đang kiểm tra kết nối Muse…</p>
-      <details class="sai-adv" id="saiAdvBox"><summary id="saiAdvSummary">Tùy chọn nâng cao · Soạn prompt: Mẫu có sẵn của Studio</summary>
-        <div class="sai-row"><span class="sai-note">AI soạn prompt:</span><select id="saiAgent"><option value="template">Mẫu có sẵn của Studio (nhanh, không cần cài thêm)</option></select><button type="button" data-sai="refresh-agents">Dò lại AI</button></div>
+      <details class="sai-adv" id="saiAdvBox"><summary id="saiAdvSummary">AI soạn prompt: Chế độ bám khung hình mẫu (bấm để đổi / nối Claude, Codex)</summary>
+        <div class="sai-row"><span class="sai-note">AI soạn prompt:</span><select id="saiAgent"><option value="template">Tự động bám khung hình mẫu (không cần cài thêm)</option></select><button type="button" data-sai="refresh-agents">Dò lại AI</button></div>
         <div id="saiAgentStatus" class="sai-note" role="status"></div>
         <div class="sai-row">${mine.o.switchScope ? `<button type="button" class="sai-link" data-sai="scope">${esc(mine.o.switchLabel)}</button>` : ""}<span style="flex:1"></span><a href="/huong-dan#muse" target="_blank" rel="noopener" style="color:#9fb4ff;font-size:12px">📖 Hướng dẫn Muse</a>${mine.o.advanced ? ' · <button type="button" class="sai-link" data-sai="advanced">Cách thủ công (tự dán lệnh)</button>' : ""}</div>
       </details>`;
@@ -324,13 +328,36 @@ window.StudioAI = (() => {
       const {agents} = await request("/api/easy/ai-agents" + (force ? "?refresh=1" : ""));
       if (run !== mine || mine.phase !== "setup" || !info.isConnected) return;
       const pick = body.querySelector("#saiAgent");
-      let saved = pick.value;
-      if (!force) try { saved = localStorage.getItem("studioAiAgent") || saved } catch (e) { }
-      pick.replaceChildren(new Option("Mẫu có sẵn của Studio (nhanh, không cần cài thêm)", "template"), ...agents.filter(a => a.state === "ready").map(a => new Option(a.label, a.id)));
-      if ([...pick.options].some(o => o.value === saved)) pick.value = saved;
-      const sum = body.querySelector("#saiAdvSummary");
-      if (sum) sum.textContent = "Tùy chọn nâng cao · Soạn prompt: " + (pick.selectedOptions[0]?.textContent.split(" (")[0] || "Mẫu có sẵn");
-      pick.onchange = () => { if (sum) sum.textContent = "Tùy chọn nâng cao · Soạn prompt: " + (pick.selectedOptions[0]?.textContent.split(" (")[0] || "Mẫu có sẵn"); };
+      const readyAgents = agents.filter(a => a.state === "ready");
+      let saved = "";
+      if (!force) try { saved = localStorage.getItem("studioAiAgent") || "" } catch (e) { }
+      pick.replaceChildren(
+        ...readyAgents.map(a => new Option(a.label + " (khuyên dùng · tự xem 3 khung hình mẫu)", a.id)),
+        new Option("Tự động bám khung hình mẫu (không cần cài thêm)", "template")
+      );
+      if (saved && [...pick.options].some(o => o.value === saved)) pick.value = saved;
+      else if (readyAgents.length) pick.value = readyAgents[0].id;
+      else pick.value = "template";
+      const updateModeUi = () => {
+        const label = pick.selectedOptions[0]?.textContent.split(" (")[0] || "Tự động bám khung hình mẫu";
+        const sum = body.querySelector("#saiAdvSummary");
+        if (sum) sum.textContent = "AI soạn prompt: " + label + " (bấm để đổi)";
+        const bar = body.querySelector("#saiModeBar");
+        if (bar) {
+          if (pick.value !== "template") {
+            bar.className = "sai-mode ai";
+            bar.innerHTML = `🧠 <b>AI soạn prompt: ${esc(label)}</b> — tự xem 3 khung hình cảnh mẫu để viết đúng góc quay, hành động &amp; giữ chuẩn sản phẩm trước khi gửi Muse.`;
+          } else {
+            bar.className = "sai-mode";
+            bar.innerHTML = `⚡ <b>Chế độ bám khung hình mẫu:</b> Studio tự gửi <b>ảnh khung hình cảnh mẫu + ảnh sản phẩm</b> sang Muse. Mẹo ra đẹp: làm <b>từng cảnh 1</b>, gõ thêm 1–2 câu hành động bên dưới và <b>duyệt kỹ ảnh đầu</b> trước khi tạo video.`;
+          }
+        }
+      };
+      updateModeUi();
+      pick.onchange = () => {
+        try { localStorage.setItem("studioAiAgent", pick.value) } catch (e) { }
+        updateModeUi();
+      };
       info.replaceChildren();
       for (const a of agents.filter(a => a.state !== "ready" && (a.id !== "antigravity" || a.state !== "missing"))) {
         const row = document.createElement("div");

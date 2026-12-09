@@ -272,16 +272,22 @@ def _apply(name, scope, data, agent_label):
             continue
         base = f"scene_{i + 1}_"
         image, video, neg = (str(s.get(k) or "").strip() for k in ("image_prompt", "video_prompt", "negative_prompt"))
-        # cảnh không có sản phẩm thì KHÔNG nhét khóa sản phẩm vào prompt: Muse đọc mô tả bao bì là tự chèn tuýp (sai chữ) vào video
+        # cảnh không có sản phẩm thì KHÔNG nhét khóa sản phẩm và gỡ dây nối ảnh bao bì để Muse không tự chèn sản phẩm vào cảnh
         shown = s.get("product_visible") is not False
         head = flow_workspace.lock_text(c) if shown else NO_PRODUCT
+        layout_ref_id = base + "layout_ref"
+        if layout_ref_id in by_id:
+            graph["nodes"] = [n for n in graph["nodes"] if n["id"] != layout_ref_id]
+            graph["edges"] = [e for e in graph["edges"] if e.get("source") != layout_ref_id and e.get("target") != layout_ref_id]
+            by_id.pop(layout_ref_id, None)
         if not shown:
             neg = (neg + " any product, cosmetic tube, jar, packaging, box, label, text.").strip()
+            graph["edges"] = [e for e in graph["edges"] if not (e.get("source") == "product_references" and e.get("target") == base + "image")]
         elif base + "image" in by_id and not any(e["source"] == "product_references" and e["target"] == base + "image" for e in graph["edges"]):
             graph["edges"].append({"id": f"product_references_image_{base}image_reference", "source": "product_references", "sourcePort": "image", "target": base + "image", "targetPort": "reference"})
         if base + "prompt" in by_id and image:
             slot = p["slots"][i]
-            by_id[base + "prompt"]["data"]["text"] = head +f"\nSCENE {i + 1}; edit range {slot['a']}–{slot['b']} seconds.\n" + image
+            by_id[base + "prompt"]["data"]["text"] = head + f"\nSCENE {i + 1} ({slot['b'] - slot['a']:.1f}s).\n" + image
             by_id[base + "prompt"]["data"]["aiAgent"] = agent_label
             changed += 1
         if base + "motion" in by_id and video:

@@ -174,11 +174,12 @@ html:is([data-theme=lavender],[data-theme=latte],[data-theme=candy],[data-theme=
  <li><b>Đèn 2 — Mở Chrome Muse &amp; đăng nhập muse.ai:</b> Bấm <span class="key">🚀 Mở Chrome Muse (Proxy US)</span>. Một cửa sổ trình duyệt riêng sẽ bật lên — hãy đăng nhập tài khoản <b>muse.ai</b> trong cửa sổ đó (nếu tạo tài khoản mới qua <a href="https://muse.ai/join" target="_blank" rel="noopener noreferrer">muse.ai/join</a>, chọn <b>Open on web</b> và nhập mã giới thiệu <code>2330W5</code> trong 48 giờ tại Settings). Đảm bảo màn hình đang ở <b>khung chat có ô nhập tin nhắn</b> → quay lại HV Studio, sau 2–3 giây đèn 2 tự chuyển xanh.</li>
  <li><b>Đèn 3 — Khai báo hồ sơ &amp; ảnh bao bì sản phẩm:</b> Trong <b>Cài đặt → Muse → Bước 3 · Hồ sơ &amp; ảnh bao bì sản phẩm</b>, chọn đúng sản phẩm, viết 2–3 dòng mô tả + đặc điểm bao bì, chọn 1–8 ảnh bao bì thật rồi bấm <span class="key">💾 Lưu hồ sơ sản phẩm</span>.</li>
 </ol>
-<p class="tip">Không cần cài thêm tiện ích Chrome, không cần cài Claude/Codex: mặc định <b>Mẫu có sẵn của Studio</b> đã tự soạn prompt gửi sang Muse.</p>
-<h3>Dựng lại một cảnh</h3>
+<p class="tip">Không cần cài tiện ích Chrome. Nếu máy đã có <b>Claude / Codex / Antigravity</b>, Studio tự ưu tiên dùng để xem 3 khung hình mẫu và viết prompt chi tiết; nếu chưa có, Studio tự gửi <b>ảnh khung hình cảnh mẫu + ảnh sản phẩm</b> trực tiếp sang Muse.</p>
+<h3>Dựng lại một cảnh (cách làm ra đẹp, không bị tào lao)</h3>
 <ol>
- <li>Trong video đang làm, bấm <span class="key">✨ Dựng lại bằng AI</span> ở cảnh muốn làm lại. Kiểm tra đủ <b>3 đèn xanh</b>, gõ thêm yêu cầu nếu muốn khác mẫu (bỏ trống cũng được), rồi bấm <span class="key">✨ Bắt đầu dựng cảnh</span>.</li>
- <li>Đợi ~1 phút Muse vẽ ảnh. Bấm vào ảnh để phóng to; ảnh lỗi (thừa tay, sai bao bì) thì bấm <span class="key">↻ Vẽ lại</span>, ảnh đẹp rồi bấm <span class="key">✓ Ảnh ổn, tạo video</span>.</li>
+ <li>Trong video đang làm, bấm <span class="key">✨ Dựng lại bằng AI</span> ở <b>từng cảnh 1</b> (nên ưu tiên clip thật trong kho, chỉ dùng Muse tạo bù cảnh thiếu).</li>
+ <li>Kiểm tra đủ <b>3 đèn xanh</b>, nhìn 3 khung hình mẫu ở trên rồi <b>gõ thêm 1–2 câu mô tả góc quay + hành động</b> nếu muốn sát ý hơn, sau đó bấm <span class="key">✨ Bắt đầu dựng cảnh</span>.</li>
+ <li>Đợi ~1 phút Muse vẽ ảnh đầu. Bấm vào ảnh để phóng to: <b>ảnh sai sản phẩm, thừa tay hoặc lệch bố cục thì bấm <span class="key">↻ Vẽ lại</span> ngay</b>; chỉ khi ảnh đầu chuẩn rồi mới bấm <span class="key">✓ Ảnh ổn, tạo video</span>.</li>
  <li>Đợi 3–5 phút Muse tạo video. Xem lại rồi bấm <span class="key">✓ Dùng cho cảnh</span>. Trong lúc chạy có thể bấm <b>Ẩn (vẫn chạy)</b> để làm việc khác, nhưng <b>giữ cửa sổ Chrome Muse mở, đừng đóng hay thu nhỏ</b>.</li>
 </ol>
 <h3>Xử lý nhanh lỗi hay gặp ở Muse</h3>
@@ -187,6 +188,7 @@ html:is([data-theme=lavender],[data-theme=latte],[data-theme=candy],[data-theme=
  <tr><td><b>Proxy báo lỗi / 502 / trùng IP</b></td><td>Kiểm tra đúng định dạng <code>host:port:user:pass</code> và là <b>HTTP/HTTPS</b> (không dùng SOCKS5); kiểm tra proxy còn hạn không rồi bấm <b>Kiểm tra lại</b>.</td></tr>
  <tr><td><b>Đã đăng nhập muse.ai mà đèn 2 chưa xanh</b></td><td>Trong cửa sổ Chrome Muse, bấm vào <b>khung chat</b> (nơi thấy ô gõ tin nhắn ở đáy màn hình, không đứng ở trang chủ/trang cài đặt) rồi bấm <b>🔄 Kiểm tra lại</b>.</td></tr>
  <tr><td><b>Báo "Không thấy khung chat" hoặc dừng giữa chừng</b></td><td>Bấm <b>🚀 Mở / kiểm tra cửa sổ Muse</b> để đưa cửa sổ Chrome Muse ra trước màn hình (không thu nhỏ), kiểm tra còn đăng nhập không, rồi bấm <b>↻ Thử lại từ chỗ đang dở</b>.</td></tr>
+ <tr><td><b>Muse tạo video không giống mẫu / bịa lung tung</b></td><td>Nên làm <b>từng cảnh 1</b> thay vì chạy 1 lèo cả video; gõ thêm 1–2 câu mô tả hành động (hoặc nối <b>Claude / Codex</b> trong mục <i>AI soạn prompt</i>); và luôn <b>duyệt kỹ ảnh đầu</b> (sai thì bấm <b>↻ Vẽ lại</b> trước khi bấm Tạo video).</td></tr>
  <tr><td><b>Muse từ chối tạo cảnh</b></td><td>Bấm <b>Làm lại từ đầu</b> và bỏ các từ nhạy cảm (bệnh lý, thuốc chữa, hình ảnh phản cảm) trong ô mô tả rồi chạy lại.</td></tr>
  <tr><td><b>Báo hết credit / token</b></td><td>Kiểm tra số dư credit trong tài khoản muse.ai hoặc đổi sang tài khoản Muse khác trong cửa sổ Chrome Muse.</td></tr>
 </table></div>

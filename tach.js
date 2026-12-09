@@ -57,10 +57,16 @@ async function loadProducts() {
   drawProducts();
 }
 function drawProducts() {
-  $("#productSeg").hidden = st.products.length < 2;
-  $("#productSeg").innerHTML = st.products.map(p => `<button type="button" data-p="${esc(p.id)}" class="${p.id === st.product ? "on" : ""}">${esc(p.label)}</button>`).join("");
+  const seg = $("#productSeg");
+  seg.hidden = st.products.length < 2;
+  if (st.products.length > 3) {
+    seg.innerHTML = `<select class="prod-pick" aria-label="Chọn sản phẩm">${st.products.map(p => `<option value="${esc(p.id)}"${p.id === st.product ? " selected" : ""}>📦 ${esc(p.label)}</option>`).join("")}</select>`;
+    return;
+  }
+  seg.innerHTML = st.products.map(p => `<button type="button" data-p="${esc(p.id)}" class="${p.id === st.product ? "on" : ""}">${esc(p.label)}</button>`).join("");
 }
 $("#productSeg").onclick = e => { const b = e.target.closest("button[data-p]"); if (!b) return; st.product = b.dataset.p; lsSet("studioProduct", st.product); drawProducts() };
+$("#productSeg").onchange = e => { if (!e.target.matches("select.prod-pick")) return; st.product = e.target.value; lsSet("studioProduct", st.product); drawProducts() };
 
 /* ---------- chuyển tab ---------- */
 function drawTabs() {

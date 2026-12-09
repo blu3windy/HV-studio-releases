@@ -26,28 +26,46 @@ def revision(raw):
 
 
 def output_roots(output_root):
-    from studio_paths import FINAL_OUTPUT
-    return list(dict.fromkeys([Path(output_root).resolve(), FINAL_OUTPUT.resolve()]))
+    from studio_paths import FINAL_ADS, FINAL_OUTPUT
+    return list(dict.fromkeys([Path(output_root).resolve(), FINAL_OUTPUT.resolve(), FINAL_ADS.resolve()]))
+
+
+def _iter_mp4s(root):
+    root = Path(root)
+    if not root.is_dir():
+        return
+    yield from root.glob("*.mp4")
+    # Support canonical FINAL_ADS/<product>/<project>/*.mp4 (depth 2)
+    if root.name.upper() == "FINAL_ADS":
+        yield from root.glob("*/*/*.mp4")
 
 
 def output_file(filename, output_root):
     if Path(filename).name != filename:
         raise ProjectError("Tên file không hợp lệ.")
     roots = output_roots(output_root)
-    candidates = [root / filename for root in roots if (root / filename).is_file()]
+    candidates = []
+    for root in roots:
+        direct = root / filename
+        if direct.is_file():
+            candidates.append(direct)
+        elif root.name.upper() == "FINAL_ADS" and root.is_dir():
+            candidates.extend(p for p in root.glob(f"*/*/{filename}") if p.is_file())
     return str(max(candidates, key=lambda p: p.stat().st_mtime)) if candidates else str(roots[0] / filename)
 
 
 def render_files(name, output_root):
     prefix = re.sub(r"[^A-Za-z0-9_\-]", "_", name or "")
-    pattern = re.compile(re.escape(prefix) + r"_\d{6}(?:_HVR[0-9A-F]{6})?_(preview|final)\.mp4$")
+    pattern = re.compile(re.escape(prefix) + r"(?:_\d{6})?(?:_HVR[0-9A-F]{6})?_(preview|final)\.mp4$", re.I)
     files = []
-    for path in (p for root in output_roots(output_root) for p in root.glob("*.mp4")):
+    for path in (p for root in output_roots(output_root) for p in _iter_mp4s(root)):
         match = pattern.fullmatch(path.name)
-        if match or name is None:
+        in_final_dir = (name is not None and path.parent.name.lower() == prefix.lower() and path.parent.parent.parent.name.upper() == "FINAL_ADS")
+        if match or in_final_dir or name is None:
             stat = path.stat()
+            kind = match[1].lower() if match else ("final" if (in_final_dir or path.stem.lower().endswith("_final")) else "preview")
             files.append({"name": path.name, "url": "/out/" + path.name,
-                          "kind": match[1] if match else ("final" if path.stem.endswith("_final") else "preview"), "modified": stat.st_mtime, "size": stat.st_size})
+                          "kind": kind, "modified": stat.st_mtime, "size": stat.st_size})
     newest = {}
     for item in files:
         if item["name"] not in newest or item["modified"] > newest[item["name"]]["modified"]:

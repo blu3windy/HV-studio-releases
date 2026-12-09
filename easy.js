@@ -83,12 +83,23 @@ function addSample(files) {
 
 /* ---------- product switch ---------- */
 function drawProducts() {
-  $("#productSeg").hidden = !!st.setupNeeded;
-  $("#productSeg").innerHTML = st.products.map(p => `<button type="button" data-p="${esc(p.id)}" class="${p.id === st.product ? "on" : ""}">${esc(p.label)}</button>`).join("");
+  const seg = $("#productSeg");
+  seg.hidden = !!st.setupNeeded;
+  if (st.products.length > 3) {
+    seg.innerHTML = `<select class="prod-pick" aria-label="Chọn sản phẩm">${st.products.map(p => `<option value="${esc(p.id)}"${p.id === st.product ? " selected" : ""}>📦 ${esc(p.label)}</option>`).join("")}</select>`;
+    return;
+  }
+  seg.innerHTML = st.products.map(p => `<button type="button" data-p="${esc(p.id)}" class="${p.id === st.product ? "on" : ""}">${esc(p.label)}</button>`).join("");
+}
+function switchProduct(pid) {
+  if (!pid || pid === st.product) return;
+  st.product = pid; lsSet("studioProduct", st.product); st.refs = null; st.project = null; drawProducts(); home();
 }
 $("#productSeg").onclick = e => {
-  const b = e.target.closest("button[data-p]"); if (!b || b.dataset.p === st.product) return;
-  st.product = b.dataset.p; lsSet("studioProduct", st.product); st.refs = null; st.project = null; drawProducts(); home();
+  const b = e.target.closest("button[data-p]"); if (b) switchProduct(b.dataset.p);
+};
+$("#productSeg").onchange = e => {
+  if (e.target.matches("select.prod-pick")) switchProduct(e.target.value);
 };
 $("#goHome").onclick = () => home();
 

@@ -28,7 +28,28 @@ def location(name,scope):
     return FLOW_DIR/name/(str(scope)+'.json')
 
 def lock_text(c):
-    return 'PRODUCT LOCK (authoritative, overrides source video): '+json.dumps(c,ensure_ascii=False)+'. Same product_id/context_hash at every node and output. Use only supplied verified package images when the product is visible. Do not inherit another product, claims or package from the reference video or a previous chat. Do not insert a person/tube into a shot that does not request one. No baked captions or logos; preserve the actual product label. New copy language: '+c['language']+'. Generate silent picture unless an approved voice script explicitly requires audio.'
+    """Clean, model-friendly natural English product lock (never dumps raw JSON/hashes into image/video prompts)."""
+    parts = []
+    name = str(c.get('name') or '').strip()
+    brief = str(c.get('brief') or '').strip()
+    pkg = str(c.get('package_lock') or '').strip()
+    if name:
+        parts.append(f'PRODUCT: {name}.')
+    if brief:
+        parts.append(f'PRODUCT CONTEXT: {brief}')
+    if pkg:
+        parts.append(f'EXACT PACKAGING / APPEARANCE (match attached product reference photos): {pkg}')
+    parts.append('Photorealistic vertical 9:16 video ad shot, natural realistic lighting, sharp focus. No on-screen text, no subtitles, no watermarks, no competitor brands or logos.')
+    return '\n'.join(parts)
+
+def _default_scene_visual(s, c):
+    visual = str((s.get('analysis') or {}).get('visual') or '').strip()
+    if visual:
+        return visual
+    import ai_scene
+    t = str(s.get('type') or '').strip()
+    tpl = ai_scene.TYPE_DESC.get(t) or ai_scene.TYPE_DESC['']
+    return tpl.format(product=c.get('name') or 'the product')
 
 def new_flow(name,scope='all'):
     p=project(name);c=muse_setup.require_context(p.get('product',studio_paths.DEFAULT_PRODUCT))
@@ -51,23 +72,23 @@ def new_flow(name,scope='all'):
     for n,i in enumerate(indexes):
         s=p['slots'][i];x=300+(n%3)*1000;y=(n//3)*row_h
         length=s['b']-s['a'];segs=plans[i]
-        visual=(s.get('analysis') or {}).get('visual') or 'Review the reference frames and recreate its shot scale, framing and motion for the selected product.'
-        text=lock_text(c)+'\nSCENE '+str(i+1)+'; edit range '+str(s['a'])+'–'+str(s['b'])+' seconds.\nVISUAL PLAN: '+visual+'\nSOURCE COPY IS REFERENCE DATA ONLY: '+s.get('text_comp','')
+        visual=_default_scene_visual(s,c)
+        text=lock_text(c)+'\nSCENE '+str(i+1)+' ('+f"{length:.1f}"+'s).\nSHOT DIRECTION: '+visual
         base='scene_'+str(i+1)
         node(base+'_prompt','prompt',x,y,{'text':text,'sceneLabel':'Cảnh '+str(i+1)+' · chỉ đạo'})
         node(base+'_image','generateImage',x+370,y,{'model':'muse-image','size':'9:16','status':'idle','sceneLabel':'Cảnh '+str(i+1)+' · ảnh đầu','sceneIndex':i,'productId':c['product_id']})
-        node(base+'_negative','negativePrompt',x,y+280,{'text':'Wrong SKU, wrong package/cap/label, inherited product from another job, extra fingers, unstable face, fabricated readable text, clinical credential, fabricated before-after proof, watermark.'})
+        node(base+'_negative','negativePrompt',x,y+280,{'text':'wrong product, wrong packaging, extra fingers, distorted face, unreadable gibberish text, captions, subtitles, watermark, competitor logo, abrupt cut.'})
         edge(base+'_prompt','text',base+'_image','prompt');edge(base+'_negative','text',base+'_image','negative')
         for k,seg in enumerate(segs):
             suffix='' if k==0 else '_'+str(k+1);yy=y+520+k*500
             shown=min(sum(segs[:k+1]),length)-sum(segs[:k])
             label='Cảnh '+str(i+1)+(' · đoạn '+str(k+1)+'/'+str(len(segs)) if len(segs)>1 else '')
-            node(base+'_motion'+suffix,'prompt',x,yy,{'text':text+'\nANIMATION: One continuous take, realistic small motion, stable anatomy/package. No cuts. Match the reference pacing.\n'+clip_marks.timing_note(length,segs,k),'sceneLabel':label+' · chuyển động'})
+            node(base+'_motion'+suffix,'prompt',x,yy,{'text':text+'\nMOTION: Animate smoothly from the approved first frame in one continuous realistic take. Natural subtle motion, stable hands and product, no scene cuts, no text.\n'+clip_marks.timing_note(length,segs,k),'sceneLabel':label+' · chuyển động'})
             node(base+'_video'+suffix,'generateVideo',x+370,yy,{'model':'muse-video','size':'9:16','duration':seg,'continuity':k>0,'status':'idle','sceneLabel':label+' · video','sceneIndex':i,'productId':c['product_id'],'editDuration':shown,'segment':k+1,'segments':len(segs)})
             edge(base+'_motion'+suffix,'text',base+'_video'+suffix,'prompt');edge(base+'_negative','text',base+'_video'+suffix,'negative')
             if k==0:edge(base+'_image','image',base+'_video','reference')
             clip_order.append(base+'_video'+suffix);clip_secs[base+'_video'+suffix]=shown
-        if s.get('type') in ('product','doctor','koc','ingredient'):edge('product_references','image',base+'_image','reference')
+        if s.get('type') not in ('cert','3d'):edge('product_references','image',base+'_image','reference')
     node('timeline','timeline',0,0,{'dockOnly':True,'clipOrder':clip_order,'durations':clip_secs})
     return {'format':'26flow-workflow','version':1,'appVersion':'0.5.2','workflow':{'nodes':nodes,'edges':edges,'groups':[],'notes':[],'settings':{'studioRev':p.get('cutRev') or 'base','studioContext':{'product_id':c['product_id'],'context_hash':c['context_hash'],'project':name,'scope':str(scope)}}}}
 

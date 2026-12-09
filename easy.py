@@ -1313,24 +1313,85 @@ def ai_plan_start(body):
     for i in idxs:
         _ai_slot(project, i)
     if body.get("agent") == "template":
+        import base64
+        import ai_scene
+        import clip_marks
         import flow_workspace
         scope = str(idxs[0]) if len(idxs) == 1 else "all"
-        flow = flow_workspace.get_flow(name, scope)
+        flow = flow_workspace.new_flow(name, scope)
         instructions = str(body.get("notes", "")).strip()[:600]
+        c = muse_setup.require_context(project["product"])
         graph = flow["workflow"]
-        for node in graph["nodes"]:
-            if node["type"] != "prompt":
-                continue
-            data = node["data"]
-            if not data.get("studioTemplateNotes") and not instructions:
-                continue
-            previous = str(data.get("studioTemplateNotes") or "")
-            suffix = "\n\nEDITOR DIRECTION: "
-            text = str(data.get("text", ""))
-            if previous and text.endswith(suffix + previous):
-                text = text[:-len(suffix + previous)]
-            data["text"] = text + suffix + instructions if instructions else text
-            data["studioTemplateNotes"] = instructions
+        by_id = {n["id"]: n for n in graph["nodes"]}
+        comp = project.get("comp") or ""
+        n_prod_refs = len(c.get("references") or [])
+        for i in idxs:
+            slot = project["slots"][i]
+            base = f"scene_{i + 1}_"
+            length = max(0.5, float(slot["b"]) - float(slot["a"]))
+            has_layout_ref = False
+            if comp and base + "image" in by_id:
+                try:
+                    mid = (float(slot["a"]) + float(slot["b"])) / 2.0
+                    frames = ai_scene.scene_frames(comp, float(slot["a"]), float(slot["b"]), 3)
+                    pick = frames[len(frames) // 2] if frames else ""
+                    fp = os.path.join(ai_scene.SFRAMES, pick) if pick else ""
+                    if fp and os.path.isfile(fp):
+                        b64 = base64.b64encode(open(fp, "rb").read()).decode("ascii")
+                        img_node = by_id[base + "image"]
+                        ref_id = base + "layout_ref"
+                        graph["nodes"].append({
+                            "id": ref_id, "type": "imageInput",
+                            "x": int(img_node.get("x", 670)) - 370, "y": int(img_node.get("y", 0)) - 220,
+                            "data": {"localDataUrl": "data:image/jpeg;base64," + b64,
+                                     "customName": f"Khung mẫu cảnh {i + 1} (chỉ lấy bố cục)",
+                                     "studioLayoutRef": True},
+                        })
+                        graph["edges"].append({
+                            "id": f"{ref_id}_{base}image_reference",
+                            "source": ref_id, "sourcePort": "image",
+                            "target": base + "image", "targetPort": "reference",
+                        })
+                        has_layout_ref = True
+                except Exception:
+                    pass
+            visual = str((slot.get("analysis") or {}).get("visual") or "").strip()
+            has_prod_edge = any(e.get("source") == "product_references" and e.get("target") == base + "image" for e in graph["edges"])
+            attached_prod = n_prod_refs if has_prod_edge else 0
+            lines = [flow_workspace.lock_text(c), f"SCENE {i + 1} ({length:.1f}s)."]
+            if has_layout_ref:
+                if attached_prod > 0:
+                    lines.append(
+                        f"COMPOSITION REFERENCE: Attached image(s) 1–{attached_prod} show OUR authentic product ({c['name']}). "
+                        f"The LAST attached image is a camera/layout reference ONLY — match its framing, shot scale, camera angle, pose and lighting mood as a brand-new original shot featuring ONLY our product. "
+                        "NEVER copy text overlays, captions, watermarks, logos, brands or competitor products from the last image."
+                    )
+                else:
+                    lines.append(
+                        "COMPOSITION REFERENCE: Match the attached image's framing, shot scale, camera angle and lighting mood as a brand-new original shot for our product. "
+                        "NEVER copy text overlays, watermarks, logos or competitor brands."
+                    )
+            if visual:
+                lines.append("SHOT PLAN: " + visual)
+            if instructions:
+                lines.append("USER DIRECTION (follow closely): " + instructions)
+            elif not visual and not has_layout_ref:
+                lines.append("SHOT PLAN: " + flow_workspace._default_scene_visual(slot, c))
+            prompt_text = "\n".join(lines)
+            if base + "prompt" in by_id:
+                by_id[base + "prompt"]["data"]["text"] = prompt_text
+                by_id[base + "prompt"]["data"]["studioTemplateNotes"] = instructions
+            segs = clip_marks.segments(length)
+            motion_names = [("motion", "video")] + [(f"motion_{k}", f"video_{k}") for k in range(2, 12) if base + f"motion_{k}" in by_id]
+            for k, (m, _v) in enumerate(motion_names):
+                if base + m in by_id:
+                    motion_lines = [
+                        f"Animate smoothly from the approved first frame for {c['name']} ({length:.1f}s scene).",
+                        f"USER MOTION DIRECTION: {instructions}" if instructions else "Natural subtle subject motion and gentle camera movement matching the framing; keep hands, face and product completely stable. One continuous take, no cuts, no text.",
+                        clip_marks.timing_note(length, segs, k),
+                    ]
+                    by_id[base + m]["data"]["text"] = "\n".join(motion_lines)
+                    by_id[base + m]["data"]["studioTemplateNotes"] = instructions
         graph["settings"]["studioRev"] = os.urandom(5).hex()
         flow_workspace.save_flow({"project": name, "scope": scope, "flow": flow})
         return {"scope": scope, "ready": True}

@@ -177,6 +177,75 @@ DEFAULT_PRODUCT = _default_pid if _default_pid in PRODUCTS else next(iter(PRODUC
 FINAL_OUTPUT = local_path(machine.get("final_output") or config.get("final_output") or str(HERE / "out"), ROOT)
 
 
+def _resolve_final_ads():
+    """Chọn thư mục FINAL_ADS thông minh cho mọi kiểu path trên máy user:
+    1. Có khai báo rõ final_ads -> dùng đúng đường dẫn đó.
+    2. User đã chọn thư mục xuất riêng (final_output khác app/out) -> đặt FINAL_ADS ngay bên trong final_output.
+    3. Máy có cấu trúc workspace chuẩn (có SOURCES hoặc OUTPUTS ở ROOT) -> <ROOT>/OUTPUTS/FINAL_ADS.
+    4. Máy cài mới tinh chưa chọn final_output -> <app>/out/FINAL_ADS (tránh chui vào app/media/ ẩn).
+    """
+    explicit = machine.get("final_ads") or config.get("final_ads")
+    if explicit:
+        return local_path(explicit, ROOT)
+    custom_out = machine.get("final_output") or config.get("final_output")
+    if custom_out:
+        out_p = local_path(custom_out, ROOT)
+        if out_p.resolve() != (HERE / "out").resolve():
+            return out_p if out_p.name.upper() == "FINAL_ADS" else (out_p / "FINAL_ADS")
+    if (ROOT / "SOURCES").is_dir() or (ROOT / "OUTPUTS").is_dir():
+        return (ROOT / "OUTPUTS" / "FINAL_ADS").resolve()
+    return (HERE / "out" / "FINAL_ADS").resolve()
+
+
+FINAL_ADS = _resolve_final_ads()
+
+
+def final_ads_dir(product=None, project_name=None, create=False):
+    """Canonical folder for approved/final render videos: <ROOT>/OUTPUTS/FINAL_ADS/<product>/<project>/."""
+    base = FINAL_ADS
+    if product:
+        safe_prod = re.sub(r"[^A-Za-z0-9_\-]", "_", str(product).strip()) or DEFAULT_PRODUCT
+        base = base / safe_prod
+    if project_name:
+        safe_proj = re.sub(r"[^A-Za-z0-9_\-]", "_", str(project_name).strip()) or "video"
+        base = base / safe_proj
+    if create:
+        base.mkdir(parents=True, exist_ok=True)
+    return base
+
+
+def cleanup_old_finals(folder, keep_file=None, legacy_out_dir=None, project_prefix=None):
+    """Remove older final MP4s / soi-chu sheets so only the newest FINAL video remains per project."""
+    removed = []
+    keep_name = Path(keep_file).name.lower() if keep_file else ""
+    folder_p = Path(folder)
+    if folder_p.is_dir():
+        for f in folder_p.iterdir():
+            if not f.is_file():
+                continue
+            low = f.name.lower()
+            if low == keep_name or low == "manifest.json":
+                continue
+            if low.endswith(".mp4") or low.endswith("_soi-chu.jpg"):
+                try:
+                    f.unlink()
+                    removed.append(str(f))
+                except OSError:
+                    pass
+    if legacy_out_dir and project_prefix:
+        out_p = Path(legacy_out_dir)
+        pat = re.compile(re.escape(re.sub(r"[^A-Za-z0-9_\-]", "_", project_prefix)) + r"_\d{6}(?:_HVR[0-9A-F]{6})?_final(?:\.mp4|_soi-chu\.jpg)$", re.I)
+        if out_p.is_dir():
+            for f in out_p.iterdir():
+                if f.is_file() and f.name.lower() != keep_name and pat.fullmatch(f.name):
+                    try:
+                        f.unlink()
+                        removed.append(str(f))
+                    except OSError:
+                        pass
+    return removed
+
+
 def rel_of(path):
     """Workspace-relative path with '/' separators (what library.json stores); '' when outside the workspace."""
     path = remap(str(path))
