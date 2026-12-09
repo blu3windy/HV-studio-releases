@@ -1,5 +1,5 @@
 {
-  "version": "1.8.4",
+  "version": "1.8.5",
   "channel": "main",
   "feed": "https://hv-studio-update.hvstudio-ota.workers.dev/latest.json",
   "github_repo": "blu3windy/HV-studio-releases",

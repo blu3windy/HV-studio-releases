@@ -1222,10 +1222,12 @@ def do_render(job_id, proj, quality):
         mix = build_audio(proj, total, bdir, log)
         pname = re.sub(r"[^A-Za-z0-9_\-]", "_", proj.get("name", "clone")) or "clone"
         prod = str(proj.get("product") or studio_paths.DEFAULT_PRODUCT)
-        hvr_code = ("HVR" + hashlib.sha1(f"{pname}:{time.time_ns()}".encode()).hexdigest()[:6].upper()) if (quality == "final" and HAS_ADS_SUITE) else ""
+        pfolder = project_manager.normalize_folder(proj.get("folder"))
+        is_ads_final = (quality == "final" and HAS_ADS_SUITE and not pfolder)
+        hvr_code = ("HVR" + hashlib.sha1(f"{pname}:{time.time_ns()}".encode()).hexdigest()[:6].upper()) if is_ads_final else ""
         if quality == "final":
             name = f"{pname}_{hvr_code}_FINAL.mp4" if hvr_code else f"{pname}_FINAL.mp4"
-            final_dir = studio_paths.final_ads_dir(prod, pname, create=True)
+            final_dir = studio_paths.final_output_dir(prod, pname, folder=pfolder, create=True)
             outp = os.path.join(os.fspath(final_dir), name)
         else:
             name = pname + time.strftime("_%H%M%S") + "_preview.mp4"
@@ -1263,7 +1265,7 @@ def do_render(job_id, proj, quality):
             checked.update(sheet="/out/" + os.path.basename(sheet_path), sheetFile=sheet_path)
         checked["summary"] = text_check.summary(checked)
         render_manifest_id = ""
-        if quality == "final" and HAS_ADS_SUITE and src_ranking is not None:
+        if is_ads_final and src_ranking is not None:
             try:
                 m = src_ranking.save_render_manifest(proj, outp, output_duration, hvr_code=hvr_code)
                 render_manifest_id = m.get("render_id", "")
@@ -1637,6 +1639,9 @@ class H(BaseHTTPRequestHandler):
                                    "stale": os.path.exists(pj) and os.path.getmtime(pj) > fs[-1][0] + 1})
             if p == "/api/project-list":
                 return self._json(project_manager.projects(PROJ, OUT))
+            if p == "/api/project-folders":
+                pid = (q.get("product") or [studio_paths.DEFAULT_PRODUCT])[0]
+                return self._json({"product": pid, "folders": project_manager.folders_for(pid, PROJ, DATA)})
             if p == "/api/project-trash":
                 return self._json(project_manager.trash_items(DATA))
             if p == "/api/project-renders":
@@ -2339,6 +2344,9 @@ class H(BaseHTTPRequestHandler):
                 return self._json({"url": "/voice-sample/" + os.path.basename(path), "duration": probe_dur(path)})
             if self.path == "/api/project/new":
                 project = new_project(body["comp"], body.get("name") or ("clone_" + body["comp"][:6]), body.get("product"))
+                folder = project_manager.normalize_folder(body.get("folder"))
+                if folder:
+                    project["folder"] = folder
                 project["_projectGeneration"] = os.urandom(16).hex()
                 return self._json(project)
             if self.path == "/api/project/save":
@@ -2354,13 +2362,17 @@ class H(BaseHTTPRequestHandler):
                         return self._json({"error": str(e)}, 409)
                     name = re.sub(r"[^\w\-]", "_", body["name"])
                     saved_path = os.path.join(PROJ, name + ".json")
-                    if "audioLayersVersion" not in body and os.path.isfile(saved_path):
+                    if os.path.isfile(saved_path):
                         with open(saved_path, encoding="utf-8") as stream:
                             previous = json.load(stream)
-                        if previous.get("audioLayersVersion"):
+                        if "folder" not in body and previous.get("folder"):
+                            body["folder"] = previous["folder"]
+                        if "audioLayersVersion" not in body and previous.get("audioLayersVersion"):
                             for key in ("originalAudio", "soundClips", "originalAudioClipId", "voiceEnabled", "musicMuted", "audioLayersVersion"):
                                 if key in previous:
                                     body[key] = previous[key]
+                    if "folder" in body:
+                        body["folder"] = project_manager.normalize_folder(body.get("folder"))
                     original_audio.migrate(body, SPY)
                     project_storage.write(saved_path, body)
                     # safety net: timestamped copy at most every 30s, keep the newest 80 per project

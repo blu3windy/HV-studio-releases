@@ -93,7 +93,7 @@ function drawProducts() {
 }
 function switchProduct(pid) {
   if (!pid || pid === st.product) return;
-  st.product = pid; lsSet("studioProduct", st.product); st.refs = null; st.project = null; drawProducts(); home();
+  st.product = pid; lsSet("studioProduct", st.product); st.refs = null; st.project = null; st.videoFolder = "__all__"; drawProducts(); home();
 }
 $("#productSeg").onclick = e => {
   const b = e.target.closest("button[data-p]"); if (b) switchProduct(b.dataset.p);
@@ -105,7 +105,7 @@ $("#goHome").onclick = () => home();
 
 /* ---------- home ---------- */
 async function home() {
-  stopPolling(); st.project = null;
+  stopPolling(); st.project = null; app.onclick = null; app.onchange = null;
   app.innerHTML = `<h1>Bạn muốn làm gì?</h1><p class="sub">Làm lần đầu? Cứ đi theo 3 bước này, tool tự lo phần còn lại.</p>
   <ol class="how"><li><b>1</b><span>Chọn sản phẩm ở góc trên bên phải</span></li><li><b>2</b><span>Bấm ô <em>“Làm theo video mẫu”</em> bên dưới</span></li><li><b>3</b><span>Chọn 1 video mẫu → chỉnh → <em>Xuất &amp; tải về</em></span></li></ol>
   <div class="cards">
@@ -114,7 +114,7 @@ async function home() {
    <button class="big" id="c3" type="button"><span class="ico">📁</span><b>Video đã làm</b><span>Xem lại, sửa tiếp hoặc tải về.</span><span class="n" id="n3"></span></button>
    <button class="big" id="c4" type="button"><span class="ico">◩</span><b>Tách nền · Chữ · Lip&#8209;sync</b><span>Giữ người bỏ nền, xóa chữ chèn, hoặc khớp khẩu hình môi theo giọng AI (Chatterbox / TTS).</span></button>
   </div>`;
-  $("#c1").onclick = pickRef; $("#c2").onclick = pickClips; $("#c3").onclick = myVideos; $("#c4").onclick = () => location.href = "/tach";
+  $("#c1").onclick = pickRef; $("#c2").onclick = pickClips; $("#c3").onclick = () => myVideos(); $("#c4").onclick = () => location.href = "/tach";
   homeInfo($("#c1")).catch(fail);
 }
 async function homeInfo(mark) {
@@ -640,19 +640,75 @@ function checkBox(c) {
 function stopPolling() { clearTimeout(soonT); clearTimeout(studyT); clearTimeout(voicePollT); st.job = null; st.again = false; stopAi() }
 
 /* ---------- my videos ---------- */
-async function myVideos() {
+const fIcon = f => !f ? "📁" : f.toLowerCase() === "organic" ? "🌱" : "📁";
+async function myVideos(activeFolder) {
+  if (typeof activeFolder !== "string") activeFolder = st.videoFolder ?? "__all__";
+  st.videoFolder = activeFolder;
   app.innerHTML = `<button class="back" type="button" id="bk">← Quay lại</button><h1>Video đã làm</h1><div class="empty">Đang tải…</div>`;
   $("#bk").onclick = home;
-  let list; try { list = await api("/api/easy/projects") } catch (e) { fail(e); return }
-  app.innerHTML = `<button class="back" type="button" id="bk">← Quay lại</button><h1>Video đã làm</h1><p class="sub">${list.length ? "Bấm “Mở” để xem và sửa tiếp." : ""}</p>` +
-    (list.length ? `<div class="list">${list.map(p => `<div class="item">${p.latest ? `<video muted preload="metadata" src="${esc(p.latest.url)}#t=0.3"></video>` : '<div class="ph"></div>'}
-      <div><b>${esc(niceName(p.name))}</b><span class="note">${p.scenes} cảnh · ${p.duration} giây${p.latest && p.latest.kind === "final" ? " · đã xuất 1080p" : ""}</span></div>
-      <div class="row"><button class="btn sm pri" data-o="${esc(p.name)}" type="button">Mở</button>${p.latest ? `<a class="btn sm" href="${esc(p.latest.url)}" download="${esc(p.latest.name)}">Tải về</a>` : ""}<button class="btn sm" data-d="${esc(p.name)}" type="button">Xóa</button></div></div>`).join("")}</div>` : '<div class="empty">Chưa có video nào. Quay lại và chọn “Làm theo video mẫu”.</div>');
+  let list, fres;
+  try {
+    [list, fres] = await Promise.all([
+      api("/api/easy/projects"),
+      fetch("/api/project-folders?product=" + encodeURIComponent(st.product), { cache: "no-store" }).then(r => r.json()).catch(() => ({ folders: [] })),
+    ]);
+  } catch (e) { fail(e); return }
+  const folders = Array.isArray(fres?.folders) ? fres.folders : [];
+  if (activeFolder !== "__all__" && activeFolder !== "" && !folders.some(f => f.toLowerCase() === activeFolder.toLowerCase())) {
+    activeFolder = st.videoFolder = "__all__";
+  }
+  const rootCount = list.filter(p => !p.folder).length;
+  const countOf = f => list.filter(p => (p.folder || "").toLowerCase() === f.toLowerCase()).length;
+  const shown = list.filter(p => {
+    if (activeFolder === "__all__") return true;
+    const pf = (p.folder || "").toLowerCase();
+    return activeFolder === "" ? pf === "" : pf === activeFolder.toLowerCase();
+  });
+  const folderBar = `<div class="chips" id="vidFolders" aria-label="Thư mục video">
+    <button type="button" class="chip ${activeFolder === "__all__" ? "on" : ""}" data-vf="__all__">📂 Tất cả (${list.length})</button>
+    <button type="button" class="chip ${activeFolder === "" ? "on" : ""}" data-vf="">📁 Chung / Ads (${rootCount})</button>
+    ${folders.map(f => `<button type="button" class="chip ${activeFolder.toLowerCase() === f.toLowerCase() ? "on" : ""}" data-vf="${esc(f)}">${fIcon(f)} ${esc(f)} (${countOf(f)})</button>`).join("")}
+    <button type="button" class="chip fadd" id="vidNewFolder">➕ Thư mục mới</button>
+  </div>`;
+  const folderOpts = cur => `<option value="">📁 Chung / Ads</option>` +
+    folders.map(f => `<option value="${esc(f)}"${(cur || "").toLowerCase() === f.toLowerCase() ? " selected" : ""}>${fIcon(f)} ${esc(f)}</option>`).join("") +
+    `<option value="__new__">➕ Thư mục mới…</option>`;
+  app.innerHTML = `<button class="back" type="button" id="bk">← Quay lại</button><h1>Video đã làm</h1><p class="sub">${list.length ? "Chọn thư mục hoặc bấm “Mở” để xem và sửa tiếp." : ""}</p>${folderBar}` +
+    (shown.length ? `<div class="list">${shown.map(p => `<div class="item">${p.latest ? `<video muted preload="metadata" src="${esc(p.latest.url)}#t=0.3"></video>` : '<div class="ph"></div>'}
+      <div><b>${esc(niceName(p.name))}${p.folder ? ` <span class="ftag">${fIcon(p.folder)} ${esc(p.folder)}</span>` : ""}</b><span class="note">${p.scenes} cảnh · ${p.duration} giây${p.latest && p.latest.kind === "final" ? " · đã xuất 1080p" : ""}</span></div>
+      <div class="row"><select class="fpick" data-fp="${esc(p.name)}" aria-label="Thư mục">${folderOpts(p.folder)}</select><button class="btn sm pri" data-o="${esc(p.name)}" type="button">Mở</button>${p.latest ? `<a class="btn sm" href="${esc(p.latest.url)}" download="${esc(p.latest.name)}">Tải về</a>` : ""}<button class="btn sm" data-d="${esc(p.name)}" type="button">Xóa</button></div></div>`).join("")}</div>` : '<div class="empty">Chưa có video nào trong thư mục này.</div>');
   $("#bk").onclick = home;
   app.onclick = async e => {
+    const vf = e.target.closest("[data-vf]");
+    if (vf) return myVideos(vf.dataset.vf);
+    if (e.target.closest("#vidNewFolder")) {
+      const raw = prompt("Tên thư mục mới (ví dụ: Organic, TikTok, Test):", "Organic");
+      if (!raw || !raw.trim()) return;
+      try {
+        const r = await api("/api/project-manager/folder/create", { product: st.product, folder: raw.trim() });
+        toast(`Đã tạo thư mục “${r.folder}”.`, true);
+        return myVideos(r.folder);
+      } catch (er) { return fail(er) }
+    }
     const o = e.target.closest("[data-o]"), d = e.target.closest("[data-d]");
     if (o) openProject(o.dataset.o, false);
-    if (d && confirm("Xóa video này? (có thể khôi phục trong bản Nâng cao)")) { try { await api("/api/easy/delete", { name: d.dataset.d }); myVideos() } catch (er) { fail(er) } }
+    if (d && confirm("Xóa video này? (có thể khôi phục trong bản Nâng cao)")) { try { await api("/api/easy/delete", { name: d.dataset.d }); myVideos(activeFolder) } catch (er) { fail(er) } }
+  };
+  app.onchange = async e => {
+    const sel = e.target.closest("select[data-fp]");
+    if (!sel) return;
+    const name = sel.dataset.fp;
+    let dest = sel.value;
+    if (dest === "__new__") {
+      const raw = prompt("Tên thư mục mới (ví dụ: Organic, TikTok, Test):", "Organic");
+      if (!raw || !raw.trim()) return myVideos(activeFolder);
+      dest = raw.trim();
+    }
+    try {
+      const r = await api("/api/project-manager/folder", { name, folder: dest });
+      toast(r.folder ? `Đã chuyển vào thư mục ${r.folder}.` : "Đã chuyển về Chung / Ads.", true);
+      myVideos(activeFolder);
+    } catch (er) { fail(er); myVideos(activeFolder) }
   };
 }
 

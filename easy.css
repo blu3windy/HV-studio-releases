@@ -51,6 +51,10 @@ h2{font-size:20px;margin:26px 0 10px}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0 16px}
 .chip{border:1px solid var(--line);background:var(--bg2);padding:7px 14px;border-radius:999px;color:var(--mute);font-size:15px}
 .chip.on{background:var(--acc);border-color:var(--acc);color:#fff}
+.chip.fadd{border-style:dashed}
+.chip.fadd:hover{border-color:var(--acc);color:var(--text)}
+.ftag{display:inline-block;margin-left:6px;font-size:12px;font-weight:600;padding:2px 8px;border-radius:999px;background:rgba(53,212,154,.16);color:var(--ok);vertical-align:middle}
+.fpick{font:inherit;font-size:14px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg2);color:var(--text);max-width:155px}
 .search{width:100%;max-width:420px;background:var(--bg2);border:1px solid var(--line);color:var(--text);border-radius:12px;padding:11px 14px;font:inherit}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px}
 .tile{position:relative;background:var(--card);border:2px solid transparent;border-radius:14px;overflow:hidden;padding:0;text-align:left;display:block}

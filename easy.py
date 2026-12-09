@@ -168,12 +168,15 @@ def _stamp(project):
 
 def make_from_ref(body):
     product = _product(body.get("product"))
+    folder = project_manager.normalize_folder(body.get("folder"))
     if body.get("kind") == "comp":
         cid = str(body.get("id", ""))
         if cid not in S["comps"]():
             raise ProjectError("Không tìm thấy mẫu này.", 404)
         name = "easy_" + cid[:6] + "_" + datetime.now().strftime("%m%d_%H%M%S")
         project = _stamp(S["new_project"](cid, name, product))
+        if folder:
+            project["folder"] = folder
         if S["comps"]()[cid].get("mine"):   # mẫu tự thêm: giữ tiếng gốc như mẫu spy
             project["originalAudio"] = True
         else:
@@ -183,14 +186,16 @@ def make_from_ref(body):
         _save(project)
         if S["comps"]()[cid].get("mine"):
             clone_study.start(S["DATA"], name, studio_paths.ref_video(S["SPY"], cid))
-        return {"project": name}
+        return {"project": name, "folder": folder}
     ad_id = str(body.get("id", ""))
     created = spy_clone.create({"id": ad_id, "mediaFile": body.get("file"), "product": product}, S["DATA"], S["PROJ"], S["SPY"],
                                lambda vid, name: S["new_project"](vid, name, product))
     if created.get("reused"):
         return {"project": created["project"], "reused": True}
+    if folder:
+        project_manager.set_folder({"name": created["project"], "folder": folder}, S["PROJ"], S["DATA"])
     prepare_spy(created["project"])
-    return {"project": created["project"]}
+    return {"project": created["project"], "folder": folder}
 
 
 def prepare_spy(name):
@@ -266,11 +271,12 @@ def make_from_clips(body):
         t += length
     comps = list(S["comps"]().keys())
     name = "easy_clips_" + datetime.now().strftime("%m%d_%H%M%S")
+    folder = project_manager.normalize_folder(body.get("folder"))
     track = pick_music(None)   # background music by default: a silent video is never what people want
-    project = _stamp({"name": name, "comp": comps[0] if comps else "", "product": product, "voice": voice_library.default_voice_for("vi"), "rate": "+0%",
+    project = _stamp({"name": name, "comp": comps[0] if comps else "", "product": product, "folder": folder, "voice": voice_library.default_voice_for("vi"), "rate": "+0%",
                       "music": {"path": track, "vol": MUSIC_VOLUME}, "mix": {"polish": True}, "whoosh": False, "slots": slots, "lines": [], "voiceEnabled": False, "musicMuted": not track})
     _save(project)
-    return {"project": name}
+    return {"project": name, "folder": folder}
 
 
 # ------------------------------------------------------------------ video mẫu người dùng tự thêm
@@ -344,7 +350,7 @@ def view(name):
     has_reference = bool(project.get("comp")) and project.get("comp") in S["comps"]() and not name.startswith("easy_clips_")
     talker = project.get("talker")
     cur_voice = project.get("voice") if voice_library.has_voice(project.get("voice")) else voice_library.default_voice_for("vi")
-    return {"name": name, "product": project["product"], "dur": max((s["b"] for s in project["slots"]), default=0), "scenes": scenes,
+    return {"name": name, "product": project["product"], "folder": project_manager.normalize_folder(project.get("folder")), "dur": max((s["b"] for s in project["slots"]), default=0), "scenes": scenes,
             "voice": cur_voice, "voiceLang": voice_library.voice_lang(cur_voice), "rate": project.get("rate", "+0%"), "voiceEnabled": voice_on,
             "talker": {"clip": talker["id"], "name": talker["name"], "a": talker["a"], "b": talker["b"], "in": talker.get("in", 0), "x": talker["x"], "y": talker["y"],
                        "sw": talker["sw"], "audio": talker["audio"]} if talker else None,
@@ -535,6 +541,10 @@ def edit(body):
         _sound_action(project, action, body, extra)
     elif action == "fit":
         extra["fit"] = _fit_action(project, body)
+    elif action == "folder":
+        project["folder"] = project_manager.normalize_folder(body.get("folder"))
+        if project["folder"]:
+            project_manager.create_folder({"product": project.get("product"), "folder": project["folder"]}, S["PROJ"], S["DATA"])
     else:
         raise ProjectError("Thao tác không hợp lệ.")
     layers_kit.sync_talker(project)   # đổi cảnh (tách, ghép lại) thì lớp người nói của từng cảnh phải tính lại
@@ -975,7 +985,7 @@ def list_projects(product):
     items = []
     for it in project_manager.projects(S["PROJ"], S["OUT"]):
         if it.get("valid") and it.get("product") == product:
-            items.append({"name": it["name"], "modified": it["modified"], "scenes": it["scenes"], "duration": round(it["duration"], 1),
+            items.append({"name": it["name"], "folder": it.get("folder", ""), "modified": it["modified"], "scenes": it["scenes"], "duration": round(it["duration"], 1),
                           "latest": it.get("latestRender")})
     items.sort(key=lambda x: -x["modified"])
     return items

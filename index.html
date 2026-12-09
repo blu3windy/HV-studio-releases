@@ -516,7 +516,8 @@ async function init(){
 }
 $("#btnNew").onclick=async()=>{
   const comp=$("#selComp").value;const name=prompt("Tên dự án:","clone_"+comp.slice(-6)+"_v1");if(!name)return;
-  status("Đang tạo…");P=await api("/api/project/new",{comp,name,product:PRODUCT});if(P.error){status(P.error);return}
+  const folder=(typeof projectUi!=="undefined"&&projectUi.folder&&projectUi.folder!=="__all__")?projectUi.folder:"";
+  status("Đang tạo…");P=await api("/api/project/new",{comp,name,product:PRODUCT,folder});if(P.error){status(P.error);return}
   P.whoosh=$("#whoosh").defaultChecked;
   afterLoad();await save({newProject:true});refreshProjList(name);status("Đã tạo – bấm 'Xuất bản xem thử' để xem bản của mình")};
 $("#btnLoad").onclick=async()=>{const n=$("#selProj").value;if(!n)return;P=await api("/api/project?name="+encodeURIComponent(n));if(applyProductOf(P))refreshProjList(n);afterLoad()};
@@ -3595,7 +3596,7 @@ $("#aiFile").onchange=async e=>{
 <script src="/studio-audio.js?v=audio-layers-11"></script>
 <script src="/studio-sources.js?v=2"></script>
 <script src="/studio-voice-rhythm.js"></script>
-<script src="/studio-projects.js?v=4"></script>
+<script src="/studio-projects.js?v=5"></script>
 
 <script src="/studio-workspace.js"></script>
 <script src="/studio-inspector.js?v=4"></script>

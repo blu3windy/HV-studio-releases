@@ -1,5 +1,6 @@
 "use strict";
-const projectUi={items:[],trash:[],tab:"projects",filter:"all",filesProject:"",undo:null};
+const projectUi={items:[],trash:[],folders:[],tab:"projects",folder:"__all__",filter:"all",filesProject:"",undo:null};
+const pmFolderIcon=f=>!f?"📁":f.toLowerCase()==="organic"?"🌱":"📁";
 const pmStyle=document.createElement("style");
 pmStyle.textContent=
 ".project-group{display:flex;gap:5px;align-items:center;flex-wrap:nowrap}.project-group+.project-group{padding-left:8px;border-left:1px solid var(--line)}"+
@@ -11,6 +12,13 @@ pmStyle.textContent=
 ".pm-card-info{flex:1;min-width:240px;overflow-wrap:anywhere;cursor:pointer}.pm-card-info strong{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.pm-card-info small{display:block;color:var(--mut);margin-top:4px}"+
 ".pm-badge{font-size:10.5px;font-weight:600;padding:2px 7px;border-radius:999px;background:color-mix(in srgb,var(--acc) 16%,var(--p));color:var(--acc)}"+
 ".pm-badge.ok{background:color-mix(in srgb,var(--ok,#22c55e) 18%,var(--p));color:var(--ok,#22c55e)}"+
+".pm-badge.folder{background:color-mix(in srgb,#10b981 18%,var(--p));color:#34d399}"+
+".pm-folders{display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:10px 0 4px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--p3)}"+
+".pm-folders .pm-fbtn{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:5px 11px;border-radius:999px;border:1px solid var(--line);background:var(--p2);color:var(--fg)}"+
+".pm-folders .pm-fbtn.on{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}"+
+".pm-folders .pm-fbtn .pm-fdel{margin-left:2px;opacity:.7;font-size:11px;padding:0 3px;border-radius:4px}.pm-folders .pm-fbtn .pm-fdel:hover{opacity:1;background:#0003}"+
+".pm-folders .pm-fadd{font-size:12px;padding:5px 11px;border-radius:999px;border:1px dashed var(--line2);background:transparent;color:var(--mut)}.pm-folders .pm-fadd:hover{color:var(--fg);border-color:var(--acc)}"+
+".pm-folder-pick{font-size:11.5px;padding:5px 8px;border-radius:8px;max-width:140px;background:var(--p2);color:var(--fg);border:1px solid var(--line)}"+
 ".pm-filters{display:flex;gap:5px;flex-wrap:wrap;margin:6px 0 4px}.pm-filters button{font-size:11.5px;padding:4px 10px;border-radius:999px}.pm-filters button.on{background:var(--acc);color:#fff;border-color:var(--acc)}"+
 ".pm-delete{color:var(--bad)}.pm-render-result{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--p2);font-size:12px}.pm-render-result[hidden]{display:none}"+
 ".pm-render-result span{flex:1;min-width:180px;overflow-wrap:anywhere}.pm-sort{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap}.pm-sort input{flex:1;min-width:200px}"+
@@ -32,7 +40,7 @@ async function pmRequest(route,body){
  return result;
 }
 const projectDialog=pmNode("dialog");projectDialog.id="projectManager";projectDialog.className="pm-dialog";
-projectDialog.innerHTML='<div class="pm-head"><h3>📂 Quản lý &amp; Mở dự án</h3><small style="color:var(--mut)">Phím tắt: Ctrl+O · Bấm đúp vào dự án để mở nhanh</small><button id="pmClose">Đóng</button></div><div class="row"><button id="pmProjectsTab" class="on">Dự án</button><button id="pmTrashTab">Thùng rác</button><button id="pmNewFromComp" class="pri">+ Tạo từ video đối thủ</button><button id="pmProjectFolder">Mở thư mục dự án</button></div><div class="pm-filters" id="pmFilters"><button type="button" class="on" data-f="all">Tất cả</button><button type="button" data-f="today">Hôm nay</button><button type="button" data-f="week">7 ngày qua</button><button type="button" data-f="rendered">Đã xuất video</button></div><div class="pm-sort"><input id="pmSearch" placeholder="Tìm theo tên dự án hoặc mã đối thủ… (Enter để mở kết quả đầu)" aria-label="Tìm dự án"><select id="pmSort" aria-label="Sắp xếp dự án"><option value="recent">Mở / sửa gần nhất</option><option value="name">Tên A → Z</option><option value="oldest">Cũ nhất trước</option></select><button id="pmRefresh">↻ Làm mới</button></div><div id="pmList" class="pm-list"></div><p id="pmMessage" role="status"></p><button id="pmUndo" hidden>Hoàn tác xóa</button>';
+projectDialog.innerHTML='<div class="pm-head"><h3>📂 Quản lý &amp; Mở dự án</h3><small style="color:var(--mut)">Phím tắt: Ctrl+O · Bấm đúp vào dự án để mở nhanh</small><button id="pmClose">Đóng</button></div><div class="row"><button id="pmProjectsTab" class="on">Dự án</button><button id="pmTrashTab">Thùng rác</button><button id="pmNewFromComp" class="pri">+ Tạo từ video đối thủ</button><button id="pmProjectFolder">Mở thư mục dự án</button><button id="pmFolderOutBtn" hidden>📂 Mở thư mục xuất</button></div><div class="pm-folders" id="pmFolders" aria-label="Thư mục dự án"></div><div class="pm-filters" id="pmFilters"><button type="button" class="on" data-f="all">Tất cả</button><button type="button" data-f="today">Hôm nay</button><button type="button" data-f="week">7 ngày qua</button><button type="button" data-f="rendered">Đã xuất video</button></div><div class="pm-sort"><input id="pmSearch" placeholder="Tìm theo tên dự án hoặc mã đối thủ… (Enter để mở kết quả đầu)" aria-label="Tìm dự án"><select id="pmSort" aria-label="Sắp xếp dự án"><option value="recent">Mở / sửa gần nhất</option><option value="name">Tên A → Z</option><option value="oldest">Cũ nhất trước</option></select><button id="pmRefresh">↻ Làm mới</button></div><div id="pmList" class="pm-list"></div><p id="pmMessage" role="status"></p><button id="pmUndo" hidden>Hoàn tác xóa</button>';
 document.body.append(projectDialog);
 const filesDialog=pmNode("dialog");filesDialog.id="projectFiles";filesDialog.className="pm-dialog";
 filesDialog.innerHTML='<div class="pm-head"><h3 id="pmFilesTitle">Tệp đã xuất</h3><button id="pmFilesClose">Đóng</button></div><div class="row"><button id="pmCurrentFiles">Dự án đang mở</button><button id="pmAllFiles">Tất cả tệp đã xuất</button><button id="pmOutputFolder">Mở thư mục xuất video</button></div><div id="pmFilesList" class="pm-list" style="margin-top:12px"></div><p id="pmFilesMessage" role="status"></p>';
@@ -77,15 +85,37 @@ function enrichProjectSelect(items){
  const cur=P?.name||selEl.value;
  const byName=new Map(items.map(x=>[x.name,x]));
  if(manageButton)manageButton.textContent="📂 Dự án"+(items.length?` (${items.length})`:"");
- const opts=[...items].sort((a,b)=>(b.modified||0)-(a.modified||0)).map(it=>{
+ const sorted=[...items].sort((a,b)=>(b.modified||0)-(a.modified||0));
+ const hasFolders=sorted.some(it=>it.folder);
+ const makeOpt=it=>{
   const ago=pmAgo(it.modified);
   const label=`${it.name} · ${ago} (${it.scenes} cảnh${it.renderCount?` · ${it.renderCount} bản`:""})`;
   return new Option(label,it.name);
- });
- if(opts.length){
-  selEl.replaceChildren(...opts);
-  if(byName.has(cur))selEl.value=cur;
+ };
+ if(!sorted.length)return;
+ if(!hasFolders){
+  selEl.replaceChildren(...sorted.map(makeOpt));
+ }else{
+  const groups=new Map();
+  for(const it of sorted){
+   const key=it.folder||"";
+   if(!groups.has(key))groups.set(key,[]);
+   groups.get(key).push(it);
+  }
+  const orderedKeys=[...groups.keys()].sort((a,b)=>{
+   if(a==="")return -1;if(b==="")return 1;
+   if(a.toLowerCase()==="organic")return -1;if(b.toLowerCase()==="organic")return 1;
+   return a.localeCompare(b);
+  });
+  const nodes=orderedKeys.map(k=>{
+   const g=document.createElement("optgroup");
+   g.label=k?`${pmFolderIcon(k)} ${k}`:"📁 Chung / Ads";
+   g.append(...groups.get(k).map(makeOpt));
+   return g;
+  });
+  selEl.replaceChildren(...nodes);
  }
+ if(byName.has(cur))selEl.value=cur;
 }
 function pmSize(value){return (value/1024/1024).toFixed(1)+" MB"}
 function fileActions(file){
@@ -140,11 +170,81 @@ async function showProjectFiles(name,all=false){
 $("#pmAllFiles").onclick=()=>showProjectFiles(null,true);
 $("#pmCurrentFiles").onclick=()=>showProjectFiles(P?.name||$("#selProj").value);
 $("#pmProjectFolder").onclick=()=>pmRequest("/api/project-manager/open",{kind:"project-folder"}).catch(error=>pmMessage(error.message));
-$("#pmOutputFolder").onclick=()=>pmRequest("/api/project-manager/open",{kind:"output-folder"}).catch(error=>{$("#pmFilesMessage").textContent=error.message});
+$("#pmFolderOutBtn").onclick=()=>{
+ const f=projectUi.folder&&projectUi.folder!=="__all__"?projectUi.folder:"";
+ pmRequest("/api/project-manager/open",{kind:"output-folder",folder:f,product:curProduct()}).catch(error=>pmMessage(error.message));
+};
+$("#pmOutputFolder").onclick=()=>pmRequest("/api/project-manager/open",{kind:"output-folder",folder:P?.folder||"",product:curProduct()}).catch(error=>{$("#pmFilesMessage").textContent=error.message});
 async function refreshProjectManager(){
- [projectUi.items,projectUi.trash]=await Promise.all([api("/api/project-list"),api("/api/project-trash")]);
- projectUi.items=projectUi.items.filter(item=>item.product===curProduct());   // chỉ hiện dự án của sản phẩm đang chọn
- await refreshProjList(P?.name);enrichProjectSelect(projectUi.items);drawProjectList();
+ const [allItems,trash,fres]=await Promise.all([
+  api("/api/project-list"),
+  api("/api/project-trash"),
+  api("/api/project-folders?product="+encodeURIComponent(curProduct())).catch(()=>({folders:[]})),
+ ]);
+ projectUi.items=allItems.filter(item=>item.product===curProduct());
+ projectUi.trash=trash;
+ projectUi.folders=Array.isArray(fres?.folders)?fres.folders:[];
+ if(projectUi.folder!=="__all__"&&projectUi.folder!==""&&!projectUi.folders.some(f=>f.toLowerCase()===projectUi.folder.toLowerCase())){
+  projectUi.folder="__all__";
+ }
+ await refreshProjList(P?.name);enrichProjectSelect(projectUi.items);drawProjectFolders();drawProjectList();
+}
+function drawProjectFolders(){
+ const bar=$("#pmFolders");if(!bar)return;
+ bar.style.display=projectUi.tab==="projects"?"flex":"none";
+ const total=projectUi.items.length;
+ const rootCount=projectUi.items.filter(i=>!i.folder).length;
+ const countOf=f=>projectUi.items.filter(i=>(i.folder||"").toLowerCase()===f.toLowerCase()).length;
+ const nodes=[];
+ const mkBtn=(key,label,canDelete=false)=>{
+  const b=pmNode("button");b.type="button";b.className="pm-fbtn"+(projectUi.folder===key?" on":"");
+  b.append(pmNode("span",label));
+  b.onclick=()=>{projectUi.folder=key;drawProjectFolders();drawProjectList()};
+  if(canDelete){
+   const x=pmNode("span","✕");x.className="pm-fdel";x.title=`Xóa thư mục "${key}" (các dự án bên trong được giữ nguyên, chuyển về Chung / Ads)`;
+   x.onclick=async ev=>{
+    ev.stopPropagation();
+    if(!confirm(`Xóa thư mục “${key}”?\nCác dự án bên trong KHÔNG bị xóa mà sẽ chuyển về mục Chung / Ads.`))return;
+    try{
+     await pmRequest("/api/project-manager/folder/delete",{product:curProduct(),folder:key});
+     if(P&&P.folder&&P.folder.toLowerCase()===key.toLowerCase())P.folder="";
+     if(projectUi.folder.toLowerCase()===key.toLowerCase())projectUi.folder="__all__";
+     await refreshProjectManager();pmMessage(`Đã gỡ thư mục “${key}”.`);
+    }catch(e){pmMessage(e.message)}
+   };
+   b.append(x);
+  }
+  return b;
+ };
+ nodes.push(mkBtn("__all__",`📂 Tất cả (${total})`));
+ nodes.push(mkBtn("",`📁 Chung / Ads (${rootCount})`));
+ for(const f of projectUi.folders){
+  nodes.push(mkBtn(f,`${pmFolderIcon(f)} ${f} (${countOf(f)})`,true));
+ }
+ const addBtn=pmNode("button","➕ Thư mục mới");addBtn.type="button";addBtn.className="pm-fadd";
+ addBtn.onclick=async()=>{
+  const raw=prompt("Tên thư mục mới (ví dụ: Organic, TikTok, Test):","Organic");
+  if(!raw||!raw.trim())return;
+  try{
+   const r=await pmRequest("/api/project-manager/folder/create",{product:curProduct(),folder:raw.trim()});
+   projectUi.folder=r.folder;
+   await refreshProjectManager();pmMessage(`✔ Đã tạo thư mục “${r.folder}”.`);
+  }catch(e){pmMessage(e.message)}
+ };
+ nodes.push(addBtn);
+ bar.replaceChildren(...nodes);
+ const outBtn=$("#pmFolderOutBtn");
+ if(outBtn){
+  const hasSpecific=projectUi.tab==="projects"&&projectUi.folder&&projectUi.folder!=="__all__";
+  outBtn.hidden=!hasSpecific;
+  if(hasSpecific)outBtn.textContent=`📂 Mở thư mục xuất (${projectUi.folder})`;
+ }
+}
+async function moveProjectFolder(name,folder){
+ const res=await pmRequest("/api/project-manager/folder",{name,folder});
+ if(P&&P.name===name)P.folder=res.folder;
+ await refreshProjectManager();
+ pmMessage(res.folder?`✔ Đã chuyển “${name}” vào thư mục ${pmFolderIcon(res.folder)} ${res.folder}.`:`✔ Đã chuyển “${name}” về Chung / Ads.`);
 }
 function drawProjectList(){
  const panel=$("#pmList");panel.replaceChildren();
@@ -152,8 +252,13 @@ function drawProjectList(){
  const source=projectUi.tab==="trash"?projectUi.trash:projectUi.items;
  const now=Date.now()/1000;
  const list=source.filter(item=>{
-  if(query&&!item.name.toLowerCase().includes(query)&&!(item.comp||"").toLowerCase().includes(query))return false;
+  if(query&&!item.name.toLowerCase().includes(query)&&!(item.comp||"").toLowerCase().includes(query)&&!(item.folder||"").toLowerCase().includes(query))return false;
   if(projectUi.tab==="projects"){
+   if(projectUi.folder!=="__all__"){
+    const itemF=(item.folder||"").toLowerCase();
+    if(projectUi.folder===""&&itemF!=="")return false;
+    if(projectUi.folder!==""&&itemF!==projectUi.folder.toLowerCase())return false;
+   }
    if(projectUi.filter==="today"&&(now-(item.modified||0))>86400)return false;
    if(projectUi.filter==="week"&&(now-(item.modified||0))>7*86400)return false;
    if(projectUi.filter==="rendered"&&!(item.renderCount>0))return false;
@@ -165,12 +270,14 @@ function drawProjectList(){
  $("#pmProjectsTab").classList.toggle("on",projectUi.tab==="projects");
  $("#pmTrashTab").classList.toggle("on",projectUi.tab==="trash");
  $("#pmFilters").style.display=projectUi.tab==="projects"?"flex":"none";
+ if($("#pmFolders"))$("#pmFolders").style.display=projectUi.tab==="projects"?"flex":"none";
  for(const item of list){
   const card=pmNode("div");card.className="pm-card"+(P?.name===item.name?" current":"");card.dataset.project=item.name;
   const info=pmNode("div");info.className="pm-card-info";
   const titleEl=pmNode("strong");
   titleEl.append(pmNode("span",item.name));
   if(projectUi.tab==="projects"){
+   if(item.folder)titleEl.append(Object.assign(pmNode("span",`${pmFolderIcon(item.folder)} ${item.folder}`),{className:"pm-badge folder"}));
    if(P?.name===item.name)titleEl.append(Object.assign(pmNode("span","Đang mở"),{className:"pm-badge"}));
    if(item.renderCount>0)titleEl.append(Object.assign(pmNode("span",`✔ ${item.renderCount} bản xuất`),{className:"pm-badge ok"}));
   }
@@ -185,14 +292,29 @@ function drawProjectList(){
    info.ondblclick=()=>{if(item.valid)openManagedProject(item.name).catch(e=>pmMessage(e.message))};
    const open=pmButton(P?.name===item.name?"Mở lại":"Mở",()=>openManagedProject(item.name),P?.name===item.name?"":"pri");
    open.disabled=!item.valid;
+   const fSel=document.createElement("select");fSel.className="pm-folder-pick";fSel.title="Chuyển dự án sang thư mục khác";fSel.setAttribute("aria-label","Thư mục của "+item.name);
+   fSel.append(new Option("📁 Chung / Ads",""));
+   for(const f of projectUi.folders)fSel.append(new Option(`${pmFolderIcon(f)} ${f}`,f));
+   if(item.folder&&!projectUi.folders.some(f=>f.toLowerCase()===item.folder.toLowerCase()))fSel.append(new Option(`${pmFolderIcon(item.folder)} ${item.folder}`,item.folder));
+   fSel.append(new Option("➕ Thư mục mới…","__new__"));
+   fSel.value=item.folder||"";
+   fSel.onchange=async()=>{
+    let dest=fSel.value;
+    if(dest==="__new__"){
+     const raw=prompt("Tên thư mục mới (ví dụ: Organic, TikTok, Test):","Organic");
+     if(!raw||!raw.trim()){fSel.value=item.folder||"";return}
+     dest=raw.trim();
+    }
+    try{await moveProjectFolder(item.name,dest)}catch(e){fSel.value=item.folder||"";pmMessage(e.message)}
+   };
    const cloneBtn=pmButton("📋 Nhân bản",()=>cloneManagedProject(item));
    cloneBtn.disabled=!item.valid;
-   card.append(info,open,cloneBtn,pmButton("Tệp ("+item.renderCount+")",()=>showProjectFiles(item.name)),
+   card.append(info,fSel,open,cloneBtn,pmButton("Tệp ("+item.renderCount+")",()=>showProjectFiles(item.name)),
       pmButton("Xóa",()=>deleteManagedProject(item),"pm-delete"));
   }
   panel.append(card);
  }
- if(!list.length)panel.append(pmNode("p",projectUi.tab==="trash"?"Thùng rác trống.":"Không có dự án phù hợp."));
+ if(!list.length)panel.append(pmNode("p",projectUi.tab==="trash"?"Thùng rác trống.":"Chưa có dự án nào trong thư mục này."));
 }
 async function cloneManagedProject(item){
  const suggest=item.name.replace(/_v(\d+)$/,"")+"_v"+((+((item.name.match(/_v(\d+)$/)||[])[1]||1))+1);
@@ -234,8 +356,8 @@ async function restoreProject(token){
  await refreshProjectManager();await refreshProjList(result.name);pmMessage("Đã khôi phục "+result.name+".");
 }
 $("#pmUndo").onclick=()=>{if(projectUi.undo)restoreProject(projectUi.undo.token).catch(error=>pmMessage(error.message))};
-$("#pmProjectsTab").onclick=()=>{projectUi.tab="projects";drawProjectList()};
-$("#pmTrashTab").onclick=()=>{projectUi.tab="trash";drawProjectList()};
+$("#pmProjectsTab").onclick=()=>{projectUi.tab="projects";drawProjectFolders();drawProjectList()};
+$("#pmTrashTab").onclick=()=>{projectUi.tab="trash";drawProjectFolders();drawProjectList()};
 $("#pmSearch").oninput=drawProjectList;$("#pmSort").onchange=drawProjectList;
 $("#pmSearch").addEventListener("keydown",e=>{if(e.key==="Enter"){const first=$("#pmList .pm-card[data-project]");if(first)openManagedProject(first.dataset.project).catch(err=>pmMessage(err.message))}});
 $("#pmFilters").addEventListener("click",e=>{const b=e.target.closest("button[data-f]");if(!b)return;projectUi.filter=b.dataset.f;document.querySelectorAll("#pmFilters button").forEach(x=>x.classList.toggle("on",x===b));drawProjectList()});

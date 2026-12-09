@@ -25,9 +25,135 @@ def revision(raw):
     return hashlib.sha256(raw).hexdigest()
 
 
+def normalize_folder(value):
+    s = re.sub(r'[\\/:*?"<>|\x00-\x1f]+', " ", str(value or "")).strip()
+    s = re.sub(r"\s+", " ", s)[:40].strip()
+    if s.casefold() in ("", "all", "tat ca", "tất cả", "chung", "default"):
+        return ""
+    return s
+
+
+def _folders_file(data_root):
+    return Path(data_root) / "project_folders.json"
+
+
+def _read_folder_store(data_root):
+    fp = _folders_file(data_root)
+    if not fp.is_file():
+        return {}
+    try:
+        data = json.loads(fp.read_text(encoding="utf-8-sig"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _write_folder_store(data_root, store):
+    from app_manager import atomic
+    atomic(_folders_file(data_root), store)
+
+
+def folders_for(product, project_root, data_root):
+    from studio_paths import DEFAULT_PRODUCT
+    pid = str(product or DEFAULT_PRODUCT)
+    found = {}
+    for name in _read_folder_store(data_root).get(pid, []):
+        clean = normalize_folder(name)
+        if clean:
+            found.setdefault(clean.casefold(), clean)
+    for path in Path(project_root).glob("*.json"):
+        if path.name.startswith("._"):
+            continue
+        try:
+            proj = json.loads(path.read_bytes())
+        except (OSError, ValueError, UnicodeError):
+            continue
+        if isinstance(proj, dict) and (proj.get("product") or DEFAULT_PRODUCT) == pid:
+            clean = normalize_folder(proj.get("folder"))
+            if clean:
+                found.setdefault(clean.casefold(), clean)
+    return sorted(found.values(), key=lambda x: (0 if x.casefold() == "organic" else 1, x.casefold()))
+
+
+def create_folder(body, project_root, data_root):
+    from studio_paths import DEFAULT_PRODUCT
+    pid = str(body.get("product") or DEFAULT_PRODUCT)
+    folder = normalize_folder(body.get("folder") or body.get("name"))
+    if not folder:
+        raise ProjectError("Nhập tên thư mục hợp lệ (ví dụ: Organic, TikTok, Test).")
+    with LOCK:
+        store = _read_folder_store(data_root)
+        cur = [normalize_folder(x) for x in store.get(pid, []) if normalize_folder(x)]
+        if not any(x.casefold() == folder.casefold() for x in cur):
+            cur.append(folder)
+            store[pid] = cur
+            _write_folder_store(data_root, store)
+    return {"ok": True, "product": pid, "folder": folder, "folders": folders_for(pid, project_root, data_root)}
+
+
+def delete_folder(body, project_root, data_root):
+    from studio_paths import DEFAULT_PRODUCT
+    from app_manager import atomic
+    pid = str(body.get("product") or DEFAULT_PRODUCT)
+    folder = normalize_folder(body.get("folder") or body.get("name"))
+    if not folder:
+        raise ProjectError("Không thể xóa thư mục mặc định.")
+    moved = 0
+    with LOCK:
+        store = _read_folder_store(data_root)
+        cur = [x for x in store.get(pid, []) if normalize_folder(x).casefold() != folder.casefold()]
+        store[pid] = cur
+        _write_folder_store(data_root, store)
+        for path in Path(project_root).glob("*.json"):
+            if path.name.startswith("._"):
+                continue
+            try:
+                proj = json.loads(path.read_bytes())
+            except (OSError, ValueError, UnicodeError):
+                continue
+            if isinstance(proj, dict) and (proj.get("product") or DEFAULT_PRODUCT) == pid and normalize_folder(proj.get("folder")).casefold() == folder.casefold():
+                proj["folder"] = ""
+                atomic(path, proj)
+                moved += 1
+    return {"ok": True, "product": pid, "folder": folder, "moved": moved, "folders": folders_for(pid, project_root, data_root)}
+
+
+def set_folder(body, project_root, data_root):
+    from studio_paths import DEFAULT_PRODUCT
+    from app_manager import atomic
+    name = name_key(body.get("name") or "")
+    if not name:
+        raise ProjectError("Thiếu tên dự án.")
+    folder = normalize_folder(body.get("folder"))
+    with LOCK:
+        target = Path(project_root) / (name + ".json")
+        if not target.is_file():
+            raise ProjectError("Không tìm thấy dự án.", 404)
+        proj = json.loads(target.read_bytes())
+        if not isinstance(proj, dict):
+            raise ProjectError("File dự án không hợp lệ.")
+        pid = str(proj.get("product") or DEFAULT_PRODUCT)
+        proj["folder"] = folder
+        atomic(target, proj)
+        if folder:
+            store = _read_folder_store(data_root)
+            cur = [normalize_folder(x) for x in store.get(pid, []) if normalize_folder(x)]
+            if not any(x.casefold() == folder.casefold() for x in cur):
+                cur.append(folder)
+                store[pid] = cur
+                _write_folder_store(data_root, store)
+    return {"ok": True, "name": name, "product": pid, "folder": folder, "folders": folders_for(pid, project_root, data_root)}
+
+
 def output_roots(output_root):
-    from studio_paths import FINAL_ADS, FINAL_OUTPUT
-    return list(dict.fromkeys([Path(output_root).resolve(), FINAL_OUTPUT.resolve(), FINAL_ADS.resolve()]))
+    from studio_paths import FINAL_ADS, FINAL_FOLDERS, FINAL_ORGANIC, FINAL_OUTPUT
+    return list(dict.fromkeys([
+        Path(output_root).resolve(),
+        FINAL_OUTPUT.resolve(),
+        FINAL_ADS.resolve(),
+        FINAL_ORGANIC.resolve(),
+        FINAL_FOLDERS.resolve(),
+    ]))
 
 
 def _iter_mp4s(root):
@@ -35,9 +161,11 @@ def _iter_mp4s(root):
     if not root.is_dir():
         return
     yield from root.glob("*.mp4")
-    # Support canonical FINAL_ADS/<product>/<project>/*.mp4 (depth 2)
-    if root.name.upper() == "FINAL_ADS":
+    # Canonical depth-2: FINAL_ADS/<product>/<project>/*.mp4 and FINAL_ORGANIC/<product>/<project>/*.mp4
+    if root.name.upper() in ("FINAL_ADS", "FINAL_ORGANIC"):
         yield from root.glob("*/*/*.mp4")
+    elif root.name.upper() == "FINAL_FOLDERS":
+        yield from root.glob("*/*/*/*.mp4")
 
 
 def output_file(filename, output_root):
@@ -49,21 +177,27 @@ def output_file(filename, output_root):
         direct = root / filename
         if direct.is_file():
             candidates.append(direct)
-        elif root.name.upper() == "FINAL_ADS" and root.is_dir():
+        elif root.name.upper() in ("FINAL_ADS", "FINAL_ORGANIC") and root.is_dir():
             candidates.extend(p for p in root.glob(f"*/*/{filename}") if p.is_file())
+        elif root.name.upper() == "FINAL_FOLDERS" and root.is_dir():
+            candidates.extend(p for p in root.glob(f"*/*/*/{filename}") if p.is_file())
     return str(max(candidates, key=lambda p: p.stat().st_mtime)) if candidates else str(roots[0] / filename)
 
 
 def render_files(name, output_root):
     prefix = re.sub(r"[^A-Za-z0-9_\-]", "_", name or "")
-    pattern = re.compile(re.escape(prefix) + r"(?:_\d{6})?(?:_HVR[0-9A-F]{6})?_(preview|final)\.mp4$", re.I)
+    pattern = re.compile(re.escape(prefix) + r"(?:_\d{6})?(?:_HVR[0-9A-F]{6})?_(preview|final)(?:_nobgm)?\.mp4$", re.I)
     files = []
     for path in (p for root in output_roots(output_root) for p in _iter_mp4s(root)):
         match = pattern.fullmatch(path.name)
-        in_final_dir = (name is not None and path.parent.name.lower() == prefix.lower() and path.parent.parent.parent.name.upper() == "FINAL_ADS")
+        in_final_dir = (
+            name is not None
+            and path.parent.name.lower() == prefix.lower()
+            and any(anc.name.upper() in ("FINAL_ADS", "FINAL_ORGANIC", "FINAL_FOLDERS") for anc in path.parents[:4])
+        )
         if match or in_final_dir or name is None:
             stat = path.stat()
-            kind = match[1].lower() if match else ("final" if (in_final_dir or path.stem.lower().endswith("_final")) else "preview")
+            kind = match[1].lower() if match else ("final" if (in_final_dir or "_final" in path.stem.lower()) else "preview")
             files.append({"name": path.name, "url": "/out/" + path.name,
                           "kind": kind, "modified": stat.st_mtime, "size": stat.st_size})
     newest = {}
@@ -93,6 +227,7 @@ def projects(project_root, output_root):
         slots = project.get("slots", []) if valid else []
         result.append({"name": path.stem, "modified": stat.st_mtime, "revision": revision(raw),
                        "product": (project.get("product") if valid else None) or DEFAULT_PRODUCT,
+                       "folder": normalize_folder(project.get("folder")) if valid else "",
                        "comp": (project.get("comp") if valid else "") or "",
                        "valid": valid, "scenes": len(slots),
                        "duration": max((slot.get("b", 0) for slot in slots), default=0),
@@ -176,7 +311,7 @@ def open_location(body, project_root, output_root):
     if kind in {"render", "render-folder"}:
         filename = str(body.get("file", ""))
         path = Path(output_file(filename, output_root)).resolve()
-        if path.parent not in output_roots(output_root) or path.suffix.lower() not in {".mp4", ".jpg", ".wav", ".mp3", ".m4a"}:
+        if not any(path.is_relative_to(r) for r in output_roots(output_root)) or path.suffix.lower() not in {".mp4", ".jpg", ".wav", ".mp3", ".m4a"}:
             raise ProjectError("File xuất không hợp lệ.")
         if not path.is_file():
             raise ProjectError("File xuất đã bị di chuyển hoặc xóa.", 404)
@@ -186,8 +321,11 @@ def open_location(body, project_root, output_root):
         from studio_paths import open_path
         open_path(Path(project_root).resolve())
     elif kind == "output-folder":
-        from studio_paths import open_path, FINAL_OUTPUT
-        open_path(FINAL_OUTPUT.resolve())
+        from studio_paths import FINAL_OUTPUT, final_output_dir, open_path
+        folder = normalize_folder(body.get("folder"))
+        prod = body.get("product") or None
+        target = final_output_dir(product=prod, folder=folder, create=True) if folder else FINAL_OUTPUT.resolve()
+        open_path(target)
     else:
         raise ProjectError("Lối mở không hợp lệ.")
     return {"ok": True}
@@ -209,11 +347,13 @@ def clone_project(body, project_root, data_root):
         if not isinstance(data, dict) or not isinstance(data.get("slots"), list):
             raise ProjectError("File dự án gốc bị lỗi, không nhân bản được.")
         data["name"] = dst_name
+        if "folder" in body:
+            data["folder"] = normalize_folder(body.get("folder"))
         data["_projectGeneration"] = uuid.uuid4().hex
         from app_manager import atomic
         atomic(destination, data)
         os.utime(destination, None)
-        return {"ok": True, "name": dst_name}
+        return {"ok": True, "name": dst_name, "folder": normalize_folder(data.get("folder"))}
 
 
 def handle_post(path, body, project_root, output_root, data_root):
@@ -223,6 +363,12 @@ def handle_post(path, body, project_root, output_root, data_root):
         return restore_project(body, project_root, data_root)
     if path.endswith("/clone"):
         return clone_project(body, project_root, data_root)
+    if path.endswith("/folder/create"):
+        return create_folder(body, project_root, data_root)
+    if path.endswith("/folder/delete"):
+        return delete_folder(body, project_root, data_root)
+    if path.endswith("/folder"):
+        return set_folder(body, project_root, data_root)
     if path.endswith("/open"):
         return open_location(body, project_root, output_root)
     raise ProjectError("Không tìm thấy thao tác.", 404)

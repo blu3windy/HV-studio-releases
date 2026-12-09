@@ -198,11 +198,38 @@ def _resolve_final_ads():
 
 
 FINAL_ADS = _resolve_final_ads()
+FINAL_ORGANIC = FINAL_ADS.parent / "FINAL_ORGANIC"
+FINAL_FOLDERS = FINAL_ADS.parent / "FINAL_FOLDERS"
 
 
 def final_ads_dir(product=None, project_name=None, create=False):
     """Canonical folder for approved/final render videos: <ROOT>/OUTPUTS/FINAL_ADS/<product>/<project>/."""
     base = FINAL_ADS
+    if product:
+        safe_prod = re.sub(r"[^A-Za-z0-9_\-]", "_", str(product).strip()) or DEFAULT_PRODUCT
+        base = base / safe_prod
+    if project_name:
+        safe_proj = re.sub(r"[^A-Za-z0-9_\-]", "_", str(project_name).strip()) or "video"
+        base = base / safe_proj
+    if create:
+        base.mkdir(parents=True, exist_ok=True)
+    return base
+
+
+def final_output_dir(product=None, project_name=None, folder="", create=False):
+    """Route final renders cleanly by project folder:
+    - folder == '' (default / Paid Ads) -> FINAL_ADS/<product>/<project>/
+    - folder == 'Organic'               -> FINAL_ORGANIC/<product>/<project>/
+    - other custom folder               -> FINAL_FOLDERS/<folder_slug>/<product>/<project>/
+    """
+    clean_folder = str(folder or "").strip()
+    if not clean_folder:
+        return final_ads_dir(product=product, project_name=project_name, create=create)
+    if clean_folder.casefold() == "organic":
+        base = FINAL_ORGANIC
+    else:
+        fslug = slug(clean_folder) or "folder"
+        base = FINAL_FOLDERS / fslug
     if product:
         safe_prod = re.sub(r"[^A-Za-z0-9_\-]", "_", str(product).strip()) or DEFAULT_PRODUCT
         base = base / safe_prod
