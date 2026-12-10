@@ -98,3 +98,28 @@ Mở `{{STUDIO_URL}}/kho-sang-tao` để kiểm tra bài mới. Bấm Xem quản
 Kết thúc session báo ngắn: bao nhiêu bài thêm/cập nhật, bao nhiêu video/ảnh tải và xác minh được, những bài chưa có media và lý do. Không tuyên bố đã tải hết khi chỉ có metadata hoặc thumbnail.
 
 Khi được yêu cầu phân tích quảng cáo, dùng chung `{{SKILLS_DIR}}/ad-analysis/SKILL.md` cho cả Kho sáng tạo và HV Studio; không tạo format riêng và không tự phân tích cả kho khi chỉ được yêu cầu tìm/tải media.
+
+## Quy trình 5 bước săn kênh Organic Outlier hàng tuần
+
+Khi tìm mẫu nội dung Organic (Instagram Reels, Facebook Reels, TikTok, YouTube Shorts), ưu tiên chọn bài thực sự thắng theo đúng 5 bước sau thay vì lưu bừa video ít view:
+
+1. **Cụm từ hook:** Tìm theo các câu mở đầu quen thuộc như `"POV: you finally found"`, `"Homemade vs real"`, `"Stop doing..."` kèm 1 từ khóa ngách.
+2. **Hashtag ngách:** Lần theo hashtag cộng đồng/sở thích trong caption để ra các trang cùng định dạng.
+3. **Link cửa hàng trong caption / bio:** Mở trang đích để nắm cấu trúc sản phẩm, mức giá, gói combo và cách giữ chân khách.
+4. **Mọi page cùng cửa hàng:** Tìm các trang vệ tinh hoặc quảng cáo khác đang trỏ về cùng cửa hàng đó để thấy đủ các biến thể nội dung.
+5. **Vượt mức của page (Outlier):** Chỉ giữ những bài có lượt xem/tương tác **vượt rõ rệt** so với mặt bằng các bài thường của chính page đó; ghi chú rõ trong `note`.
+
+## Chiến lược nội dung Organic 1–2–3 & Hook/Format Bank
+
+Khi chọn mẫu hoặc lên ý tưởng dựng video từ Kho sáng tạo, phân bổ đều 3 dạng để vừa có view vừa ra đơn thật:
+- **Dạng 1 (Kéo view / Viral):** POV, so sánh `tự chế vs hàng thật`, hài 1 người, góc nhìn lạ dễ share.
+- **Dạng 2 (Xây niềm tin / Giải tỏa nghi ngờ — cốt lõi để ra đơn):** Trả lời câu hỏi từ comment bằng bài test thật, cận cảnh chi tiết, trước & sau cùng góc máy, góc nhìn chuyên gia.
+- **Dạng 3 (Vợt đơn / Promo 48–72h):** Đợt ưu đãi ngắn nói tự nhiên bằng lời (tránh dán chữ giảm giá dày đặc che hình).
+
+Người dùng có thể xem sẵn **11 định dạng video 3 bước** (`01 Hook → 02 Bằng chứng → 03 Ưu đãi nói ra không chèn chữ`), **kho công thức Hook `[...]` kèm hướng dẫn 2 giây đầu**, và theo dõi tỉ lệ thắng tại **Sổ Hit-Rate** ngay trong `{{STUDIO_URL}}/kho-sang-tao` (tab `Hook & Format Bank` và `Sổ Hit-Rate`).
+
+## Tích hợp MCP & Skill bổ trợ (khi máy có cài)
+
+- **Apify MCP (`apify`):** Dùng khi cần cào số lượng lớn để săn **Outlier Organic** (Instagram Reels lấy view thật, TikTok, Meta Ads Library, Amazon Reviews) mà tránh bị chặn login/DOM → lọc bài vượt mức trung bình của page rồi tải video thật nạp qua `spy_catalog.py`.
+- **Firecrawl MCP (`firecrawl`):** Ở Bước 3 (đọc link cửa hàng / PDP đối thủ), gọi `firecrawl_scrape` để kéo sạch bảng giá, gói Bundle, thời gian ship & FAQ dạng Markdown.
+- **Marketing Skills:** Khi cần mổ sâu đối thủ/offer từ bài tìm được, phối hợp thêm `competitor-profiling`, `reverse-engineer-marketing`, `customer-research`.

@@ -5,12 +5,15 @@ Số tính đúng như giao diện Nâng cao (talkerSync trong studio-workspace.
 Nâng cao vẫn thấy y như vậy. Mọi toạ độ là % khung hình: x, y = tâm, w = rộng, ar = cao / rộng của ô."""
 import uuid
 
+import graphics_kit
+import loupe_fx
 import shapes
+import smooth
 import text_styles
 
 FRAME_AR = 1920 / 1080          # khung dọc 9:16: cao / rộng
 SHAPES = {"rect", "rounded", "oval", *shapes.SQUARE}
-ANIMS = {"none", "fade", "slide", "pop"}
+ANIMS = {"none", "fade", "slide", "drop", "slideLeft", "slideRight", "pop", "bounce", "zoomBlur"}
 LIMITS = {"text": 48, "label": 60}
 
 
@@ -50,18 +53,26 @@ def slot_at(project, index):
 
 # ------------------------------------------------------------------ người nói
 def talker_view(talker, slot, place=None):
-    """Bản của lớp người nói trong một cảnh (khớp talkerSync): nguồn chạy liền theo giờ video nên miệng không lệch khi đổi cảnh."""
+    """Bản của lớp người nói trong một cảnh (khớp talkerSync): nguồn chạy liền theo giờ video nên miệng không lệch khi đổi cảnh.
+    Tự gắn hiệu ứng vào mượt ở đúng điểm bắt đầu và mờ ra ở điểm kết thúc (không nhấp nháy giữa cảnh)."""
     start, end = max(talker["a"], slot["a"]), min(talker["b"], slot["b"])
     if end - start < .034:
         return None
     where = place or talker
+    is_entry = abs(start - talker["a"]) < 0.05
+    is_exit = abs(end - talker["b"]) < 0.05
+    t_anim = str(talker.get("anim") or "fade")
+    t_exit = str(talker.get("exit") or "fade")
     return {"uid": "talker", "talker": True,
             "clip": {"id": talker["id"], "path": talker["path"], "name": talker["name"], "w": talker["w"], "h": talker["h"],
                      "in": round(talker["in"] + slot["a"] - talker["a"], 3)},
             "x": where["x"], "y": where["y"], "w": where["sw"],
             "t0": 0 if start - slot["a"] < .001 else round(start - slot["a"], 3),
             "t1": None if slot["b"] - end < .001 else round(end - slot["a"], 3),
-            "audio": talker["audio"], "vol": talker.get("vol", 1), "opacity": 1, "anim": "none", "shape": "rect", "radius": 0,
+            "audio": talker["audio"], "vol": talker.get("vol", 1), "opacity": 1,
+            "anim": t_anim if is_entry else "none",
+            "exit": t_exit if is_exit else "none",
+            "shape": "rect", "radius": 0,
             "cx": 50, "cy": 50, "cz": 1, "bw": 0, "sb": 0, "sdx": 0, "sdy": 0, "sop": 0}
 
 
@@ -76,11 +87,12 @@ def sync_talker(project):
             slot.pop("talkerView", None)
 
 
-def set_talker(project, item, a=0, b=None, x=50, y=80, sw=60, audio=False, vol=1, src_in=None):
+def set_talker(project, item, a=0, b=None, x=50, y=80, sw=60, audio=False, vol=1, src_in=None, anim="fade", exit_anim="fade", delay=0.0):
     """Đặt người nói (clip đã tách nền) từ giây a đến b của video. Tiếng của clip chỉ bật khi audio=True.
-    src_in = giây của clip nguồn bắt đầu chạy tại giây a (chọn đoạn cho cử chỉ khớp mẫu)."""
+    src_in = giây của clip nguồn bắt đầu chạy tại giây a (chọn đoạn cho cử chỉ khớp mẫu).
+    delay = trễ thêm vào đầu (ví dụ 0.45s để tránh hở miệng trơ trước khi bắt đầu nói)."""
     total = max((s["b"] for s in project["slots"]), default=0)
-    a = number(a, "a", 0, total, 0)
+    a = number(a, "a", 0, total, 0) + max(0.0, float(delay or 0.0))
     b = number(b, "b", 0, total, total) if b not in (None, "") else total
     if b - a < .3:
         raise LayerError("Người nói phải hiện ít nhất 0,3 giây.")
@@ -95,7 +107,8 @@ def set_talker(project, item, a=0, b=None, x=50, y=80, sw=60, audio=False, vol=1
     project["talker"] = {"id": item["id"], "path": item["path"], "name": item["name"], "w": item.get("w"), "h": item.get("h"),
                          "dur": item.get("dur") or 0, "a": round(a, 3), "b": round(b, 3), "in": round(start, 3),
                          "x": number(x, "x", 0, 100, 50), "y": number(y, "y", 0, 100, 80), "sw": number(sw, "sw", 5, 200, 60),
-                         "audio": bool(audio) and not item.get("img"), "vol": number(vol, "vol", 0, 2, 1)}
+                         "audio": bool(audio) and not item.get("img"), "vol": number(vol, "vol", 0, 2, 1),
+                         "anim": str(anim or "fade"), "exit": str(exit_anim or "fade")}
     sync_talker(project)
 
 
@@ -206,10 +219,52 @@ def add_text(slot, text, recipe, y=None, size=None, t0=0, t1=None, fg=None):
 
 
 def clear(project, slot=None, what="layers"):
-    """Xoá lớp phụ của một cảnh (slot=None: mọi cảnh). what: layers | callouts | texts | all. Không đụng người nói."""
-    if what not in ("layers", "callouts", "texts", "all"):
-        raise LayerError("Chọn xoá layers, callouts, texts hoặc all.")
+    """Xoá lớp phụ của một cảnh (slot=None: mọi cảnh). what: layers | callouts | texts | graphics | all. Không đụng người nói."""
+    if what not in ("layers", "callouts", "texts", "graphics", "all"):
+        raise LayerError("Chọn xoá layers, callouts, texts, graphics hoặc all.")
     targets = project["slots"] if slot in (None, "") else [slot_at(project, slot)]
     for target in targets:
-        for key in ("layers", "callouts", "texts") if what == "all" else (what,):
+        for key in ("layers", "callouts", "texts", "graphics") if what == "all" else (what,):
             target[key] = []
+
+
+def set_camera(project, slot, preset="punch_hold", **options):
+    """Gắn Camera Zoom động (Zoom In giữ rồi nhả, Punch-In, Nhịp thở, hoặc moves[] tuỳ chỉnh) lên một cảnh."""
+    target = slot_at(project, slot)
+    if not preset and not options.get("moves"):
+        target.pop("camera", None)
+        return None
+    if preset and preset not in smooth.CAMERA_PRESETS and not options.get("moves"):
+        raise LayerError("Kiểu camera phải là: " + ", ".join(smooth.CAMERA_PRESETS) + ".")
+    cam = {"preset": preset or "", "motionBlur": bool(options.get("motionBlur", True))}
+    for key in ("scale", "cx", "cy", "inAt", "inDur", "outAt", "outDur"):
+        if options.get(key) not in (None, ""):
+            cam[key] = float(options[key])
+    if options.get("ease"):
+        cam["ease"] = str(options["ease"])
+    if options.get("scope") in ("clip", "scene"):
+        cam["scope"] = options["scope"]
+    if isinstance(options.get("moves"), list):
+        cam["moves"] = options["moves"]
+    target["camera"] = cam
+    return cam
+
+
+def add_graphic(slot, kind="notif", **options):
+    """Thêm thẻ Motion Graphic dựng sẵn (notif / checklist / stat / review / money_loss / ...) vào cảnh."""
+    if kind not in graphics_kit.CARD_KINDS:
+        raise LayerError("Loại graphic phải là: " + ", ".join(graphics_kit.CARD_KINDS) + ".")
+    card = graphics_kit.make_card(kind, **options)
+    slot.setdefault("graphics", []).append(card)
+    return card
+
+
+def set_loupe(project, slot, enabled=True, **options):
+    """Gắn hiệu ứng Kính Lúp phóng đại + làm tối/mờ phần nền xung quanh lên một cảnh."""
+    target = slot_at(project, slot)
+    if not enabled:
+        target.pop("loupe", None)
+        return None
+    cfg = loupe_fx.normalize_loupe({"enabled": True, **options})
+    target["loupe"] = cfg
+    return cfg

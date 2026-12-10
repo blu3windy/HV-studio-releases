@@ -47,6 +47,17 @@ window.StudioAI = (() => {
 #saiRoot .sai-mode{border:1px solid #2f3b5e;background:#162038;border-radius:10px;padding:9px 12px;margin:0 0 10px;font-size:12.5px;line-height:1.45;color:#d6e4ff}
 #saiRoot .sai-mode.ai{border-color:#1f7a4d;background:#10291d;color:#d6f5e5}
 #saiRoot .sai-mode b{color:#fff}
+#saiRoot .sai-cont{border:1px solid #2e3350;background:#181b2c;border-radius:11px;padding:10px 12px;margin:0 0 11px;display:grid;gap:9px;font-size:12.5px}
+#saiRoot .sai-cont-head{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+#saiRoot .sai-cont-head b{font-size:12.5px;color:#eef0fa}
+#saiRoot .sai-cont-chips{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+#saiRoot .sai-sref{display:inline-flex;align-items:center;gap:7px;padding:4px 7px 4px 4px;border-radius:9px;border:1px solid #3c4368;background:#22263d}
+#saiRoot .sai-sref img{width:34px;height:46px;object-fit:cover;border-radius:6px;background:#000;cursor:zoom-in}
+#saiRoot .sai-sref span{max-width:130px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}
+#saiRoot .sai-sref button{padding:2px 6px;font-size:11px;border-radius:6px}
+#saiRoot .sai-chain-box{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding-top:8px;border-top:1px solid #282c44}
+#saiRoot .sai-chain-prev{display:inline-flex;align-items:center;gap:8px;padding:4px 8px 4px 4px;border-radius:9px;border:1px solid #1f7a4d;background:#10291d}
+#saiRoot .sai-chain-prev img{width:36px;height:52px;object-fit:cover;border-radius:6px;cursor:zoom-in}
 #saiRoot .sai-frames{display:flex;gap:8px;margin-bottom:12px;overflow-x:auto}
 #saiRoot .sai-frames img{height:132px;border-radius:9px;background:#000}
 #saiRoot ol{list-style:none;margin:0 0 6px;padding:0}
@@ -133,7 +144,10 @@ window.StudioAI = (() => {
     const p = run.phase;
     if (p === "setup") return paintSetup();
     if (p === "review") {
-      body.innerHTML = `${steps()}<p class="sai-note">Bấm vào ảnh để phóng to. Ảnh lỗi (thừa tay/miệng, sai bao bì, sai người) thì bấm “Vẽ lại”.</p>
+      const chainBanner = run.chainDirect
+        ? `<div class="sai-mode ai">🔗 <b>Đã nối khung cuối cảnh trước làm Start Frame</b> (0 lượt vẽ ảnh Muse · khớp ánh sáng &amp; bối cảnh 100%). Bấm «✓ Ảnh ổn, tạo video» để chạy video ngay, hoặc «↻ Vẽ lại» nếu muốn Muse vẽ khung mới.</div>`
+        : "";
+      body.innerHTML = `${steps()}${chainBanner}<p class="sai-note">Bấm vào ảnh để phóng to. Ảnh lỗi (thừa tay/miệng, sai bao bì, sai người) thì bấm “Vẽ lại”.</p>
         <div class="sai-grid">${run.images.map(i => `<figure>${i.url ? `<img src="${esc(i.url)}" data-sai="zoom" alt="${esc(i.label)}">` : `<div class="sai-warn">${esc(i.error || "Chưa có ảnh")}</div>`}<button type="button" data-sai="redo" data-id="${esc(i.id)}">↻ Vẽ lại</button></figure>`).join("")}</div>
         <button type="button" class="sai-main" data-sai="ok" ${run.images.some(i => !i.url || i.error) ? "disabled" : ""}>✓ Ảnh ổn, tạo video</button>
         <div class="sai-row">${detailLink()}<span style="flex:1"></span><button type="button" data-sai="quit">Bỏ lượt này</button></div>`;
@@ -285,6 +299,49 @@ window.StudioAI = (() => {
     }
   }
 
+  function renderContinuity(mine) {
+    if (run !== mine || mine.phase !== "setup") return;
+    const host = body.querySelector("#saiCont");
+    if (!host) return;
+    const sr = mine.settingRefsData || { refs: [], candidates: [] };
+    const refs = sr.refs || [];
+    const cands = (sr.candidates || []).filter(c => !refs.some(r => r.id && r.id === c.id));
+    const singleSlot = mine.o.scenes.length === 1 ? mine.o.scenes[0] : -1;
+    const canChain = singleSlot > 0;
+    const cf = mine.chainFrame;
+    const chipsHtml = refs.length
+      ? refs.map((r, idx) => `<span class="sai-sref"><img src="${esc(r.url)}" data-sai="zoom" alt="${esc(r.name)}"><span title="${esc(r.name)}">${esc(r.name)}</span><button type="button" data-sai="rm-sref" data-idx="${idx}" title="Bỏ ảnh khóa này">✕</button></span>`).join("")
+      : `<span class="sai-note" style="margin:0">Chưa khóa bối cảnh (chọn 1–2 ảnh phòng/góc 3D để các cảnh đồng nhất ánh sáng &amp; tường).</span>`;
+    const pickerHtml = refs.length < 2 && cands.length
+      ? `<div class="sai-row" style="margin-top:0"><select id="saiSrefSelect" style="flex:1;min-width:170px;font-size:12px"><option value="">+ Chọn ảnh khóa phòng từ thư viện (${cands.length} ảnh)…</option>${cands.map(c => `<option value="${esc(c.id)}">${esc(c.name)}${c.cat ? " · " + esc(c.cat) : ""}</option>`).join("")}</select><button type="button" data-sai="add-sref">🔒 Khóa ảnh này</button></div>`
+      : "";
+    const chainHtml = canChain
+      ? `<div class="sai-chain-box">
+          ${cf
+            ? `<span class="sai-chain-prev"><img src="${esc(cf.url)}" data-sai="zoom" alt="Khung cuối cảnh ${singleSlot}"><span><b>🔗 Nối Cảnh ${singleSlot}</b><br><small style="color:#a9dfc2">${esc(cf.source_name || "")} · ${cf.source_time ?? 0}s</small></span><button type="button" data-sai="clear-chain" title="Bỏ nối khung cuối">✕</button></span>
+               <select id="saiChainMode" style="font-size:12px"><option value="direct" ${mine.chainMode !== "ref" ? "selected" : ""}>Nối thẳng vào Video (0 lượt ảnh Muse)</option><option value="ref" ${mine.chainMode === "ref" ? "selected" : ""}>Làm ảnh Ref để vẽ góc mới</option></select>`
+            : `<button type="button" data-sai="extract-chain">🔗 Nối khung cuối Cảnh ${singleSlot} (0 lượt ảnh)</button><span class="sai-note" style="margin:0">Tự rút frame nét nhất cuối clip Cảnh ${singleSlot} làm Start Frame liền mạch.</span>`}
+          ${mine.chainError ? `<div class="sai-chk-desc" style="width:100%;color:#ff9b9b">⚠ ${esc(mine.chainError)}</div>` : ""}
+        </div>`
+      : "";
+    host.innerHTML = `
+      <div class="sai-cont-head"><b>🔒 Khóa bối cảnh (Scene Lock · ${refs.length}/2 ảnh)</b><span class="sai-note" style="margin:0">Lưu theo dự án</span></div>
+      <div class="sai-cont-chips">${chipsHtml}</div>
+      ${pickerHtml}
+      ${chainHtml}`;
+    const cm = host.querySelector("#saiChainMode");
+    if (cm) cm.onchange = () => { mine.chainMode = cm.value; };
+  }
+
+  async function loadSettingRefs(mine) {
+    try {
+      const d = await request("/api/ai/setting-refs?project=" + encodeURIComponent(mine.o.project));
+      if (run !== mine || mine.phase !== "setup") return;
+      mine.settingRefsData = d;
+      renderContinuity(mine);
+    } catch (e) { }
+  }
+
   async function paintSetup() {
     const mine = run;
     if (body.dataset.run === String(mine.id) && body.querySelector("#saiNotes")) return;
@@ -294,6 +351,7 @@ window.StudioAI = (() => {
       : "";
     body.innerHTML = `<div id="saiChecks" class="sai-checks"></div>${batchWarn}<div id="saiWarn"></div><div class="sai-frames" id="saiFrames"></div><div id="saiOld"></div>
       <div id="saiModeBar" class="sai-mode">⚡ <b>Chế độ bám khung hình mẫu:</b> Studio tự gửi ảnh khung hình cảnh mẫu + ảnh sản phẩm sang Muse. Gõ thêm 1–2 câu mô tả hành động bên dưới (hoặc nối Claude/Codex) để ra sát mẫu nhất.</div>
+      <div id="saiCont" class="sai-cont"></div>
       <label for="saiNotes">Mô tả cảnh &amp; hành động muốn Muse làm <span class="sai-note">(khuyên gõ 1–2 câu góc quay + động tác tay/người; bỏ trống sẽ bám khung hình mẫu)</span></label>
       <textarea id="saiNotes" rows="2" placeholder="Ví dụ: nữ 28 tuổi ngồi trước gương phòng tắm sáng tự nhiên, tay phải cầm sản phẩm đưa gần máy quay, mỉm cười nhẹ"></textarea>
       <div class="sai-row"><button type="button" class="sai-main" data-sai="start" disabled>✨ Bắt đầu dựng cảnh</button></div>
@@ -307,7 +365,9 @@ window.StudioAI = (() => {
     const warn = (html) => { if (run === mine) body.querySelector("#saiWarn")?.insertAdjacentHTML("beforeend", `<div class="sai-warn">${html}</div>`) };
 
     renderChecklist(mine);
+    renderContinuity(mine);
     refreshMuseStatus(mine, false);
+    loadSettingRefs(mine);
 
     try {
       const v = await view(); if (run !== mine || mine.phase !== "setup") return;
@@ -449,8 +509,15 @@ window.StudioAI = (() => {
       if (from === "writing") {
         phase("writing", { msg: "Đang chuẩn bị yêu cầu từ cảnh mẫu…" });
         await mine.o.beforeStart?.();
-        const r = await request("/api/easy/ai-plan", { name: mine.o.project, slots: mine.o.scenes, notes: mine.notes, agent: mine.agent });
-        mine.scope = r.scope; mine.frame?.remove(); mine.frame = null;
+        const r = await request("/api/easy/ai-plan", {
+          name: mine.o.project,
+          slots: mine.o.scenes,
+          notes: mine.notes,
+          agent: mine.agent,
+          chain_last_frame: mine.chainFrame?.filename || false,
+          chain_mode: mine.chainMode || "direct",
+        });
+        mine.scope = r.scope; mine.chainDirect = Boolean(r.chain_direct); mine.frame?.remove(); mine.frame = null;
         while (!r.ready) {
           const s = await request("/api/easy/ai-plan-status?task=" + r.task); if (!alive()) return;
           if (s.state === "error") throw Error(s.message);
@@ -567,6 +634,58 @@ window.StudioAI = (() => {
       }
       return;
     }
+    if (what === "add-sref") {
+      const mine = run;
+      const sel = body.querySelector("#saiSrefSelect");
+      const id = (sel?.value || "").trim();
+      if (!id) return;
+      button.disabled = true;
+      try {
+        const cur = (mine.settingRefsData?.refs || []).map(r => r.id || r.filename || r.path);
+        const d = await request("/api/ai/setting-refs", { project: mine.o.project, refs: [...cur, id].slice(0, 2) });
+        if (run !== mine) return;
+        mine.settingRefsData = d;
+        renderContinuity(mine);
+      } catch (e) {
+        if (run !== mine) return;
+        button.disabled = false;
+        body.querySelector("#saiWarn")?.insertAdjacentHTML("beforeend", `<div class="sai-warn">⚠ ${esc(e.message)}</div>`);
+      }
+      return;
+    }
+    if (what === "rm-sref") {
+      const mine = run;
+      const idx = +button.dataset.idx;
+      const cur = (mine.settingRefsData?.refs || []).filter((_, k) => k !== idx).map(r => r.id || r.filename || r.path);
+      try {
+        const d = await request("/api/ai/setting-refs", { project: mine.o.project, refs: cur });
+        if (run !== mine) return;
+        mine.settingRefsData = d;
+        renderContinuity(mine);
+      } catch (e) { }
+      return;
+    }
+    if (what === "extract-chain") {
+      const mine = run;
+      button.disabled = true; button.textContent = "⏳ Đang rút khung cuối…";
+      mine.chainError = "";
+      try {
+        const d = await request("/api/ai/last-frame", { project: mine.o.project, slot: mine.o.scenes[0], from_prev: true });
+        if (run !== mine) return;
+        mine.chainFrame = d;
+        renderContinuity(mine);
+      } catch (e) {
+        if (run !== mine) return;
+        mine.chainError = e.message;
+        renderContinuity(mine);
+      }
+      return;
+    }
+    if (what === "clear-chain") {
+      run.chainFrame = null; run.chainError = ""; run.chainDirect = false;
+      renderContinuity(run);
+      return;
+    }
     if (what === "setup") { const o = run.o; close(); return o.setup() }
     if (what === "advanced") { const o = run.o; close(); return o.advanced() }
     if (what === "quit") return close();
@@ -621,7 +740,7 @@ window.StudioAI = (() => {
         return;
       }
       if (run) close();
-      mount(); run = { o, phase: "setup", id: ++seq * 100, times: [], notes: "", since: Date.now(), editProxy: false, autoIpChecked: false }; show();
+      mount(); run = { o, phase: "setup", id: ++seq * 100, times: [], notes: "", since: Date.now(), editProxy: false, autoIpChecked: false, chainFrame: null, chainMode: "direct", chainDirect: false, chainError: "" }; show();
     }
   };
 })();

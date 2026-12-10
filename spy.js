@@ -29,6 +29,12 @@ function sourceInfo(ad){
   const links=note.match(/https:\/\/(?:www\.|m\.)?instagram\.com\/(?:p|reel|reels|tv)\/[A-Za-z0-9_-]+\/?/g)||[];
   return {platform:"instagram",url:direct||links.map(parseInstagram).find(Boolean)||null};
  }
+ if(platform==="youtube"||/^https?:\/\/(?:www\.|m\.)?(?:youtube\.com|youtu\.be)\//i.test(String(ad.sourceUrl||""))){
+  return {platform:"youtube",url:ad.sourceUrl||null};
+ }
+ if(platform==="tiktok"||/^https?:\/\/(?:www\.|m\.|ads\.)?tiktok\.com\//i.test(String(ad.sourceUrl||""))){
+  return {platform:"tiktok",url:ad.sourceUrl||null};
+ }
  return {platform:"facebook",url:"https://www.facebook.com/ads/library/?id="+encodeURIComponent(ad.id)};
 }
 function validDate(value){return typeof value==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(value)&&!Number.isNaN(Date.parse(value))&&new Date(value).toISOString().slice(0,10)===value}
@@ -73,7 +79,9 @@ function readQuery(){
  $("#search").value=query.get("q")||"";
 }
 function writeQuery(){
+ const keepTab=new URLSearchParams(location.search).get("tab");
  const url=new URL(location);url.search="";
+ if(keepTab)url.searchParams.set("tab",keepTab);
  for(const [key,value] of [["view",view==="all"?"":view],["page",$("#pageFilter").value],["status",$("#statusFilter").value],["topic",$("#topicFilter").value],["sort",$("#sort").value==="recent"?"":$("#sort").value],["q",$("#search").value.trim()]])if(value)url.searchParams.set(key,value);
  history.replaceState(null,"",url);
 }

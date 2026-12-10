@@ -40,6 +40,10 @@ def source_info(entry):
         candidates = re.findall(r"https://(?:www\.|m\.)?instagram\.com/(?:p|reel|reels|tv)/[A-Za-z0-9_-]+/?", note)
         url = direct or next((instagram_url(value) for value in candidates if instagram_url(value)), None)
         return {"platform": "instagram", "sourceUrl": url}
+    if platform == "youtube" or re.match(r"^https?://(?:www\.|m\.)?(?:youtube\.com|youtu\.be)/", raw, re.I):
+        return {"platform": "youtube", "sourceUrl": raw or None}
+    if platform == "tiktok" or re.match(r"^https?://(?:www\.|m\.|ads\.)?tiktok\.com/", raw, re.I):
+        return {"platform": "tiktok", "sourceUrl": raw or None}
     return {"platform": "facebook", "sourceUrl": META_AD + str(entry["id"])}
 
 

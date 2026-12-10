@@ -30,6 +30,8 @@ def read(path, default=None):
     try:return json.loads(Path(path).read_text(encoding='utf-8-sig'))
     except (OSError,ValueError):return {} if default is None else default
 
+BOOT_VERSION=str(read(HERE/'app_version.json',{'version':'dev'}).get('version','dev'))
+
 def atomic(path, value):
     recovery.write_json(path,value)
 
@@ -271,9 +273,12 @@ def git(*args,timeout=35):
 def dirty_files():return git('status','--porcelain','--untracked-files=normal').splitlines()
 
 def version_info():
-    if user_repo.is_user_repo(HERE):return user_repo.info(HERE)   # bản cài: repo Git của người dùng (user_repo.py)
+    if user_repo.is_user_repo(HERE):
+        info=user_repo.info(HERE)   # bản cài: repo Git của người dùng (user_repo.py)
+        info['running_version']=BOOT_VERSION
+        return info
     manifest=read(HERE/'app_version.json',{'version':'dev','channel':'main'})
-    info={'version':manifest.get('version','dev'),'channel':manifest.get('channel','main'),'auto_update':bool(read(MACHINE).get('auto_update',True)),'git_available':False}
+    info={'version':manifest.get('version','dev'),'running_version':BOOT_VERSION,'channel':manifest.get('channel','main'),'auto_update':bool(read(MACHINE).get('auto_update',True)),'git_available':False}
     if (checkout_dir()/'.git').exists():   # an installed app never calls git: on a clean Mac that pops up "install developer tools"
         try:
             commit=git('rev-parse','HEAD');branch=git('branch','--show-current');remote=git('remote','get-url','origin')

@@ -7,6 +7,16 @@
 
   const PRESETS = [
     {
+      id: "editorial", label: "Editorial 2-Font ✨",
+      preview: "color:#fff;font-size:11px;text-shadow:0 2px 6px #000c",
+      patch: { font: "bold", size: 0.94, fg: "#ffffff", bg: "#ffffff", background: "transparent", bgOpacity: 0, plate: "editorial", stroke: "#0b0e17", strokeWidth: 0.025, edgeWidth: 0, shadow: 0.58, anim: "zoomBlur", animDur: 0.24, exit: "fade" },
+    },
+    {
+      id: "editorialGold", label: "Editorial Vàng ✨",
+      preview: "color:#ffe27a;font-family:Georgia,serif;font-style:italic;font-size:12px;text-shadow:0 2px 6px #000c",
+      patch: { font: "bold", size: 0.94, fg: "#ffffff", bg: "#ffe27a", background: "transparent", bgOpacity: 0, plate: "editorial", stroke: "#0b0e17", strokeWidth: 0.025, edgeWidth: 0, shadow: 0.62, anim: "slide", animDur: 0.26, exit: "fade" },
+    },
+    {
       id: "glassDark", label: "Kính mờ tối",
       preview: "background:rgba(12,16,26,.72);color:#fff;border-radius:7px;padding:3px 9px;font-weight:700;box-shadow:0 2px 6px #0008",
       patch: { font: "bold", size: 0.96, fg: "#ffffff", bg: "#0c101a", background: "solid", bgOpacity: 0.62, plate: "rounded", radiusPx: 18, padX: 28, padY: 16, stroke: "#000000", strokeWidth: 0.03, edgeWidth: 0, shadow: 0.45, anim: "slide", animDur: 0.22 },
@@ -59,8 +69,12 @@
   ];
 
   const ANIMS = [
-    ["slide", "Trượt lên"], ["pop", "Bật ra"], ["bounce", "Bật nảy"],
-    ["drop", "Thả xuống"], ["fade", "Hiện dần"], ["wipe", "Quét lộ"], ["none", "Đứng im"],
+    ["zoomBlur", "Phóng rõ nét ✨"], ["slide", "Trượt lên"], ["pop", "Bật ra"], ["bounce", "Bật nảy"],
+    ["drop", "Thả xuống"], ["slideLeft", "Trượt phải→trái"], ["slideRight", "Trượt trái→phải"],
+    ["fade", "Hiện dần"], ["wipe", "Quét lộ"], ["none", "Đứng im"],
+  ];
+  const EXITS = [
+    ["none", "Tắt ngay"], ["fade", "Mờ dần"], ["slideDown", "Trượt xuống"], ["popOut", "Thu nhỏ"], ["zoomOut", "Phóng mờ ra"],
   ];
 
   const FONTS = [
@@ -378,12 +392,15 @@
       b.onclick = () => { t.anim = id; commit("Hiệu ứng chữ: " + lbl); openText(sceneIdx, textIdx); };
       animPills.append(b);
     });
-    const exitLbl = document.createElement("label");
-    exitLbl.style.cssText = "display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer";
-    const exitCb = document.createElement("input");
-    exitCb.type = "checkbox"; exitCb.checked = t.exit === "fade";
-    exitCb.onchange = () => { t.exit = exitCb.checked ? "fade" : "none"; commit(); };
-    exitLbl.append(exitCb, "Mờ dần khi biến mất (Exit fade)");
+    const exitPills = el("div", "insp-pills");
+    EXITS.forEach(([id, lbl]) => {
+      const b = el("button", (t.exit || "none") === id ? "on" : "", lbl);
+      b.type = "button";
+      b.onclick = () => { t.exit = id; commit("Hiệu ứng ẩn: " + lbl); openText(sceneIdx, textIdx); };
+      exitPills.append(b);
+    });
+    const exitLbl = el("div", "insp-field");
+    exitLbl.append(el("span", "", "Hiệu ứng khi ẩn (Exit)"), exitPills);
 
     // Footer actions
     const btnApplyAll = el("button", "pri", "🌐 Áp kiểu cho cả video");

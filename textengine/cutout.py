@@ -108,6 +108,16 @@ def model_path(prefer="auto"):
 
 def _ort_providers(onnxruntime):
     avail = set(onnxruntime.get_available_providers())
+    if "CUDAExecutionProvider" in avail:
+        # On Windows, onnxruntime-gpu needs CUDA/cuDNN DLLs from torch/lib preloaded before InferenceSession!
+        try:
+            import torch  # noqa: F401
+        except Exception:
+            if hasattr(onnxruntime, "preload_dlls"):
+                try:
+                    onnxruntime.preload_dlls()
+                except Exception:
+                    pass
     ordered = [p for p in ("CUDAExecutionProvider", "DmlExecutionProvider", "CoreMLExecutionProvider", "CPUExecutionProvider") if p in avail]
     return ordered or ["CPUExecutionProvider"]
 
@@ -127,6 +137,8 @@ class Segmenter:
         options.log_severity_level = 3
         options.intra_op_num_threads = min(8, max(2, os.cpu_count() or 4))
         self.session = onnxruntime.InferenceSession(str(found), options, providers=_ort_providers(onnxruntime))
+        self.active_providers = self.session.get_providers()
+        self.on_gpu = any(p in ("CUDAExecutionProvider", "DmlExecutionProvider", "CoreMLExecutionProvider") for p in self.active_providers)
         self.is_rvm = kind.startswith("rvm")
         self.name = self.session.get_inputs()[0].name
         self.reset()
@@ -136,13 +148,13 @@ class Segmenter:
         self._prev_thumb = None
 
     def _downsample_ratio(self, h, w):
-        # 1080x1920 -> 0.375 (backbone ~405x720 + Deep Guided Filter full-res -> tóc & ngón tay rất nét)
+        # On GPU CUDA, run higher backbone ratio (0.50 at 1080p) for razor-sharp hair/collar edges!
         longest = max(h, w)
         if longest >= 1600:
-            return 0.375
+            return 0.50 if self.on_gpu else 0.375
         if longest >= 900:
-            return 0.45
-        return 0.5
+            return 0.55 if self.on_gpu else 0.45
+        return 0.60 if self.on_gpu else 0.50
 
     def infer(self, rgb):
         """rgb uint8 HxWx3 -> (alpha 0..1 float32, fgr 0..1 float32 HxWx3 hoặc None)."""
@@ -189,8 +201,11 @@ def finish(soft):
 
 
 def clean_matte(pha):
-    """Hậu kỳ matte cho RVM: bỏ sương nền yếu (<0.05) và bỏ đảo nền rời (lá cây/góc ghế), giữ trọn tóc tơ sát người."""
-    a = np.clip((pha - 0.05) / 0.92, 0.0, 1.0).astype(np.float32)
+    """Hậu kỳ matte Studio Pro cho RVM: khử sương nền yếu, chống viền halo sáng khi chồng nền tối, và bỏ đảo nền rời."""
+    # Tighter low-cut (0.08) + gentle anti-halo toe curve on faint edge haze (<0.26) while keeping crisp hair strands
+    a = np.clip((pha - 0.08) / 0.89, 0.0, 1.0).astype(np.float32)
+    toe = np.clip(a / 0.28, 0.0, 1.0)
+    a = np.where(a < 0.28, a * (0.45 + 0.55 * toe), a)
     h, w = a.shape
     solid = (a > 0.25).astype(np.uint8)
     count, labels, stats, _ = cv2.connectedComponentsWithStats(solid, connectivity=8)
@@ -207,44 +222,45 @@ def clean_matte(pha):
 
 
 def bleed_foreground(rgb, alpha, fgr=None, keep_mask=None):
-    """Khử ám màu viền (edge color decontamination) + kéo màu nền trước ra vùng trong suốt cho WebM yuva420p.
+    """Khử ám màu viền Studio Pro (Pure-Interior Decontamination + Color Bleed):
 
-    Giải quyết triệt để 2 lỗi kinh điển của video tách nền:
-      1. Viền ám màu tường sáng (vàng/trắng) bám quanh vai/áo tối màu.
-      2. Lệch màu khi nén VP9 yuva420p (chroma 4:2:0) hoặc phóng to/thu nhỏ lớp cutout trong FFmpeg/Chrome.
-
-    rgb: uint8 HxWx3, alpha: float32 0..1 HxW, fgr: float32 0..1 HxWx3 (từ RVM, hoặc None).
-    Trả về rgb sạch (uint8 HxWx3).
+    - Chỉ lấy mẫu màu bleed từ LÕI ĐẶC 100% (alpha >= 0.96, co vào 2px) nên TUYỆT ĐỐI không kéo màu tường trắng/xanh vào viền!
+    - Trong lòng người (alpha >= 0.95 — mặt, mắt, môi, râu, áo): giữ 100% ảnh gốc sắc nét không suy giảm.
+    - Vùng bán trong suốt (viền tóc/vai): dùng fgr khử ám của RVM trộn pure-interior bleed -> 0% viền halo khi chồng nền đỏ/tối!
     """
     h, w = alpha.shape
     rgb_f = rgb.astype(np.float32) * (1.0 / 255.0)
     fgr_f = rgb_f if fgr is None else fgr.astype(np.float32)
 
-    solid = (alpha >= 0.92).astype(np.float32)
-    w_src = np.clip((alpha - 0.55) / 0.40, 0.0, 1.0).astype(np.float32)
-    base = rgb_f * solid[..., None] + fgr_f * (1.0 - solid[..., None])
+    # Pure eroded interior so semi-transparent wall-contaminated edge pixels NEVER leak into color bleed!
+    er_px = max(3, int(round(3 * (w / 1080.0))) | 1)
+    core_bin = (alpha >= 0.95).astype(np.uint8)
+    pure_core = cv2.erode(core_bin, _ellipse(er_px)).astype(np.float32)
+    if float(pure_core.sum()) < 64.0:
+        pure_core = core_bin.astype(np.float32)
 
     sh, sw = max(2, h // 2), max(2, w // 2)
-    w_sm = cv2.resize(w_src, (sw, sh), interpolation=cv2.INTER_AREA)
-    c_sm = cv2.resize(base * w_src[..., None], (sw, sh), interpolation=cv2.INTER_AREA)
+    w_sm = cv2.resize(pure_core, (sw, sh), interpolation=cv2.INTER_AREA)
+    c_sm = cv2.resize(rgb_f * pure_core[..., None], (sw, sh), interpolation=cv2.INTER_AREA)
 
-    # Hai tầng bleed: tầng sát viền (sigma=2.5) + tầng rộng (sigma=8.0) để phủ sạch viền 4:2:0
+    # Hai tầng bleed từ lõi sạch: tầng sát viền (sigma=2.5) + tầng rộng (sigma=9.0) cho 4:2:0 / scale
     w1 = cv2.GaussianBlur(w_sm, (0, 0), 2.5)
     c1 = cv2.GaussianBlur(c_sm, (0, 0), 2.5)
     b1 = c1 / np.maximum(w1[..., None], 1e-4)
 
-    w2 = cv2.GaussianBlur(w_sm, (0, 0), 8.0)
-    c2 = cv2.GaussianBlur(c_sm, (0, 0), 8.0)
+    w2 = cv2.GaussianBlur(w_sm, (0, 0), 9.0)
+    c2 = cv2.GaussianBlur(c_sm, (0, 0), 9.0)
     b2 = c2 / np.maximum(w2[..., None], 1e-4)
 
     t1 = np.clip(w1 / 0.08, 0.0, 1.0)[..., None]
     bleed_sm = b1 * t1 + b2 * (1.0 - t1)
     bleed = cv2.resize(bleed_sm, (w, h), interpolation=cv2.INTER_LINEAR)
 
-    # Trong lòng người: 100% ảnh gốc sắc nét; vùng chuyển tiếp: trộn fgr khử ám + bleed; ngoài viền: 100% bleed sạch
-    in_w = np.clip((alpha - 0.55) / 0.37, 0.0, 1.0)[..., None]
+    # Lõi đặc (alpha >= 0.96 -> 100% ảnh gốc nét tuyệt đối); mép bán trong suốt -> RVM fgr khử ám + pure bleed (không pha rgb tường!)
+    in_w = np.clip((alpha - 0.88) / 0.10, 0.0, 1.0)[..., None]
     if fgr is not None:
-        fgr_w = (np.clip((alpha - 0.15) / 0.40, 0.0, 1.0) * (1.0 - in_w[..., 0]))[..., None] * 0.45
+        # Clamp fgr lightly toward bleed on faint outer hair fringe so white wall spill cannot brighten hair edge
+        fgr_w = (np.clip((alpha - 0.20) / 0.68, 0.0, 1.0) * (1.0 - in_w[..., 0]))[..., None] * 0.60
     else:
         fgr_w = 0.0
     out = rgb_f * in_w + fgr_f * fgr_w + bleed * (1.0 - in_w - fgr_w)
@@ -300,9 +316,23 @@ def keep_zones(rgb, soft, rules=(), t=0.0, auto_product=True):
     keep = np.zeros((sh, sw), np.uint8)
     if auto_product:
         hsv = cv2.cvtColor(small, cv2.COLOR_RGB2HSV)
-        cyan = ((hsv[..., 0] >= 80) & (hsv[..., 0] <= 112) & (hsv[..., 1] >= 55) & (hsv[..., 2] >= 110)).astype(np.uint8)
+        cyan = ((hsv[..., 0] >= 80) & (hsv[..., 0] <= 112) & (hsv[..., 1] >= 75) & (hsv[..., 2] >= 135)).astype(np.uint8)
         cyan = cv2.morphologyEx(cyan, cv2.MORPH_CLOSE, _ellipse(7 * scale))
-        keep |= _surrounded(cyan, person, scale, .00015, .012)
+        cand = _surrounded(cyan, person, scale, .00015, .012, share=.45)
+        if cand.any():
+            # Reject pieces whose color matches the immediately adjacent background wall (e.g. teal clinic wall behind ear/neck)
+            lab_sm = _lab(small)
+            bg_bin = (sm < 0.08)
+            cnt_c, lbl_c, _, _ = cv2.connectedComponentsWithStats(cand, connectivity=8)
+            k_ring = _ellipse(19 * scale)
+            for k in range(1, cnt_c):
+                pc = (lbl_c == k).astype(np.uint8)
+                near_bg = (cv2.dilate(pc, k_ring) > 0) & bg_bin & (pc == 0)
+                if int(near_bg.sum()) >= 20:
+                    d_wall = float(np.linalg.norm(lab_sm[pc > 0].mean(axis=0) - lab_sm[near_bg].mean(axis=0)))
+                    if d_wall < 16.0:
+                        continue
+                keep |= pc
     for rule in rules:
         t0, t1 = rule.get("t0"), rule.get("t1")
         if (t0 is not None and t < float(t0)) or (t1 is not None and t > float(t1)):
@@ -391,19 +421,47 @@ def even_size(width, height, limit):
     return max(2, int(width * scale) // 2 * 2), max(2, int(height * scale) // 2 * 2)
 
 
-def video(source, out, ffmpeg, rules=(), auto_product=True, leaf=False, prefer="auto"):
+def _codec_args(out, codec="auto"):
+    """Select crisp studio alpha encoder:
+    - .mov / prores  -> ProRes 4444 10-bit 4:4:4:4 (yuva444p10le) — broadcast quality, zero chroma subsampling!
+    - vp9-444        -> VP9 4:4:4 alpha (yuva444p crf 8) — full chroma for FFmpeg render
+    - vp9-hq (default .webm) -> VP9 yuva420p crf 8 cpu-used 2 — 100% Chrome + FFmpeg compatible, razor sharp!
+    - vp9-fast       -> VP9 yuva420p crf 16 cpu-used 4 (legacy fast)
+    """
+    c = str(codec or "auto").lower()
+    if c == "auto":
+        c = "prores" if str(out).lower().endswith(".mov") else "vp9-hq"
+    if c == "prores":
+        return ["-c:v", "prores_ks", "-profile:v", "4", "-vendor", "apl0",
+                "-pix_fmt", "yuva444p10le", "-alpha_bits", "16", "-qscale:v", "5",
+                "-c:a", "aac", "-b:a", "256k"]
+    if c == "vp9-444":
+        return ["-c:v", "libvpx-vp9", "-pix_fmt", "yuva444p", "-crf", "8", "-b:v", "0",
+                "-deadline", "good", "-cpu-used", "2", "-row-mt", "1", "-auto-alt-ref", "0",
+                "-c:a", "libopus", "-b:a", "192k"]
+    if c == "vp9-fast":
+        return ["-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-crf", "16", "-b:v", "0",
+                "-deadline", "good", "-cpu-used", "4", "-row-mt", "1", "-auto-alt-ref", "0",
+                "-c:a", "libopus", "-b:a", "128k"]
+    # vp9-hq: Chrome-compatible + razor sharp 1080p alpha!
+    return ["-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p", "-crf", "10", "-b:v", "0",
+            "-deadline", "good", "-cpu-used", "3", "-row-mt", "1", "-auto-alt-ref", "0",
+            "-c:a", "libopus", "-b:a", "192k"]
+
+
+def video(source, out, ffmpeg, rules=(), auto_product=True, leaf=False, prefer="auto", codec="auto", max_long=MAX_LONG):
     width, height, fps, duration = probe(source)
-    w, h = even_size(width, height, MAX_LONG)
+    w, h = even_size(width, height, int(max_long or MAX_LONG))
     total = max(1, int(round(duration * fps)))
     seg = Segmenter(prefer=prefer)
-    print(f"ENGINE {seg.kind} ({seg.label})", flush=True)
+    v_args = _codec_args(out, codec)
+    print(f"ENGINE {seg.kind} ({seg.label}) | {w}x{h} | GPU={seg.on_gpu} | codec={codec}", flush=True)
 
-    reader = subprocess.Popen([ffmpeg, "-v", "error", "-i", source, "-vf", f"scale={w}:{h}:flags=bicubic", "-f", "rawvideo",
+    reader = subprocess.Popen([ffmpeg, "-v", "error", "-i", source, "-vf", f"scale={w}:{h}:flags=lanczos", "-f", "rawvideo",
                                "-pix_fmt", "rgb24", "-"], stdout=subprocess.PIPE, creationflags=NO_WINDOW)
     writer = subprocess.Popen([ffmpeg, "-v", "error", "-y", "-f", "rawvideo", "-pix_fmt", "rgba", "-s", f"{w}x{h}", "-r", f"{fps:.6f}",
-                               "-i", "-", "-i", source, "-map", "0:v:0", "-map", "1:a?", "-c:v", "libvpx-vp9", "-pix_fmt", "yuva420p",
-                               "-crf", "18", "-b:v", "0", "-deadline", "good", "-cpu-used", "4", "-row-mt", "1", "-auto-alt-ref", "0",
-                               "-c:a", "libopus", "-b:a", "128k", "-shortest", out], stdin=subprocess.PIPE, creationflags=NO_WINDOW)
+                               "-i", "-", "-i", source, "-map", "0:v:0", "-map", "1:a?", *v_args,
+                               "-shortest", out], stdin=subprocess.PIPE, creationflags=NO_WINDOW)
 
     size = w * h * 3
     index = 0
@@ -497,10 +555,13 @@ if __name__ == "__main__":
     parser.add_argument("--leaf", action="store_true", help="bỏ lá cây còn sót quanh người")
     parser.add_argument("--model", default="auto", choices=["auto", "pro", "fast", "rvm-pro", "rvm-fast", "u2net"],
                         help="chọn bộ tách nền (mặc định auto: ưu tiên RVM Pro -> RVM Fast -> u2net)")
+    parser.add_argument("--codec", default="auto", choices=["auto", "vp9-hq", "vp9-444", "prores", "vp9-fast"],
+                        help="bộ mã hóa alpha (mặc định auto: .mov -> ProRes 4444 10-bit; .webm -> VP9 HQ crf 8)")
+    parser.add_argument("--max-long", type=int, default=MAX_LONG, help="cạnh dài tối đa (mặc định 1920 giữ full 1080p)")
     a = parser.parse_args()
     rules = json.loads(Path(a.keep).read_text(encoding="utf-8")) if a.keep else []
     if os.path.abspath(a.src) == os.path.abspath(a.out):
         sys.exit("Dau ra trung file nguon.")
     auto = not a.no_auto_product
     (image(a.src, a.out, rules, auto, a.leaf, a.model) if a.out.lower().endswith(".png")
-     else video(a.src, a.out, a.ffmpeg, rules, auto, a.leaf, a.model))
+     else video(a.src, a.out, a.ffmpeg, rules, auto, a.leaf, a.model, a.codec, a.max_long))

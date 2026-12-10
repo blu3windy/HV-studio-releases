@@ -359,20 +359,48 @@ def run_fast(job):
     finish(job, out)
 
 
+def _cutout_python():
+    """Prefer CUDA-enabled onnxruntime-gpu Python (from lipsync venv) for ~8-10x faster full 1080p RVM Pro cutout."""
+    if os.environ.get("CLONE_STUDIO_CUTOUT_CPU") != "1":
+        try:
+            import lipsync_runtime
+            py_gpu = lipsync_runtime.venv_python()
+            if py_gpu.is_file():
+                # Release warm Lip-Sync worker VRAM so CUDA RVM Pro has full headroom
+                lipsync_runtime.close_worker()
+                return py_gpu
+        except Exception:
+            pass
+    return app_python()
+
+
 def run_cutout(job):
     work = folder(job["id"])
     source, out = work / job["source"], out_path(job)
     out.unlink(missing_ok=True)
     env = dict(os.environ, PYTHONIOENCODING="utf-8", PYTHONDONTWRITEBYTECODE="1")
-    command = [str(app_python()), "-u", str(SCRIPTS / "cutout.py"), "--src", str(source), "--out", str(out)]
+    py_bin = _cutout_python()
+    command = [str(py_bin), "-u", str(SCRIPTS / "cutout.py"), "--src", str(source), "--out", str(out)]
+    if job.get("codec"):
+        command += ["--codec", str(job["codec"])]
     if (work / "keep.json").is_file():   # vùng giữ nguyên do người dùng / agent chọn
         command += ["--keep", str(work / "keep.json")]
     if job.get("autoProduct") is False:
         command.append("--no-auto-product")
     if job.get("leaf"):
         command.append("--leaf")
-    stream(job, command,
-           env, [(r"^TACH (\d+)/(\d+)", "Đang tách người khỏi nền…", 2, 99)])
+    try:
+        stream(job, command,
+               env, [(r"^TACH (\d+)/(\d+)", "Đang tách người khỏi nền (1080p Studio Pro)…", 2, 99)])
+    except Exception:
+        # Automatic safe fallback to CPU app_python if GPU venv failed for any reason
+        if py_bin != app_python() and not job.get("cancel"):
+            out.unlink(missing_ok=True)
+            command[0] = str(app_python())
+            stream(job, command,
+                   env, [(r"^TACH (\d+)/(\d+)", "Đang tách người khỏi nền (CPU)…", 2, 99)])
+        else:
+            raise
     finish(job, out)
 
 

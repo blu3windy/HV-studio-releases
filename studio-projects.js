@@ -22,6 +22,11 @@ pmStyle.textContent=
 ".pm-filters{display:flex;gap:5px;flex-wrap:wrap;margin:6px 0 4px}.pm-filters button{font-size:11.5px;padding:4px 10px;border-radius:999px}.pm-filters button.on{background:var(--acc);color:#fff;border-color:var(--acc)}"+
 ".pm-delete{color:var(--bad)}.pm-render-result{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:8px 14px;border-bottom:1px solid var(--line);background:var(--p2);font-size:12px}.pm-render-result[hidden]{display:none}"+
 ".pm-render-result span{flex:1;min-width:180px;overflow-wrap:anywhere}.pm-sort{display:flex;gap:8px;margin:8px 0;flex-wrap:wrap}.pm-sort input{flex:1;min-width:200px}"+
+".hvpkg-pills{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}.hvpkg-pill{font-size:11.5px;padding:4px 10px;border-radius:999px;background:var(--p3);border:1px solid var(--line);color:var(--fg)}"+
+".hvpkg-box{background:var(--p3);border:1px solid var(--line);border-radius:11px;padding:12px 14px;margin-top:10px}"+
+".hvpkg-note-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:8px 14px;border-bottom:1px solid color-mix(in srgb,var(--acc) 35%,var(--line));background:color-mix(in srgb,var(--acc) 10%,var(--p2));font-size:12.5px}.hvpkg-note-bar[hidden]{display:none}"+
+".hvpkg-drop{position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(10,12,20,.78);backdrop-filter:blur(6px);pointer-events:none;opacity:0;transition:opacity .14s}"+
+".hvpkg-drop.on{opacity:1;pointer-events:auto}.hvpkg-drop-card{padding:32px 42px;border-radius:18px;border:2px dashed var(--acc);background:var(--p);color:var(--fg);text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.45)}"+
 "@media(max-width:900px){.project-group+.project-group{border:0;padding-left:0}.pm-card-info{min-width:160px}}";
 document.head.append(pmStyle);
 function pmNode(tag,text){const node=document.createElement(tag);if(text!==undefined)node.textContent=text;return node}
@@ -40,7 +45,7 @@ async function pmRequest(route,body){
  return result;
 }
 const projectDialog=pmNode("dialog");projectDialog.id="projectManager";projectDialog.className="pm-dialog";
-projectDialog.innerHTML='<div class="pm-head"><h3>📂 Quản lý &amp; Mở dự án</h3><small style="color:var(--mut)">Phím tắt: Ctrl+O · Bấm đúp vào dự án để mở nhanh</small><button id="pmClose">Đóng</button></div><div class="row"><button id="pmProjectsTab" class="on">Dự án</button><button id="pmTrashTab">Thùng rác</button><button id="pmNewFromComp" class="pri">+ Tạo từ video đối thủ</button><button id="pmProjectFolder">Mở thư mục dự án</button><button id="pmFolderOutBtn" hidden>📂 Mở thư mục xuất</button></div><div class="pm-folders" id="pmFolders" aria-label="Thư mục dự án"></div><div class="pm-filters" id="pmFilters"><button type="button" class="on" data-f="all">Tất cả</button><button type="button" data-f="today">Hôm nay</button><button type="button" data-f="week">7 ngày qua</button><button type="button" data-f="rendered">Đã xuất video</button></div><div class="pm-sort"><input id="pmSearch" placeholder="Tìm theo tên dự án hoặc mã đối thủ… (Enter để mở kết quả đầu)" aria-label="Tìm dự án"><select id="pmSort" aria-label="Sắp xếp dự án"><option value="recent">Mở / sửa gần nhất</option><option value="name">Tên A → Z</option><option value="oldest">Cũ nhất trước</option></select><button id="pmRefresh">↻ Làm mới</button></div><div id="pmList" class="pm-list"></div><p id="pmMessage" role="status"></p><button id="pmUndo" hidden>Hoàn tác xóa</button>';
+projectDialog.innerHTML='<div class="pm-head"><h3>📂 Quản lý &amp; Mở dự án</h3><small style="color:var(--mut)">Phím tắt: Ctrl+O · Bấm đúp vào dự án để mở nhanh</small><button id="pmClose">Đóng</button></div><div class="row"><button id="pmProjectsTab" class="on">Dự án</button><button id="pmTrashTab">Thùng rác</button><button id="pmNewFromComp" class="pri">+ Tạo từ video đối thủ</button><button id="pmImportHvproj" title="Mở file nguồn .hvproj giữ đủ mọi layer (như .psd)">📂 Nhập file .hvproj</button><button id="pmProjectFolder">Mở thư mục dự án</button><button id="pmFolderOutBtn" hidden>📂 Mở thư mục xuất</button></div><div class="pm-folders" id="pmFolders" aria-label="Thư mục dự án"></div><div class="pm-filters" id="pmFilters"><button type="button" class="on" data-f="all">Tất cả</button><button type="button" data-f="today">Hôm nay</button><button type="button" data-f="week">7 ngày qua</button><button type="button" data-f="rendered">Đã xuất video</button></div><div class="pm-sort"><input id="pmSearch" placeholder="Tìm theo tên dự án hoặc mã đối thủ… (Enter để mở kết quả đầu)" aria-label="Tìm dự án"><select id="pmSort" aria-label="Sắp xếp dự án"><option value="recent">Mở / sửa gần nhất</option><option value="name">Tên A → Z</option><option value="oldest">Cũ nhất trước</option></select><button id="pmRefresh">↻ Làm mới</button></div><div id="pmList" class="pm-list"></div><p id="pmMessage" role="status"></p><button id="pmUndo" hidden>Hoàn tác xóa</button>';
 document.body.append(projectDialog);
 const filesDialog=pmNode("dialog");filesDialog.id="projectFiles";filesDialog.className="pm-dialog";
 filesDialog.innerHTML='<div class="pm-head"><h3 id="pmFilesTitle">Tệp đã xuất</h3><button id="pmFilesClose">Đóng</button></div><div class="row"><button id="pmCurrentFiles">Dự án đang mở</button><button id="pmAllFiles">Tất cả tệp đã xuất</button><button id="pmOutputFolder">Mở thư mục xuất video</button></div><div id="pmFilesList" class="pm-list" style="margin-top:12px"></div><p id="pmFilesMessage" role="status"></p>';
@@ -309,7 +314,10 @@ function drawProjectList(){
    };
    const cloneBtn=pmButton("📋 Nhân bản",()=>cloneManagedProject(item));
    cloneBtn.disabled=!item.valid;
-   card.append(info,fSel,open,cloneBtn,pmButton("Tệp ("+item.renderCount+")",()=>showProjectFiles(item.name)),
+   const pkgBtn=pmButton("📦 .hvproj",()=>openHvprojExportDialog(item.name));
+   pkgBtn.disabled=!item.valid;
+   pkgBtn.title="Xuất file nguồn .hvproj (giữ đủ layer như .psd để gửi máy khác sửa/đăng nhiều kênh)";
+   card.append(info,fSel,open,pkgBtn,cloneBtn,pmButton("Tệp ("+item.renderCount+")",()=>showProjectFiles(item.name)),
       pmButton("Xóa",()=>deleteManagedProject(item),"pm-delete"));
   }
   panel.append(card);
@@ -384,3 +392,201 @@ afterLoad=function(){
 // Tự tải danh sách có thời gian ngay cả khi chưa mở dự án nào
 setTimeout(()=>{api("/api/project-list").then(items=>{projectUi.items=items.filter(item=>item.product===curProduct());enrichProjectSelect(projectUi.items)}).catch(()=>{})},700);
 $("#btnLoad").onclick=()=>{const name=$("#selProj").value;if(name)openManagedProject(name).catch(error=>pmMessage(error.message))};
+
+/* =========================================================================
+   FILE NGUỒN .hvproj (như .psd Photoshop — giữ đủ 100% layer, mở được bằng
+   kéo thả hoặc bấm đúp trên Windows + kèm xuất nhanh bản No-BGM đa kênh)
+   ========================================================================= */
+const hvpkgNoteBar=pmNode("div");hvpkgNoteBar.id="hvprojNoteBar";hvpkgNoteBar.className="hvpkg-note-bar";hvpkgNoteBar.hidden=true;
+resultBar.after(hvpkgNoteBar);
+
+function renderHvprojNoteBar(){
+ const meta=P&&P._hvproj;
+ if(!meta||!meta.note){hvpkgNoteBar.hidden=true;hvpkgNoteBar.replaceChildren();return}
+ hvpkgNoteBar.replaceChildren();
+ const ico=pmNode("strong","📦 File nguồn .hvproj");
+ const txt=pmNode("span","Ghi chú từ người gửi: "+meta.note);txt.style.flex="1";
+ const dismiss=pmButton("Ẩn",()=>{hvpkgNoteBar.hidden=true});
+ hvpkgNoteBar.append(ico,txt,dismiss);
+ hvpkgNoteBar.hidden=false;
+}
+const _afterLoadWithPkg=afterLoad;
+afterLoad=function(){_afterLoadWithPkg();renderHvprojNoteBar()};
+
+const hvprojDialog=pmNode("dialog");hvprojDialog.id="hvprojExportDialog";hvprojDialog.className="pm-dialog";
+hvprojDialog.style.width="min(640px,94vw)";
+hvprojDialog.innerHTML=
+ '<div class="pm-head"><h3>📦 Xuất file nguồn (.hvproj) — giữ đủ layer</h3><button type="button" id="hvpkgClose">Đóng</button></div>'+
+ '<p style="margin:0 0 8px;color:var(--mut);font-size:12.5px">Giống file <b>.psd</b> của Photoshop: đóng gói toàn bộ clip gốc, lớp tách nền, chữ, thẻ Motion Graphic, keyframe, giọng đọc, nhạc nền &amp; SFX thành <b>1 file .hvproj duy nhất</b>. Người nhận chỉ cần <b>bấm đúp</b> hoặc <b>kéo thả vào HV Studio</b> là mở lên đủ mọi layer để sửa hook / đổi nhạc / đăng kênh khác.</p>'+
+ '<div id="hvpkgSummary" class="hvpkg-pills"></div>'+
+ '<div class="hvpkg-box">'+
+   '<label style="display:block;font-size:12px;color:var(--mut);margin-bottom:4px" for="hvpkgNote">Ghi chú cho người nhận (tùy chọn)</label>'+
+   '<textarea id="hvpkgNote" rows="2" placeholder="VD: Đã làm xong hook &amp; voice, chỉ cần đổi nhạc trend rồi đăng kênh 2…" style="width:100%;box-sizing:border-box;resize:vertical;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--p2);color:var(--fg);font:inherit"></textarea>'+
+   '<label style="display:flex;align-items:center;gap:7px;margin-top:8px;font-size:12.5px;cursor:pointer"><input type="checkbox" id="hvpkgComp"> Đính kèm cả video đối thủ mẫu (file sẽ nặng hơn một chút)</label>'+
+   '<div class="row" style="margin-top:12px;gap:8px;flex-wrap:wrap">'+
+     '<button type="button" id="hvpkgGo" class="pri">📦 Đóng gói &amp; Xuất file .hvproj</button>'+
+     '<button type="button" id="hvpkgOpenDir">📂 Mở thư mục chứa gói</button>'+
+   '</div>'+
+   '<div id="hvpkgOut" style="margin-top:10px;font-size:12.5px"></div>'+
+ '</div>'+
+ '<div class="hvpkg-box">'+
+   '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">'+
+     '<div><b>🔇 Xuất nhanh bản No-BGM (đa kênh TikTok / Reels)</b><div style="font-size:12px;color:var(--mut);margin-top:2px">Giữ 100% hình, chữ, giọng đọc &amp; SFX — chỉ tắt nhạc nền để ném lên kênh khác lồng nhạc trend.</div></div>'+
+     '<button type="button" id="hvpkgNoBgm" class="ok">🔇 Xuất 1080p No-BGM</button>'+
+   '</div>'+
+ '</div>'+
+ '<div class="row" style="margin-top:10px;justify-content:space-between;align-items:center;font-size:11.5px;color:var(--mut)">'+
+   '<span id="hvpkgAssocInfo"></span>'+
+   '<button type="button" id="hvpkgAssocBtn" hidden>🔗 Gắn bấm đúp mở .hvproj (Windows)</button>'+
+ '</div>';
+document.body.append(hvprojDialog);
+$("#hvpkgClose").onclick=()=>hvprojDialog.close();
+
+let hvpkgTargetName="";
+let hvpkgLastFile="";
+function _hvpkgPillsForProject(proj){
+ if(!proj||!Array.isArray(proj.slots))return [];
+ const slots=proj.slots;
+ const dur=Math.max(0,...slots.map(s=>Number(s.b)||0));
+ const layers=slots.reduce((a,s)=>a+(s.layers||[]).length,0);
+ const texts=slots.reduce((a,s)=>a+(s.texts||[]).length,0);
+ const graphics=slots.reduce((a,s)=>a+(s.graphics||[]).length,0);
+ const lines=(proj.lines||[]).filter(l=>(l.text||"").trim()).length;
+ const sfx=(proj.soundClips||[]).filter(c=>!c.muted).length;
+ const hasTalker=!!(proj.talker?.path)||slots.some(s=>s.talkerView?.clip?.path);
+ const hasMusic=!!(proj.music?.path)&&!proj.musicMuted;
+ const pills=[`🎬 ${slots.length} cảnh (${dur.toFixed(1)}s)`];
+ if(layers)pills.push(`🧩 ${layers} lớp overlay`);
+ if(hasTalker)pills.push("🗣 Tách nền người nói");
+ if(texts)pills.push(`🔤 ${texts} lớp chữ`);
+ if(graphics)pills.push(`✨ ${graphics} thẻ Graphic`);
+ if(lines)pills.push(`🎙 ${lines} dòng thoại`);
+ if(hasMusic)pills.push("🎵 Có nhạc nền");
+ if(sfx)pills.push(`🔊 ${sfx} SFX`);
+ return pills;
+}
+async function openHvprojExportDialog(nameOpt){
+ window.closeTopMenus?.();
+ const target=nameOpt||P?.name||$("#selProj")?.value||"";
+ if(!target){status("Chưa có dự án nào để xuất file nguồn (.hvproj).");return}
+ hvpkgTargetName=target;hvpkgLastFile="";
+ $("#hvpkgOut").replaceChildren();
+ $("#hvpkgNote").value="";
+ $("#hvpkgComp").checked=false;
+ $("#hvpkgNoBgm").disabled=!(P&&P.name===target);
+ $("#hvpkgNoBgm").title=P&&P.name===target?"Xuất ngay video 1080p đã tắt nhạc nền":"Mở dự án này lên timeline để xuất bản No-BGM";
+ const pillsEl=$("#hvpkgSummary");pillsEl.replaceChildren();
+ const projData=(P&&P.name===target)?P:await api("/api/project?name="+encodeURIComponent(target)).catch(()=>null);
+ const pills=[`📄 ${target}`,..._hvpkgPillsForProject(projData)];
+ pills.forEach(t=>pillsEl.append(Object.assign(pmNode("span",t),{className:"hvpkg-pill"})));
+ hvprojDialog.showModal();
+ fetch("/api/app/hvproj-assoc",{cache:"no-store"}).then(r=>r.json()).then(st=>{
+  const info=$("#hvpkgAssocInfo"),btn=$("#hvpkgAssocBtn");
+  if(!st.supported){info.textContent="Trên macOS: kéo thả file .hvproj thẳng vào cửa sổ HV Studio để mở.";btn.hidden=true;return}
+  if(st.registered){info.textContent="✔ Windows đã gắn mở file .hvproj bằng bấm đúp (double-click).";btn.hidden=true}
+  else{info.textContent="Chưa gắn bấm đúp mở file .hvproj trên Windows.";btn.hidden=false}
+ }).catch(()=>{});
+}
+$("#hvpkgAssocBtn").onclick=async()=>{
+ const btn=$("#hvpkgAssocBtn");btn.disabled=true;
+ try{
+  await pmRequest("/api/app/register-hvproj",{});
+  $("#hvpkgAssocInfo").textContent="✔ Đã gắn bấm đúp mở file .hvproj trên Windows!";
+  btn.hidden=true;
+ }catch(e){$("#hvpkgAssocInfo").textContent="Lỗi: "+e.message}
+ finally{btn.disabled=false}
+};
+$("#hvpkgGo").onclick=async()=>{
+ const btn=$("#hvpkgGo"),out=$("#hvpkgOut");
+ btn.disabled=true;
+ out.innerHTML='<span style="color:var(--mut)">⏳ Đang đóng gói toàn bộ layer &amp; media gốc vào file .hvproj…</span>';
+ try{
+  if(P&&P.name===hvpkgTargetName&&typeof save==="function")await save();
+  const payload={name:hvpkgTargetName,note:$("#hvpkgNote").value.trim(),includeComp:$("#hvpkgComp").checked};
+  const res=await pmRequest("/api/project/package/export",payload);
+  hvpkgLastFile=res.filename||"";
+  const mb=(Number(res.size||0)/1024/1024).toFixed(1);
+  const miss=Array.isArray(res.missing)&&res.missing.length?`<div style="color:#f59e0b;margin-top:4px">⚠ Thiếu ${res.missing.length} file nguồn không tìm thấy trên máy: ${res.missing.slice(0,3).join(", ")}</div>`:"";
+  out.innerHTML=`<div class="row" style="gap:8px;align-items:center;flex-wrap:wrap"><span style="color:var(--ok,#22c55e);font-weight:600">✔ Đã xuất ${res.filename} (${mb} MB · ${res.stats?.media_files||0} media)</span><a class="pri" style="padding:6px 12px;border-radius:8px;text-decoration:none" href="${res.url}" download="${res.filename}">⬇ Tải file .hvproj</a></div>${miss}`;
+  status(`✔ Đã xuất file nguồn ${res.filename} (${mb} MB)`);
+ }catch(e){out.innerHTML=`<span style="color:var(--bad)">Lỗi đóng gói: ${e.message}</span>`}
+ finally{btn.disabled=false}
+};
+$("#hvpkgOpenDir").onclick=()=>pmRequest("/api/project/package/open-folder",{filename:hvpkgLastFile}).catch(e=>status("Lỗi: "+e.message));
+$("#hvpkgNoBgm").onclick=()=>{
+ hvprojDialog.close();
+ if(typeof render==="function")render("final",false,{noBgm:true});
+};
+
+function uploadHvprojFile(file){
+ if(!file)return;
+ if(!/\.hvproj$/i.test(file.name||"")){status("Hãy chọn file có đuôi .hvproj (file nguồn HV Studio).");return}
+ status(`⏳ Đang nhập ${file.name}… 0%`);
+ return new Promise((resolve,reject)=>{
+  const xhr=new XMLHttpRequest();
+  xhr.open("POST","/api/project/package/import");
+  xhr.setRequestHeader("X-Filename",encodeURIComponent(file.name));
+  xhr.upload.onprogress=e=>{if(e.lengthComputable)status(`⏳ Đang nhập ${file.name}… ${Math.round(e.loaded/e.total*100)}%`)};
+  xhr.onerror=()=>reject(new Error("Mất kết nối khi nhập file .hvproj."));
+  xhr.onload=()=>{
+   let d={};try{d=JSON.parse(xhr.responseText)}catch{}
+   if(xhr.status>=300||d.error)return reject(new Error(d.error||"Không nhập được file .hvproj."));
+   resolve(d);
+  };
+  xhr.send(file);
+ }).then(async res=>{
+  if(res.product&&typeof applyProductOf==="function")applyProductOf({product:res.product});
+  await refreshProjectManager().catch(()=>{});
+  await openManagedProject(res.name);
+  status(`✔ Đã mở file nguồn .hvproj → “${res.name}” (đủ ${res.stats?.scenes||0} cảnh & toàn bộ layer)`);
+ }).catch(e=>status("Lỗi mở .hvproj: "+e.message));
+}
+function pickHvprojFile(){
+ window.closeTopMenus?.();
+ const inp=document.createElement("input");inp.type="file";inp.accept=".hvproj";
+ inp.onchange=()=>{if(inp.files?.[0])uploadHvprojFile(inp.files[0])};
+ inp.click();
+}
+
+const pkgExportBtn=pmButton("📦 Xuất file nguồn (.hvproj)",()=>openHvprojExportDialog());
+pkgExportBtn.id="btnExportHvproj";
+pkgExportBtn.title="Đóng gói dự án + mọi media & layer thành 1 file .hvproj (như .psd) hoặc xuất bản No-BGM đa kênh";
+const pkgImportBtn=pmButton("📂 Mở file nguồn (.hvproj)",pickHvprojFile);
+pkgImportBtn.id="btnImportHvproj";
+pkgImportBtn.title="Nhập file .hvproj nhận từ máy khác — giữ nguyên 100% mọi layer để sửa tiếp";
+if($("#psPackageSlot")){$("#psPackageSlot").append(pkgExportBtn,pkgImportBtn)}
+$("#pmImportHvproj")?.addEventListener("click",()=>{projectDialog.close();pickHvprojFile()});
+
+// Global Drag & Drop .hvproj anywhere on /pro
+const hvpkgDrop=pmNode("div");hvpkgDrop.className="hvpkg-drop";
+hvpkgDrop.innerHTML='<div class="hvpkg-drop-card"><div style="font-size:40px;margin-bottom:8px">📦</div><h3 style="margin:0 0 6px">Thả file nguồn .hvproj vào đây</h3><p style="margin:0;color:var(--mut);font-size:13px">HV Studio sẽ bung toàn bộ clip, tách nền, chữ, graphic, giọng đọc &amp; nhạc lên timeline.</p></div>';
+document.body.append(hvpkgDrop);
+let _hvDragDepth=0;
+function _isHvprojDrag(ev){
+ const dt=ev.dataTransfer;if(!dt)return false;
+ if(dt.files&&dt.files.length)return [...dt.files].some(f=>/\.hvproj$/i.test(f.name||""));
+ if(dt.items&&dt.items.length)return [...dt.items].some(i=>i.kind==="file");
+ return false;
+}
+window.addEventListener("dragenter",e=>{
+ if(!_isHvprojDrag(e))return;
+ // Chỉ hiện overlay khi kéo file từ máy (không che kéo thả clip nội bộ trong timeline)
+ if(!e.dataTransfer.types||![...e.dataTransfer.types].includes("Files"))return;
+ e.preventDefault();_hvDragDepth++;
+ const hasHv=[...(e.dataTransfer.items||[])].some(i=>i.type==="application/x-hv-studio-project"||!i.type);
+ if(hasHv)hvpkgDrop.classList.add("on");
+});
+window.addEventListener("dragover",e=>{
+ if(!hvpkgDrop.classList.contains("on"))return;
+ e.preventDefault();e.dataTransfer.dropEffect="copy";
+});
+window.addEventListener("dragleave",()=>{
+ if(_hvDragDepth>0)_hvDragDepth--;
+ if(_hvDragDepth<=0){_hvDragDepth=0;hvpkgDrop.classList.remove("on")}
+});
+window.addEventListener("drop",e=>{
+ _hvDragDepth=0;hvpkgDrop.classList.remove("on");
+ const files=[...(e.dataTransfer?.files||[])];
+ const pkg=files.find(f=>/\.hvproj$/i.test(f.name||""));
+ if(pkg){e.preventDefault();e.stopPropagation();uploadHvprojFile(pkg)}
+});

@@ -210,11 +210,15 @@ function paintLipsyncPanel() {
   // Thẻ 1: Lip-sync 1-click  |  Thẻ 2: Chatterbox 1-click (đồng bộ từ /api/voices)
   const inst = d.install || {};
   let lsAction = "";
-  if (d.ready) {
-    lsAction = `<div class="row"><span class="saved">✓ Đã cài &amp; sẵn sàng${d.warm ? " · 🔥 GPU đang giữ ấm (~50s/4s)" : ""}</span>${d.warm ? `<button type="button" class="btn sm" data-ls-act="unload">🧹 Nhả VRAM</button>` : ""}</div>`;
-  } else if (inst.state === "installing") {
+  const canUpgradeV16 = d.ready && !d.has_v16 && Number(d.hardware?.vram_mb || 0) >= 9500;
+  if (inst.state === "installing") {
     const pct = inst.percent || 4;
     lsAction = `<small>⏳ Đang cài ${pct}% · ${esc(inst.stage || "Đang tải…")}</small><div class="ls-pbar"><i style="width:${pct}%"></i></div>`;
+  } else if (d.ready) {
+    lsAction = `<div class="row"><span class="saved">✓ Đã cài (${esc(d.engine || "LatentSync")})${d.warm ? " · 🔥 GPU đang giữ ấm" : ""}</span>`
+      + (canUpgradeV16 ? `<button type="button" class="btn sm pri" data-ls-act="install-v16">⬆ Nâng cấp 1.6 HD (512×512)</button>` : "")
+      + (d.warm ? `<button type="button" class="btn sm" data-ls-act="unload">🧹 Nhả VRAM</button>` : "")
+      + `</div>`;
   } else {
     const blocked = c.level === "block";
     lsAction = `<div class="row"><button type="button" class="btn sm pri" data-ls-act="install-ls" ${blocked ? "disabled" : ""}>${inst.state === "error" ? "↻ Thử cài lại Lip-sync" : "⬇ Cài Lip-sync 1-click (~8.2 GB)"}</button></div>`
@@ -238,8 +242,8 @@ function paintLipsyncPanel() {
 
   $("#lsPacks").innerHTML = `
     <div class="ls-pack">
-      <b>👄 Bộ Lip-sync GPU (ByteDance LatentSync 1.5)</b>
-      <small>Khớp khẩu hình răng/môi sắc nét ~3.7 GB VRAM (cần NVIDIA CUDA ≥ 6–8 GB · tự nhả VRAM khi chạy Chatterbox).</small>
+      <b>👄 Bộ Lip-sync GPU (${esc(d.engine || "ByteDance LatentSync 1.6 HD")})</b>
+      <small>Khớp khẩu hình 512×512 HD + giữ 100% ảnh gốc 1080p/4K vùng mắt/mũi/tóc, phục hồi độ nét răng/râu/môi (tự nhả VRAM khi chạy Chatterbox hoặc Tách nền GPU).</small>
       ${lsAction}
     </div>
     <div class="ls-pack">
@@ -330,11 +334,11 @@ $("#lsPacks").onclick = async e => {
   const act = b.dataset.lsAct;
   b.disabled = true;
   try {
-    if (act === "install-ls") {
+    if (act === "install-ls" || act === "install-v16") {
       const c = st.lsStatus?.compat;
-      if (c?.level === "warn" && !confirm("⚠ Lưu ý cấu hình:\n\n" + c.warning + "\n\nBạn vẫn muốn cài Lip-sync 1-click?")) { b.disabled = false; return }
-      await api("/api/lipsync/install", {});
-      toast("Đã bắt đầu cài đặt Lip-sync 1-click (~8.2 GB). Quá trình mất vài phút tùy tốc độ mạng.", true);
+      if (act === "install-ls" && c?.level === "warn" && !confirm("⚠ Lưu ý cấu hình:\n\n" + c.warning + "\n\nBạn vẫn muốn cài Lip-sync 1-click?")) { b.disabled = false; return }
+      await api("/api/lipsync/install", { model: act === "install-v16" ? "1.6" : "auto" });
+      toast(act === "install-v16" ? "Đang tải trọng số LatentSync 1.6 (512×512 HD, ~5 GB)…" : "Đã bắt đầu cài đặt Lip-sync 1-click. Quá trình mất vài phút tùy tốc độ mạng.", true);
     } else if (act === "install-cb") {
       const pk = (st.voicesData?.packs || []).find(p => p.id === "pack:chatterbox");
       if (pk?.warning && !confirm("⚠ Lưu ý cấu hình:\n\n" + pk.warning + "\n\nBạn vẫn muốn cài Chatterbox 1-click?")) { b.disabled = false; return }
@@ -361,15 +365,19 @@ $("#lsRunBtn").onclick = async () => {
   const btn = $("#lsRunBtn");
   btn.disabled = true;
   try {
+    const qual = ($("#lsQuality")?.value || "studio");
+    const fps = Number($("#lsFps")?.value || 25);
     await api("/api/lipsync", {
       async: true,
       video,
       audio,
       start_sec: startRaw ? Number(startRaw) : null,
       duration_sec: durRaw ? Number(durRaw) : null,
-      steps: Number($("#lsSteps").value || 20),
+      model: "auto",
+      quality: qual,
       guidance: 1.5,
-      deepcache: true,
+      mouth_restore: true,
+      target_fps: fps,
     });
     toast("✓ Đã đưa vào hàng đợi Lip-sync GPU!", true);
     refreshLipsync();

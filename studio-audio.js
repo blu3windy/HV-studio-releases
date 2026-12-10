@@ -1,7 +1,8 @@
 "use strict";
-const soundState={catalog:[], selected:null, collapsed:new Set(), group:"starter", family:"", includeLegacy:false};
+const soundState={catalog:[], selected:null, collapsed:new Set(), group:"studio-pro", family:"", includeLegacy:false};
 const soundGroups=[
-  ["starter","Dễ chọn","Các tiếng ngắn để bắt đầu: camera flash, boom, bell, chữ, thông báo. Pack Mondal yêu cầu credit kênh khi đăng video."],
+  ["studio-pro","✨ Studio Pro","28 tiếng 48kHz Stereo Lossless (1.536 kbps) do Studio tối ưu sẵn: vuốt lụa Whip Pan, Swoosh Zoom In/Out, Pop CapCut, tiền về Cha-Ching, trừ tiền Bank Drop, cảnh báo đỏ, iMessage, công tắc gạt, màn trập DSLR và Bass ấm."],
+  ["starter","Dễ chọn","Các tiếng ngắn để bắt đầu: Studio Pro + camera flash, boom, bell, thông báo."],
   ["youtube","YouTube · Mondal Screen","File lấy từ ZIP tác giả chia sẻ ở video bạn gửi, chuyển sang MP3 để nghe trong Studio. Khi đăng video, ghi credit Mondal Screen."],
   ["hugo","Instagram · Hugo","8 tiếng trích trực tiếp từ clip Hugo. Đây là các đoạn trong bản demo, giữ thời lượng theo video."],
   ["foley","Camera / đồ vật","Camera flash, kính vỡ, gãy xương và tiếng vật thể. Đặt vào đúng lúc hành động xảy ra."],
@@ -74,8 +75,8 @@ document.head.append(audioStyle);
 const soundBox=document.createElement("section");
 soundBox.id="sfxLibraryPanel";
 soundBox.className="box";
-soundBox.innerHTML=`<div class="row"><b>Hiệu ứng âm thanh</b><label>Nhập âm thanh <input id="soundImport" type="file" accept=".wav,.mp3,.ogg,.m4a,.flac,.aac"></label></div>
-<label><input type="checkbox" id="soundLegacy"> Hiện cả kho cũ trên máy</label>
+soundBox.innerHTML=`<div class="row"><b>Hiệu ứng âm thanh</b><button type="button" id="autoSfxBtn" class="pri" title="Tự đặt tiếng Studio Pro đúng nhịp Camera Zoom, Thẻ Graphic và Chuyển cảnh">🔊 Tự gắn SFX khớp hiệu ứng</button><label>Nhập âm thanh <input id="soundImport" type="file" accept=".wav,.mp3,.ogg,.m4a,.flac,.aac"></label></div>
+<div class="row"><label><input type="checkbox" id="mixPolishToggle" checked> 🎚️ Trộn âm chuẩn phim (nhạc tự hạ dưới giọng, EQ sạch, chuẩn -14 LUFS)</label><label><input type="checkbox" id="soundLegacy"> Hiện kho cũ</label></div>
 <input id="soundSearch" placeholder="Tìm âm thanh hoặc nhóm…" aria-label="Tìm hiệu ứng âm thanh">
 <div id="soundGroups" role="group" aria-label="Nhóm hiệu ứng âm thanh"></div><label id="soundFamilyLabel" hidden>Loại tiếng <select id="soundFamily"></select></label><p id="soundGroupHint"></p><p id="soundStatus" role="status"></p><div id="soundLibrary"></div>
 <div id="soundEditor"></div><audio id="soundListen" controls hidden></audio>`;
@@ -102,6 +103,7 @@ function updateAudioSourceMode(){
  $("#useOriginalAudio").disabled=$("#useOriginalAudioQuick").disabled=originalAudioBusy;
  $("#enableStudioVoice").checked=P.voiceEnabled!==false;
  $("#enableStudioMusic").checked=!P.musicMuted;
+ if($("#mixPolishToggle"))$("#mixPolishToggle").checked=P.mix?.polish!==false;
  $("#editOriginalAudio").disabled=!clip;
  const download=$("#downloadOriginalAudio");
  download.hidden=!clip;
@@ -169,7 +171,7 @@ function showSounds(){
   const query=$("#soundSearch").value.toLowerCase().trim();
   const hasReferences=soundState.catalog.some(sound=>!!sound.pack);
   const available=soundState.catalog.filter(sound=>sound.kind!=="original-source"&&(soundState.includeLegacy||!!sound.pack||sound.category==="sounds"));
-  const matchesGroup=(sound,key)=>key==="all"||(key==="starter"?(sound.recommended===true || sound.pack==="instagram-hugo")
+  const matchesGroup=(sound,key)=>key==="all"||(key==="studio-pro"?sound.pack==="studio-pro":key==="starter"?(sound.recommended===true || sound.pack==="studio-pro" || sound.pack==="instagram-hugo")
     :key==="youtube"?sound.pack==="youtube-mondal":key==="hugo"?sound.pack==="instagram-hugo":soundGroup(sound)===key);
   const familyKey=sound=>sound.name.replace(/^(if_|ui_)/,"").replace(/_?\d+$/,"");
   const groupSounds=available.filter(sound=>matchesGroup(sound,soundState.group));
@@ -212,7 +214,7 @@ function showSounds(){
   for(const sound of list){
     const row=document.createElement("div");row.className="sound-row";
     const label=document.createElement("span");label.textContent=soundTitle(sound);
-    const original=document.createElement("small");original.textContent=sound.pack==="instagram-hugo"?"Trích từ clip Hugo":sound.pack==="youtube-mondal"?"Pack tác giả · Mondal Screen · "+(sound.duration||0)+"s":sound.name;
+    const original=document.createElement("small");original.textContent=sound.pack==="studio-pro"?"✨ Studio Pro · 48kHz Stereo":sound.pack==="instagram-hugo"?"Trích từ clip Hugo":sound.pack==="youtube-mondal"?"Pack tác giả · Mondal Screen · "+(sound.duration||0)+"s":sound.name;
     if(sound.sourceUrl){
       const source=document.createElement("a");source.textContent=" · Nguồn";
       source.href=sound.sourceUrl;source.target="_blank";source.rel="noopener";original.append(source);
@@ -238,6 +240,20 @@ function showSounds(){
 }
 $("#soundSearch").oninput=showSounds;
 $("#soundLegacy").onchange=e=>{soundState.includeLegacy=e.target.checked;soundState.family="";showSounds()};
+$("#mixPolishToggle").onchange=e=>{if(!P)return;P.mix=P.mix||{};P.mix.polish=e.target.checked;soundChanged();};
+$("#autoSfxBtn").onclick=async()=>{
+  if(!P)return;
+  $("#soundStatus").textContent="Đang đồng bộ SFX theo Zoom / Graphic / Chuyển cảnh…";
+  try{
+    const res=await api("/api/audio/auto-sfx",{project:P});
+    if(res.error)throw Error(res.error);
+    P.soundClips=res.soundClips||[];
+    P.audioLayersVersion=1;
+    P.mix=P.mix||{};P.mix.polish=true;
+    soundChanged();
+    $("#soundStatus").textContent=res.added?`Đã tự gắn ${res.added} tiếng Studio Pro đúng nhịp hiệu ứng!`:"Chưa có Camera Zoom / Graphic / Chuyển cảnh nào trong video để gắn SFX tự động.";
+  }catch(err){$("#soundStatus").textContent=err.message}
+};
 $("#soundFamily").onchange=e=>{soundState.family=e.target.value;showSounds()};
 $("#soundImport").onchange=async e=>{
   const file=e.target.files[0];if(!file)return;

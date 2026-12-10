@@ -1,4 +1,5 @@
-"""Keyframed layers ("EFFECT mode"): evaluate keyframes + draw every frame to an RGBA PNG sequence that ffmpeg overlays.
+"""Keyframed layers ("EFFECT mode"): evaluate keyframes + draw every frame with sub-pixel precision,
+drop shadows, and velocity-driven motion blur to an RGBA PNG sequence that ffmpeg overlays.
 Easing/interpolation mirror evalLayer() in index.html so the in-browser preview and the render agree."""
 import math
 import os
@@ -6,7 +7,9 @@ import os
 import cv2
 import numpy as np
 
+import motion_fx
 import shapes
+import smooth
 
 FXP = ("x", "y", "w", "ar", "radius", "cz", "cx", "cy", "opacity", "bw", "bo")
 
@@ -17,8 +20,15 @@ def _back(t):
     return 1 + c3 * (t - 1) ** 3 + c1 * (t - 1) ** 2
 
 
-EASE = {"linear": lambda t: t, "out": lambda t: 1 - (1 - t) ** 3, "in": lambda t: t ** 3,
-        "inout": lambda t: 4 * t ** 3 if t < .5 else 1 - (-2 * t + 2) ** 3 / 2, "back": _back}
+EASE = {
+    "linear": lambda t: t,
+    "out": lambda t: 1 - (1 - t) ** 3,
+    "in": lambda t: t ** 3,
+    "inout": lambda t: 4 * t ** 3 if t < .5 else 1 - (-2 * t + 2) ** 3 / 2,
+    "expo": lambda t: smooth.ease(t, "expo"),
+    "inout_expo": lambda t: smooth.ease(t, "inout_expo"),
+    "back": _back,
+}
 
 
 def base_state(L, sw, sh):
@@ -129,8 +139,24 @@ class _Src:
             self.pipe.wait()
 
 
+def _subpixel_crop_resize(src_frame, wpx, hpx, cz, cx_pct, cy_pct):
+    """Extract and resize crop window with float64 sub-pixel warpAffine (eliminates slow-zoom pixel jitter)."""
+    sh, sw = src_frame.shape[:2]
+    a = wpx / max(1.0, float(hpx))
+    cw0, ch0 = (sh * a, float(sh)) if sw / max(1.0, float(sh)) > a else (float(sw), sw / max(1e-6, a))
+    cz = max(1.0, float(cz))
+    cw, ch = max(2.0, cw0 / cz), max(2.0, ch0 / cz)
+    x0 = (sw - cw) * min(100.0, max(0.0, float(cx_pct))) / 100.0
+    y0 = (sh - ch) * min(100.0, max(0.0, float(cy_pct))) / 100.0
+    sx = wpx / cw
+    sy = hpx / ch
+    mat = np.array([[sx, 0.0, -x0 * sx], [0.0, sy, -y0 * sy]], dtype=np.float64)
+    flag = cv2.INTER_AREA if (sx < 0.85 or sy < 0.85) else cv2.INTER_CUBIC
+    return cv2.warpAffine(src_frame, mat, (wpx, hpx), flags=flag, borderMode=cv2.BORDER_REPLICATE)
+
+
 def render_frames(L, outdir, W, H, fps, t0, t1, sw=None, sh=None):
-    """Write f_00000.png … for slot-relative time t0..t1; returns number of frames."""
+    """Write f_00000.png … for slot-relative time t0..t1 with sub-pixel placement, shadows & motion blur."""
     lc = L.get("clip") or {}
     src = _Src(lc["path"], float(lc.get("in", 0)))
     base = base_state(L, src.w, src.h)
@@ -139,59 +165,90 @@ def render_frames(L, outdir, W, H, fps, t0, t1, sw=None, sh=None):
     os.makedirs(outdir, exist_ok=True)
     mcache = {}
     ring_col = shapes._rgb(L.get("bc", "#ffffff"))[::-1]   # BGR
-    for i in range(n):
+    sh_col = shapes._rgb(L.get("sc", "#000000"))[::-1]
+    sb = max(0.0, float(L.get("sb", 0)) * px)
+    sdx = float(L.get("sdx", 0)) * px
+    sdy = float(L.get("sdy", 0)) * px
+    sop = max(0.0, min(1.0, float(L.get("sop", 0))))
+    use_blur = bool(L.get("motionBlur", True))
+
+    states = [eval_layer(L, t0 + i / fps, base) for i in range(n)]
+    for i, st in enumerate(states):
         t = t0 + i / fps
-        st = eval_layer(L, t, base)
-        wpx = max(2, int(round(st["w"] / 100 * W)))
-        hpx = max(2, int(round(wpx * st["ar"])))
+        fw = max(2.0, st["w"] / 100.0 * W)
+        fh = max(2.0, fw * st["ar"])
+        wpx = max(2, int(math.ceil(fw)))
+        hpx = max(2, int(math.ceil(fh)))
         radius = round(min(50, max(0, st["radius"])), 1)
-        mask_shape = "rounded" if radius > 0 else "rect"
+        shape = L.get("shape") or ("rounded" if radius > 0 else "rect")
+        mask_shape = shape if shape in shapes.SQUARE or shape == "oval" else ("rounded" if radius > 0 else "rect")
         key = (wpx, hpx, mask_shape, radius)
         if key not in mcache:
-            if len(mcache) > 40:
+            if len(mcache) > 48:
                 mcache.clear()
             mcache[key] = shapes.shape_mask(mask_shape, wpx, hpx, radius)
-        mask = mcache[key].astype(np.float32) / 255
-        # crop window: biggest box of this aspect inside the source, divided by zoom, placed by focus point
-        a = wpx / hpx
-        cw0, ch0 = (src.h * a, src.h) if src.w / src.h > a else (src.w, src.w / a)
-        cz = max(1.0, st["cz"])
-        cw, ch = max(2, int(cw0 / cz)), max(2, int(ch0 / cz))
-        x0 = int((src.w - cw) * min(100, max(0, st["cx"])) / 100)
-        y0 = int((src.h - ch) * min(100, max(0, st["cy"])) / 100)
-        crop = src.frame(t - t0)[y0:y0 + ch, x0:x0 + cw]
-        frame = cv2.resize(crop, (wpx, hpx), interpolation=cv2.INTER_AREA if cw > wpx else cv2.INTER_LINEAR).astype(np.float32)
+        mask = mcache[key].astype(np.float32) / 255.0
+
+        raw_frame = src.frame(t - t0)
+        frame = _subpixel_crop_resize(raw_frame, wpx, hpx, st["cz"], st["cx"], st["cy"]).astype(np.float32)
         rgb = frame[..., :3]
-        op = min(1, max(0, st["opacity"]))
+        op = min(1.0, max(0.0, st["opacity"]))
         ca = mask * op
         if frame.shape[2] == 4:
-            ca *= frame[..., 3] / 255
+            ca *= frame[..., 3] / 255.0
+
         r = int(round(st["bw"] * px)) if st["bo"] > 0.01 else 0
-        pad = max(r, 0)
+        spad = int(math.ceil(sb * 2.2 + max(abs(sdx), abs(sdy)))) if sop > 0.01 else 0
+        pad = max(r, spad, 0)
         ph, pw = hpx + 2 * pad, wpx + 2 * pad
         patch = np.zeros((ph, pw, 4), np.float32)
-        if pad:
+
+        # Optional drop shadow under the layer
+        if sop > 0.01:
+            sh_m = np.zeros((ph, pw), np.float32)
+            sh_m[pad:pad + hpx, pad:pad + wpx] = mask
+            if abs(sdx) > 0.1 or abs(sdy) > 0.1:
+                m_shift = np.array([[1.0, 0.0, sdx], [0.0, 1.0, sdy]], dtype=np.float64)
+                sh_m = cv2.warpAffine(sh_m, m_shift, (pw, ph), flags=cv2.INTER_LINEAR, borderValue=0)
+            if sb > 0.5:
+                sh_m = cv2.GaussianBlur(sh_m, (0, 0), sb)
+            sa = np.clip(sh_m * sop * op, 0.0, 1.0)
+            patch[..., :3] = np.array(sh_col, np.float32)[None, None, :]
+            patch[..., 3] = sa
+
+        # Optional border ring over shadow
+        if r > 0:
             m8 = np.zeros((ph, pw), np.uint8)
             m8[pad:pad + hpx, pad:pad + wpx] = (mask * 255).astype(np.uint8)
-            dil = cv2.dilate(m8, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))).astype(np.float32) / 255
-            ring = np.clip(dil - m8.astype(np.float32) / 255, 0, 1) * st["bo"] * op
-            patch[..., :3] = np.array(ring_col, np.float32)[None, None, :]
-            patch[..., 3] = ring
-        # content over ring
+            dil = cv2.dilate(m8, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))).astype(np.float32) / 255.0
+            ring = np.clip(dil - m8.astype(np.float32) / 255.0, 0.0, 1.0) * st["bo"] * op
+            oa = ring + patch[..., 3] * (1.0 - ring)
+            patch[..., :3] = (np.array(ring_col, np.float32)[None, None, :] * ring[..., None] +
+                              patch[..., :3] * (patch[..., 3] * (1.0 - ring))[..., None]) / np.maximum(oa, 1e-6)[..., None]
+            patch[..., 3] = oa
+
+        # Content over shadow + ring
         inner = patch[pad:pad + hpx, pad:pad + wpx]
         ia = inner[..., 3]
-        oa = ca + ia * (1 - ca)
-        inner[..., :3] = (rgb * ca[..., None] + inner[..., :3] * (ia * (1 - ca))[..., None]) / np.maximum(oa, 1e-6)[..., None]
+        oa = ca + ia * (1.0 - ca)
+        inner[..., :3] = (rgb * ca[..., None] + inner[..., :3] * (ia * (1.0 - ca))[..., None]) / np.maximum(oa, 1e-6)[..., None]
         inner[..., 3] = oa
-        canvas = np.zeros((H, W, 4), np.uint8)
-        left = int(round(st["x"] / 100 * W - pw / 2))
-        top = int(round(st["y"] / 100 * H - ph / 2))
-        sx0, sy0 = max(0, -left), max(0, -top)
-        dx0, dy0 = max(0, left), max(0, top)
-        cw_, ch_ = min(pw - sx0, W - dx0), min(ph - sy0, H - dy0)
-        if cw_ > 0 and ch_ > 0:
-            pc = patch[sy0:sy0 + ch_, sx0:sx0 + cw_]
-            canvas[dy0:dy0 + ch_, dx0:dx0 + cw_] = np.dstack([np.clip(pc[..., :3], 0, 255), np.clip(pc[..., 3] * 255, 0, 255)]).astype(np.uint8)
+
+        patch_u8 = np.dstack([np.clip(patch[..., :3], 0, 255), np.clip(patch[..., 3] * 255.0, 0, 255)]).astype(np.uint8)
+
+        # Sub-pixel placement + velocity-driven directional motion blur!
+        cx_dst = st["x"] / 100.0 * W
+        cy_dst = st["y"] / 100.0 * H
+        vx = vy = 0.0
+        if use_blur and n > 1:
+            if i < n - 1:
+                vx = (states[i + 1]["x"] - st["x"]) / 100.0 * W
+                vy = (states[i + 1]["y"] - st["y"]) / 100.0 * H
+            else:
+                vx = (st["x"] - states[i - 1]["x"]) / 100.0 * W
+                vy = (st["y"] - states[i - 1]["y"]) / 100.0 * H
+        sub_scale = fw / max(1.0, float(wpx))
+        canvas = motion_fx.warp_rgba_subpixel(patch_u8, W, H, cx_dst, cy_dst, scale=sub_scale, alpha=1.0, vx=vx, vy=vy)
         cv2.imwrite(os.path.join(outdir, f"f_{i:05d}.png"), canvas, [cv2.IMWRITE_PNG_COMPRESSION, 1])
     src.close()
     return n

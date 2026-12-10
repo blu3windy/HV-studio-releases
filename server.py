@@ -6,6 +6,7 @@ import copy
 import faulthandler
 import hashlib
 import html
+import io
 import json
 import math
 import mimetypes
@@ -23,16 +24,23 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 import cv2
+import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 import agent_api
 import ai_prompts
 import web_access
 import ai_scene
+import cover_kit
 import cut_effects
+import graphics_kit
 import layer_anim
+import loupe_fx
+import motion_fx
+import sfx_studio
 import shapes
 import smooth
+import src_blacklist
 import face_guard
 import text_check
 import text_styles
@@ -43,7 +51,10 @@ import voice_library
 import voice_rhythm
 import muse_browser
 import lipsync_runtime
+import blender_stage
+import creative_bank
 import license_guard
+import project_package
 try:
     import ads_monitor
 except ImportError:
@@ -187,12 +198,86 @@ FONTS["segoe"] = [_WIN + "segoeuib.ttf", *FONTS["bold"]]
 FONTS["calibri"] = [_WIN + "calibrib.ttf", *FONTS["bold"]]
 FONTS["serif"] = [_WIN + "georgiab.ttf", _MAC + "Georgia Bold.ttf", *FONTS["bold"]]   # chữ có chân: tiêu đề nhìn như người viết
 FONTS["times"] = [_WIN + "timesbd.ttf", _MAC + "Times New Roman Bold.ttf", *FONTS["serif"]]
+FONTS["serifItalic"] = [_WIN + "georgiai.ttf", _WIN + "georgiaz.ttf", _MAC + "Georgia Italic.ttf", _MAC + "Georgia Bold Italic.ttf", *FONTS["serif"]]
+FONTS["timesItalic"] = [_WIN + "timesi.ttf", _WIN + "timesbi.ttf", _MAC + "Times New Roman Italic.ttf", _MAC + "Times New Roman Bold Italic.ttf", *FONTS["times"]]
+FONTS["sansLight"] = [_WIN + "segoeui.ttf", _WIN + "arial.ttf", "/System/Library/Fonts/HelveticaNeue.ttc", _MAC + "Arial.ttf", *FONTS["bold"]]
+FONTS["symbol"] = [_WIN + "seguisym.ttf", "/System/Library/Fonts/Apple Symbols.ttf", "/System/Library/Fonts/Supplemental/Arial Unicode.ttf", *FONTS["bold"]]
+
+_SYMBOL_CHARS = set("★☆✓✔✕✖✗→←↑↓➜➤✦✧❖◆◇●○▪▫⚠")
+
+
+def _draw_vector_star_glyph(draw, cx, cy, r_outer, fill, stroke_width=0, stroke_fill=None):
+    """Draw a razor-sharp 5-point star polygon (eliminates tofu squares □□□□□ for ★ in Arial/Impact/Georgia)."""
+    r_inner = r_outer * 0.44
+    pts = []
+    for i in range(10):
+        ang = -math.pi / 2 + i * math.pi / 5
+        r = r_outer if i % 2 == 0 else r_inner
+        pts.append((cx + r * math.cos(ang), cy + r * math.sin(ang)))
+    if stroke_width and stroke_fill:
+        r_out2 = r_outer + stroke_width * 0.85
+        r_in2 = r_inner + stroke_width * 0.45
+        pts2 = []
+        for i in range(10):
+            ang = -math.pi / 2 + i * math.pi / 5
+            r = r_out2 if i % 2 == 0 else r_in2
+            pts2.append((cx + r * math.cos(ang), cy + r * math.sin(ang)))
+        draw.polygon(pts2, fill=stroke_fill)
+    draw.polygon(pts, fill=fill)
+
+
+def _draw_text_safe(draw, pos, text, f, fs, fill, stroke_width=0, stroke_fill=None):
+    """Draw a text line replacing missing-glyph symbols (★ ✓ ✕ → …) with vector stars or Segoe/Apple Symbols."""
+    if not any(ch in _SYMBOL_CHARS for ch in text):
+        draw.text(pos, text, font=f, fill=fill, stroke_width=stroke_width, stroke_fill=stroke_fill)
+        return
+    f_sym = font("symbol", fs)
+    cx, cy = float(pos[0]), float(pos[1])
+    buf = ""
+    def _flush():
+        nonlocal cx, buf
+        if buf:
+            draw.text((cx, cy), buf, font=f, fill=fill, stroke_width=stroke_width, stroke_fill=stroke_fill)
+            cx += draw.textlength(buf, font=f)
+            buf = ""
+    for ch in text:
+        if ch in _SYMBOL_CHARS:
+            _flush()
+            if ch in ("★", "☆"):
+                r = fs * 0.42
+                col = fill if ch == "★" else (210, 215, 225, 160)
+                _draw_vector_star_glyph(draw, cx + r * 1.05, cy + fs * 0.56, r, col, stroke_width, stroke_fill)
+                cx += r * 2.25
+            else:
+                draw.text((cx, cy), ch, font=f_sym, fill=fill, stroke_width=stroke_width, stroke_fill=stroke_fill)
+                cx += draw.textlength(ch, font=f_sym)
+        else:
+            buf += ch
+    _flush()
+
+
+def _text_width_safe(draw, text, f, fs):
+    if not any(ch in _SYMBOL_CHARS for ch in text):
+        return draw.textlength(text, font=f)
+    f_sym = font("symbol", fs)
+    total = 0.0
+    for ch in text:
+        if ch in ("★", "☆"):
+            total += fs * 0.42 * 2.25
+        elif ch in _SYMBOL_CHARS:
+            total += draw.textlength(ch, font=f_sym)
+        else:
+            total += draw.textlength(ch, font=f)
+    return total
 
 
 def font_for(kind, text):
     """Georgia không có chữ tiếng Việt (ô vuông): chữ có dấu Việt thì dùng Times New Roman, cùng kiểu có chân."""
-    if kind == "serif" and any(0x1E00 <= ord(c) <= 0x1EFF or ord(c) in (0x110, 0x111, 0x1A0, 0x1A1, 0x1AF, 0x1B0) for c in str(text)):
+    has_vi = any(0x1E00 <= ord(c) <= 0x1EFF or ord(c) in (0x110, 0x111, 0x1A0, 0x1A1, 0x1AF, 0x1B0) for c in str(text))
+    if has_vi and kind == "serif":
         return "times"
+    if has_vi and kind == "serifItalic":
+        return "timesItalic"
     return kind
 
 
@@ -204,6 +289,7 @@ def font(kind, size):
 
 
 def wrap(draw, text, f, maxw):
+    """Balanced word-wrap with anti-widow protection (prevents single short orphan words like 'E' on the last line)."""
     words, lines, cur = text.split(), [], ""
     for w in words:
         t = (cur + " " + w).strip()
@@ -214,6 +300,22 @@ def wrap(draw, text, f, maxw):
             cur = w
     if cur:
         lines.append(cur)
+    # Anti-widow rebalance: pull 1 word down if last line is a lone short orphan, and trim dangling separator at line break
+    _SEPS = ("·", "-", "•", "/", "|")
+    if len(lines) >= 2:
+        last_w = lines[-1].split()
+        prev_w = lines[-2].split()
+        if len(last_w) == 1 and len(prev_w) >= 3 and (len(last_w[0]) <= 5 or len(prev_w) >= 4):
+            drop_sep = len(prev_w) >= 4 and prev_w[-2] in _SEPS
+            cand_last = " ".join(prev_w[-1:] + last_w)
+            cand_prev = " ".join(prev_w[:-2] if drop_sep else prev_w[:-1])
+            if cand_prev and draw.textlength(cand_last, font=f) <= maxw * 1.04:
+                lines[-2] = cand_prev
+                lines[-1] = cand_last
+        # Also trim a dangling bullet/separator left alone at the end of line -2
+        prev_w2 = lines[-2].split()
+        if len(prev_w2) >= 2 and prev_w2[-1] in _SEPS:
+            lines[-2] = " ".join(prev_w2[:-1])
     return lines
 
 
@@ -303,11 +405,118 @@ def _figma_tokens_lines(d, text, f, limit_w):
     return lines or [[]]
 
 
+def _draw_editorial_overlay(text, W, H, path, fs, x, y, pos, fg, bg, design):
+    """Editorial 2-font overlay (Kienobi / Magazine style): clean sans for normal words + 1.58x Italic Serif for [keywords]."""
+    raw = _figma_auto_bracket(text)
+    clean = raw.replace("[", "").replace("]", "")
+    f_reg = font(font_for("sansLight", clean), max(12, int(round(fs * 0.72))))
+    f_emp = font(font_for("serifItalic", clean), max(16, int(round(fs * 1.38))))
+    sc = W / 1080.0
+    maxw = int(W * max(.35, min(.92, (design.get("maxWidth") or 86) / 100)))
+    im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(im)
+
+    # Parse into lines of (word, is_emphasis, font, width)
+    all_lines = []
+    space_reg = d.textlength(" ", font=f_reg) * 1.15
+    for para in raw.split("\n"):
+        toks = []
+        for seg in re.split(r"(\[[^\]]+\])", para):
+            if not seg:
+                continue
+            emp = seg.startswith("[") and seg.endswith("]")
+            body = seg[1:-1].strip() if emp else seg
+            for w in body.split():
+                ff = f_emp if emp else f_reg
+                toks.append((w, emp, ff, d.textlength(w, font=ff)))
+        if not toks:
+            all_lines.append([])
+            continue
+        cur, cur_w = [], 0.0
+        for tok in toks:
+            add_w = tok[3] + (space_reg if cur else 0.0)
+            if cur and cur_w + add_w > maxw:
+                all_lines.append(cur)
+                cur, cur_w = [tok], tok[3]
+            else:
+                cur.append(tok)
+                cur_w += add_w
+        if cur:
+            all_lines.append(cur)
+
+    all_lines = [row for row in all_lines if row] or [[(clean or " ", False, f_reg, d.textlength(clean or " ", font=f_reg))]]
+    fg_reg = _rgb(fg)[:3] if fg else (255, 255, 255)
+    # Optional warm accent color on emphasis words (e.g., editorialGold passes bg="#ffe27a")
+    fg_emp = _rgb(bg)[:3] if (bg and str(bg).lower() not in ("#ffffff", "#fff", "auto")) else fg_reg
+    stroke_px = max(0, round(fs * float(design.get("strokeWidth") or 0.025)))
+    stroke_c = _rgb(design.get("stroke") or "#0b0e17")[:3]
+    shadow_op = max(0.0, min(1.0, float(design.get("shadow") if design.get("shadow") is not None else 0.58)))
+
+    row_metrics = []
+    for row in all_lines:
+        row_w = sum(t[3] for t in row) + space_reg * max(0, len(row) - 1)
+        has_emp = any(t[1] for t in row)
+        row_h = int(round((fs * 1.32) if has_emp else (fs * 0.88)))
+        row_metrics.append((row, row_w, row_h, has_emp))
+
+    total_h = sum(m[2] for m in row_metrics)
+    max_rw = max(m[1] for m in row_metrics)
+    cx_blk = int(W * float(x) / 100) if x not in (None, "") else (W // 2)
+    cx_blk = max(int(max_rw / 2 + 12), min(W - int(max_rw / 2 + 12), cx_blk))
+    if y not in (None, ""):
+        y0 = int(H * float(y) / 100)
+    else:
+        y0 = {"top": int(H * 0.14), "mid": int(H * 0.40), "bottom": int(H * 0.68), "low": int(H * 0.78)}.get(pos, int(H * 0.28))
+    y0 = max(12, min(H - total_h - 12, y0))
+
+    sh_im = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    sh_d = ImageDraw.Draw(sh_im)
+    sh_off = max(2, round(fs * 0.055))
+    sh_col = (0, 0, 0, int(round(shadow_op * 235)))
+
+    cur_y = y0
+    placements = []
+    asc_reg, _ = f_reg.getmetrics()
+    asc_emp, _ = f_emp.getmetrics()
+    for row, row_w, row_h, has_emp in row_metrics:
+        base_asc = asc_emp if has_emp else asc_reg
+        cur_x = cx_blk - row_w / 2.0
+        for idx_w, (word, emp, ff, ww) in enumerate(row):
+            asc = asc_emp if emp else asc_reg
+            ty = cur_y + (base_asc - asc)
+            placements.append((cur_x, ty, word, emp, ff))
+            if shadow_op > 0:
+                sh_d.text((cur_x + sh_off, ty + sh_off), word, font=ff, fill=sh_col,
+                          stroke_width=stroke_px, stroke_fill=sh_col)
+            cur_x += ww + (space_reg if idx_w + 1 < len(row) else 0.0)
+        cur_y += row_h
+
+    if shadow_op > 0:
+        sh_im = sh_im.filter(ImageFilter.GaussianBlur(radius=max(3, round(fs * 0.11))))
+        im = Image.alpha_composite(im, sh_im)
+        d = ImageDraw.Draw(im)
+
+    for px_x, px_y, word, emp, ff in placements:
+        col = (*fg_emp, 255) if emp else (*fg_reg, 240)
+        d.text((px_x, px_y), word, font=ff, fill=col,
+               stroke_width=stroke_px, stroke_fill=(*stroke_c, 220) if stroke_px else None)
+
+    bb = im.getbbox() or (0, 0, 2, 2)
+    im.crop(bb).save(path)
+    return (bb[0] + bb[2]) / 2, (bb[1] + bb[3]) / 2
+
+
 def make_overlay(text, style, pos, W, H, path, size=1.0, y=None, fg=None, bg=None, x=None, background="auto", design=None, plate_path=None):
     """Draw text block, crop to its bbox, save PNG. Returns (cx, cy) block centre in the WxH frame."""
     st = STYLES.get(style) or STYLES["chip-white"]
     design = design or {}
     plate = design.get("plate")
+    if plate == "editorial":
+        sc = W / 1080.0
+        fs = max(14, int(H * st["size"] * float(size or 1)))
+        if design.get("fontPx"):
+            fs = max(12, int(round(float(design["fontPx"]) * sc)))
+        return _draw_editorial_overlay(text, W, H, path, fs, x, y, pos, fg, bg, design)
     bgc = _rgb(bg, 245) if bg else st["bg"]
     outline = st["outline"]
     if background == "transparent" or plate == "figma":
@@ -347,7 +556,7 @@ def make_overlay(text, style, pos, W, H, path, size=1.0, y=None, fg=None, bg=Non
         for part in text.split("\n"):
             lines += wrap(d, part, f, maxw - 2 * padx) or [""]
     lh = int(fs * float(design.get("lh") or 1.2))
-    tw = max(int(d.textlength(l, font=f)) for l in lines)
+    tw = max(int(_text_width_safe(d, l, f, fs)) for l in lines)
     bw = max(tw + 2 * padx, min(W, round(W * (design.get("minWidth") or 0) / 100)))
     if design.get("boxW"):
         bw = max(tw + 2 * padx, int(round(float(design["boxW"]) * sc)))
@@ -401,16 +610,16 @@ def make_overlay(text, style, pos, W, H, path, size=1.0, y=None, fg=None, bg=Non
         sh_col = (0, 0, 0, int(round(shadow_op * 235)))
         sh_sw = (stroke_px + edge_px) if has_custom_edge else (max(1, fs // 15) if not bgc else 0)
         for i, l in enumerate(lines):
-            lw = d.textlength(l, font=f)
+            lw = _text_width_safe(d, l, f, fs)
             tx, ty = x0 + (bw - lw) / 2, y0 + pady + i * lh
             if design.get("align") == "left":
                 tx = x0 + padx
-            sh_d.text((tx + sh_off, ty + sh_off), l, font=f, fill=sh_col, stroke_width=sh_sw, stroke_fill=sh_col)
+            _draw_text_safe(sh_d, (tx + sh_off, ty + sh_off), l, f, fs, fill=sh_col, stroke_width=sh_sw, stroke_fill=sh_col)
         sh_im = sh_im.filter(ImageFilter.GaussianBlur(radius=max(2, round(fs * 0.085))))
         im = Image.alpha_composite(im, sh_im)
         d = ImageDraw.Draw(im)
     for i, l in enumerate(lines):
-        lw = d.textlength(l, font=f)
+        lw = _text_width_safe(d, l, f, fs)
         tx, ty = x0 + (bw - lw) / 2, y0 + pady + i * lh
         if design.get("align") == "left":
             tx = x0 + padx
@@ -441,15 +650,15 @@ def make_overlay(text, style, pos, W, H, path, size=1.0, y=None, fg=None, bg=Non
             for word, g, sx0, _sx1 in placed:
                 fill_c = (255, 255, 255, 255) if g > 0 else (196, 206, 226, 178)
                 strk_c = (*stroke[:3], 235 if g > 0 else 185)
-                d.text((sx0, ty), word, font=f, fill=fill_c, stroke_width=max(2, stroke_px), stroke_fill=strk_c)
+                _draw_text_safe(d, (sx0, ty), word, f, fs, fill=fill_c, stroke_width=max(2, stroke_px), stroke_fill=strk_c)
         elif has_custom_edge:
             if edge_px:
-                d.text((tx, ty), l, font=f, fill=fgc, stroke_width=stroke_px + edge_px, stroke_fill=edge)
-            d.text((tx, ty), l, font=f, fill=fgc, stroke_width=stroke_px, stroke_fill=stroke)
+                _draw_text_safe(d, (tx, ty), l, f, fs, fill=fgc, stroke_width=stroke_px + edge_px, stroke_fill=edge)
+            _draw_text_safe(d, (tx, ty), l, f, fs, fill=fgc, stroke_width=stroke_px, stroke_fill=stroke)
         elif not bgc and outline:
-            d.text((tx, ty), l, font=f, fill=fgc, stroke_width=max(1, fs // 15) if background == "transparent" else max(3, fs // 9), stroke_fill=outline)
+            _draw_text_safe(d, (tx, ty), l, f, fs, fill=fgc, stroke_width=max(1, fs // 15) if background == "transparent" else max(3, fs // 9), stroke_fill=outline)
         else:
-            d.text((tx, ty), l, font=f, fill=fgc)
+            _draw_text_safe(d, (tx, ty), l, f, fs, fill=fgc)
     bb = (Image.alpha_composite(plate_image, im) if plate_image else im).getbbox() or (0, 0, 2, 2)
     if plate_image:
         plate_image.crop(bb).save(plate_path)
@@ -585,11 +794,16 @@ def alpha_decoder(path):
     return _alpha[path]
 
 
-def render_segment(slot, idx, W, H, quality, bdir, limit=None, fps=30):   # limit: stop encoding early (single-frame preview) while timings still use the full slot length
+def render_segment(slot, idx, W, H, quality, bdir, limit=None, fps=30, head_pad_frames=0, tail_pad_frames=0):   # limit: stop encoding early (single-frame preview) while timings still use the full slot length
     a, b = float(slot["a"]), float(slot["b"])
     dur = max(0.2, b - a)
-    frames = max(1, round((a + dur) * fps) - round(a * fps))   # tính trên trục chung để các cảnh cộng lại không lệch tiếng
-    pad = dur + .3   # nguồn dư một chút, số khung đầu ra chốt bằng -frames:v
+    base_frames = max(1, round((a + dur) * fps) - round(a * fps))   # tính trên trục chung để các cảnh cộng lại không lệch tiếng
+    head_pad_frames = max(0, int(head_pad_frames or 0))
+    tail_pad_frames = max(0, int(tail_pad_frames or 0))
+    frames = base_frames + head_pad_frames + tail_pad_frames
+    head_sec = head_pad_frames / max(1, fps)
+    total_dur = frames / max(1, fps)
+    pad = total_dur + .35   # nguồn dư một chút, số khung đầu ra chốt bằng -frames:v
     clip = slot.get("clip") or {}
     fx = set(slot.get("fx") or [])
     out = os.path.join(bdir, f"seg_{idx:02d}.mp4")
@@ -609,29 +823,43 @@ def render_segment(slot, idx, W, H, quality, bdir, limit=None, fps=30):   # limi
             ratio = 1.0
             if abs(speed - 1) <= .01:
                 ratio = smooth.retime_ratio(smooth.source_fps(p), fps, locked=bool(clip.get("audio")))
-            inp = ["-stream_loop", "-1", "-ss", f"{float(clip.get('in', 0)):.3f}", "-t", f"{pad*speed/ratio:.3f}", "-i", p]
+            ss_in = max(0.0, float(clip.get("in", 0)) - head_sec * speed / ratio)
+            inp = ["-stream_loop", "-1", "-ss", f"{ss_in:.3f}", "-t", f"{pad*speed/ratio:.3f}", "-i", p]
             chain = [cover, f"setpts=(PTS-STARTPTS)*{ratio/speed:.8f}", f"fps={fps}"]
     else:
         inp = ["-f", "lavfi", "-t", f"{pad:.3f}", "-i", f"color=c=0x202020:s={W}x{H}:r={fps}"]
         chain = []
-    count = frames if limit is None else min(frames, int(limit * fps) + 2)
-    # --- clip effects (t = seconds from slot start)
+    count = frames if limit is None else min(frames, int((limit + head_sec) * fps) + 2)
+    # --- clip effects (Camera Zoom động sub-pixel + Motion Blur + Shake tự nhiên)
     zoom = next((z for z in ("zoomin", "zoomout") if z in fx), None)
-    if zoom:
-        zoomed = smooth.zoom_clip(inp, chain, W, H, fps, frames, count, zoom == "zoomin", os.path.join(bdir, f"zoom_{idx:02d}.mkv"))
-        inp, chain = ["-i", zoomed], []
-    if "shake" in fx:
-        chain.append(f"scale=iw*1.08:ih*1.08,crop={W}:{H}:x='(in_w-out_w)/2*(1+sin(n*1.9))':y='(in_h-out_h)/2*(1+cos(n*2.3))'")
+    if smooth.needs_camera(slot):
+        cam = slot.get("camera")
+        if head_sec > 0 and isinstance(cam, dict):
+            moves_base = smooth.resolve_camera_moves(cam, dur, legacy_zoom=zoom)
+            cam = {**cam, "moves": [{"t": 0.0, **{k: v for k, v in moves_base[0].items() if k != "t"}}] + [
+                {**m, "t": m["t"] + head_sec} for m in moves_base]} if moves_base else cam
+        cam_out = smooth.camera_clip(
+            inp, chain, W, H, fps, frames, count, os.path.join(bdir, f"cam_{idx:02d}.mkv"),
+            camera=cam, legacy_zoom=zoom, shake=("shake" in fx),
+        )
+        inp, chain = ["-i", cam_out], []
+    loupe_cfg = loupe_fx.normalize_loupe(slot.get("loupe"))
+    if loupe_cfg:
+        lp_out = loupe_fx.render_loupe_clip(
+            inp, chain, W, H, fps, frames, count, os.path.join(bdir, f"loupe_{idx:02d}.mkv"),
+            loupe_cfg, head_sec=head_sec,
+        )
+        inp, chain = ["-i", lp_out], []
     if "bw" in fx:
         chain.append("hue=s=0")
     if "boost" in fx:
         chain.append("hue=s=1.3,lutyuv=y='clip(val*1.1+8,16,235)'")
     if "flash" in fx:
-        chain.append("fade=t=in:st=0:d=0.2:color=white")
+        chain.append(f"fade=t=in:st={head_sec:.3f}:d=0.2:color=white")
     if "fadein" in fx:
-        chain.append("fade=t=in:st=0:d=0.25")
+        chain.append(f"fade=t=in:st={head_sec:.3f}:d=0.25")
     if "fadeout" in fx:
-        chain.append(f"fade=t=out:st={max(0, dur-0.25):.3f}:d=0.25")
+        chain.append(f"fade=t=out:st={max(0, head_sec + dur - 0.25):.3f}:d=0.25")
     chain += ["setsar=1", "format=yuv420p"]
     # --- text layers
     cmd = ["ffmpeg", "-hide_banner", "-loglevel", "error", "-y"] + inp
@@ -640,34 +868,41 @@ def render_segment(slot, idx, W, H, quality, bdir, limit=None, fps=30):   # limi
     ni = 1   # next ffmpeg input index (a layer can use up to 3 inputs: source, shape mask, border frame)
     dim = slot.get("baseDim") or {}
     if dim:
-        from_t = max(0, float(dim.get("t0", 0)))
-        to_t = min(dur, float(dim.get("t1", dur)))
+        from_t = max(0, float(dim.get("t0", 0))) + head_sec
+        to_t = min(dur, float(dim.get("t1", dur))) + head_sec
         amount = min(.85, max(0, float(dim.get("amount", .4))))
         if to_t > from_t and amount:
             fade = min((to_t - from_t) / 2, max(0, float(dim.get("fade", .2))))
             ramp = ""
             if fade:
                 ramp = f",fade=t=in:st={from_t:.6f}:d={fade:.6f}:alpha=1,fade=t=out:st={to_t-fade:.6f}:d={fade:.6f}:alpha=1"
-            cmd += ["-f", "lavfi", "-t", f"{dur:.3f}", "-i", f"color=c=black@{amount:.5f}:s={W}x{H}:r={fps},format=rgba"]
+            cmd += ["-f", "lavfi", "-t", f"{total_dur:.3f}", "-i", f"color=c=black@{amount:.5f}:s={W}x{H}:r={fps},format=rgba"]
             parts.append(f"[{ni}:v]format=rgba{ramp}[baseShade]")
             parts.append(f"[{prev}][baseShade]overlay=enable='gte(t,{from_t:.6f})*lt(t,{to_t:.6f})':format=auto[baseDim]")
             prev, ni = "baseDim", ni + 1
 
     def anim_f(anim, t0):
-        """(extra filter chain on the overlay stream, extra y-offset expr)"""
+        """(extra filter chain on the overlay stream, extra y-offset expr) — fallback for live video layers."""
         f, ypl = "", ""
-        if anim in ("fade", "slide"):
-            f += f",fade=t=in:st={t0:.3f}:d=0.25:alpha=1"
+        if anim in ("fade", "slide", "drop"):
+            f += f",fade=t=in:st={t0:.3f}:d=0.22:alpha=1"
         if anim == "slide":
-            ypl = f"+{int(H*0.04)}*(1-min(1,max(0,(t-{t0:.3f})/0.3)))"
+            # Ease-Out-Cubic approximation in FFmpeg expression (no linear stiffness!)
+            u = f"min(1,max(0,(t-{t0:.3f})/0.28))"
+            ypl = f"+{int(H*0.045)}*pow(1-{u},3)"
+        if anim == "drop":
+            u = f"min(1,max(0,(t-{t0:.3f})/0.28))"
+            ypl = f"-{int(H*0.045)}*pow(1-{u},3)"
         if anim == "pop":
-            s = f"(0.4+0.6*min(1,max(0,(t-{t0:.3f})/0.2)))"
+            u = f"min(1,max(0,(t-{t0:.3f})/0.22))"
+            s = f"(0.55+0.45*(1-pow(1-{u},3)))"
             f += f",scale=w='max(2,trunc(iw*{s}/2)*2)':h='max(2,trunc(ih*{s}/2)*2)':eval=frame"
         return f, ypl
 
     def tspan(o):
         t0 = max(0.0, float(o.get("t0") or 0))
-        return t0, (float(o["t1"]) if o.get("t1") not in (None, "") else dur)
+        t1 = float(o["t1"]) if o.get("t1") not in (None, "") else dur
+        return t0 + head_sec, min(total_dur, (t1 + head_sec) if o.get("t1") not in (None, "") else total_dur)
 
     def film_center(layer, center):
         cell = layer.get("collageCell")
@@ -686,13 +921,12 @@ def render_segment(slot, idx, W, H, quality, bdir, limit=None, fps=30):   # limi
         if not lp or not os.path.exists(lp):
             return
         t0, t1 = tspan(L)
-        t1 = min(dur, t1)
         if t0 >= t1:
             return
         en = f"enable='gte(t,{t0:.6f})*lt(t,{t1:.6f})':format=auto"
         lx = W * float(L.get("x", 50)) / 100
         scroll = film_center(L, lx)
-        if L.get("keys"):   # EFFECT mode: keyframed layer, drawn frame by frame into a transparent PNG sequence
+        if L.get("keys"):   # EFFECT mode: keyframed layer, drawn frame by frame with sub-pixel + motion blur
             fdir = os.path.join(bdir, f"la_{idx:02d}_{li}")
             animated = L
             if scroll:
@@ -700,7 +934,9 @@ def render_segment(slot, idx, W, H, quality, bdir, limit=None, fps=30):   # limi
                 animated = {**L, "x": 50, "keys": [
                     {**key, "x": float(key["x"]) + shift} if key.get("x") is not None else key
                     for key in L["keys"]]}
-            layer_anim.render_frames(animated, fdir, W, H, fps, t0, min(t1, dur))
+            if head_sec > 0:
+                animated = {**animated, "keys": [{**key, "t": float(key["t"]) + head_sec} for key in animated["keys"]]}
+            layer_anim.render_frames(animated, fdir, W, H, fps, t0, t1)
             cmd += ["-framerate", str(fps), "-i", os.path.join(fdir, "f_%05d.png")]
             # Hold the last source frame across timestamp rounding; the exact layer gate ends it.
             parts.append(f"[{ni}:v]format=rgba,tpad=stop_mode=clone:stop=1,setpts=PTS+{t0:.6f}/TB[o{k}]")
@@ -709,9 +945,9 @@ def render_segment(slot, idx, W, H, quality, bdir, limit=None, fps=30):   # limi
             prev, k, ni = f"v{k}", k + 1, ni + 1
             return
         if lp.lower().endswith((".jpg", ".jpeg", ".png", ".webp")):
-            cmd += ["-loop", "1", "-framerate", str(fps), "-t", f"{dur:.3f}", "-i", lp]
+            cmd += ["-loop", "1", "-framerate", str(fps), "-t", f"{total_dur:.3f}", "-i", lp]
         else:
-            cmd += ["-stream_loop", "-1", "-ss", f"{max(0.0, float(lc.get('in', 0))):.3f}", "-t", f"{dur:.3f}", *alpha_decoder(lp), "-i", lp]
+            cmd += ["-stream_loop", "-1", "-ss", f"{max(0.0, float(lc.get('in', 0))):.3f}", "-t", f"{total_dur:.3f}", *alpha_decoder(lp), "-i", lp]
         src_i, ni = ni, ni + 1
         wpx = max(16, int(W * float(L.get("w", 45)) / 100) // 2 * 2)
         shape = L.get("shape") or "rect"
@@ -728,6 +964,9 @@ def render_segment(slot, idx, W, H, quality, bdir, limit=None, fps=30):   # limi
         op = float(L.get("opacity", 1))
         post = (f",colorchannelmixer=aa={op:.2f}" if op < 0.99 else "")
         af, ypl = anim_f(L.get("anim", "none"), t0)
+        if L.get("exit") == "fade" and (t1 - t0) > 0.25:
+            ef = min(0.22, (t1 - t0) * 0.35)
+            af += f",fade=t=out:st={t1 - ef:.3f}:d={ef:.3f}:alpha=1"
         post += af
         ly = H * float(L.get("y", 50)) / 100
         left = f"{scroll or f'{lx:.5f}'}-w/2"
@@ -749,7 +988,7 @@ def render_segment(slot, idx, W, H, quality, bdir, limit=None, fps=30):   # limi
         if shape != "rect":
             mp = os.path.join(bdir, f"lm_{idx:02d}_{li}.png")
             cv2.imwrite(mp, mask)
-            cmd += ["-loop", "1", "-framerate", str(fps), "-t", f"{dur:.3f}", "-i", mp]
+            cmd += ["-loop", "1", "-framerate", str(fps), "-t", f"{total_dur:.3f}", "-i", mp]
             parts += [f"[{src_i}:v]{csrc}[s{idx}_{li}]", f"[{ni}:v]format=gray[m{idx}_{li}]", f"[s{idx}_{li}][m{idx}_{li}]alphamerge[c{idx}_{li}]"]
             ni += 1
         else:
@@ -758,7 +997,7 @@ def render_segment(slot, idx, W, H, quality, bdir, limit=None, fps=30):   # limi
             pad = shapes.frame_pad(bw, sb, sdx, sdy, sop)
             fp = os.path.join(bdir, f"lf_{idx:02d}_{li}.png")
             Image.fromarray(shapes.make_frame(mask, bw, L.get("bc", "#ffffff"), float(L.get("bo", 1)), L.get("bstyle", "solid"), sb, sdx, sdy, sop, L.get("sc", "#000000"), pad), "RGBA").save(fp)
-            cmd += ["-loop", "1", "-framerate", str(fps), "-t", f"{dur:.3f}", "-i", fp]
+            cmd += ["-loop", "1", "-framerate", str(fps), "-t", f"{total_dur:.3f}", "-i", fp]
             parts.append(f"[{ni}:v]format=rgba{post}[fr{k}]")
             parts.append(f"[{prev}][fr{k}]overlay=x='{left}':y='{ly:.1f}-h/2{ypl}':{en}[vf{k}]")
             prev, ni = f"vf{k}", ni + 1
@@ -773,53 +1012,90 @@ def render_segment(slot, idx, W, H, quality, bdir, limit=None, fps=30):   # limi
         draw_layer(li, L)
     if tv and tv_z == "below_text":
         draw_layer(99, tv)
-    # --- text layers
+    # --- built-in Motion Graphic Cards (glass notification, toggle checklist, stat counter, 5-star review)
+    for gi, card in enumerate(slot.get("graphics") or []):
+        gt0, gt1 = tspan(card)
+        if gt1 <= gt0:
+            continue
+        gdir = os.path.join(bdir, f"gfx_{idx:02d}_{gi}")
+        gpat, gcx, gcy, gbw, gbh, _ = graphics_kit.render_card_sequence(card, gdir, W, H, fps, gt0, gt1)
+        cmd += ["-framerate", str(fps), "-i", gpat]
+        en_g = f"enable='gte(t,{gt0:.6f})*lt(t,{gt1:.6f})':format=auto"
+        parts.append(f"[{ni}:v]format=rgba,tpad=stop_mode=clone:stop=1,setpts=PTS+{gt0:.6f}/TB[o{k}]")
+        parts.append(f"[{prev}][o{k}]overlay=x='{gcx - gbw / 2:.2f}':y='{gcy - gbh / 2:.2f}':eof_action=pass:{en_g}[v{k}]")
+        prev, k, ni = f"v{k}", k + 1, ni + 1
+    # --- text layers (smooth sub-pixel motion_fx entrance/exit with easing + motion blur!)
     for ti, t in enumerate(slot_texts(slot)):
         if not (t.get("text") or "").strip() or t.get("style", "chip-white") == "none":
             continue
         pth = os.path.join(bdir, f"ov_{idx:02d}_{ti}.png")
         t0, t1 = tspan(t)
-        t1 = min(dur, t1)
         if t1 <= t0:
             continue
         anim = t.get("anim", "none")
+        exit_kind = t.get("exit", "none")
         beat = heartbeat_scale(t, t0)
         plate_path = os.path.join(bdir, f"ov_plate_{idx:02d}_{ti}.png") if anim == "wipe" and t.get("background") == "solid" else None
         ox, oy = make_overlay(t["text"], t.get("style", "chip-white"), t.get("pos", "top"), W, H, pth, t.get("size", 1), t.get("y"), t.get("fg"), t.get("bg"), t.get("x"), t.get("background", "auto"), design=t, plate_path=plate_path)
+        use_smooth_fx = (
+            not beat
+            and not plate_path
+            and anim != "wipe"
+            and (anim in motion_fx.SMOOTH_ANIMS or exit_kind in motion_fx.SMOOTH_EXITS)
+        )
+        if use_smooth_fx:
+            span_total = t1 - t0
+            default_in = 0.22 if anim in ("pop", "bounce") else (0.28 if anim in ("slide", "drop", "slideLeft", "slideRight", "zoomBlur") else 0.20)
+            in_dur = min(span_total * 0.48, max(0.08, float(t.get("animDur") or default_in))) if anim in motion_fx.SMOOTH_ANIMS else 0.0
+            out_dur = min((span_total - in_dur) * 0.45, max(0.08, float(t.get("exitDur") or 0.20))) if exit_kind in motion_fx.SMOOTH_EXITS else 0.0
+            hold_start = t0 + in_dur
+            hold_end = t1 - out_dur
+            if in_dur > 0:
+                idir = os.path.join(bdir, f"txi_{idx:02d}_{ti}")
+                res_in = motion_fx.render_overlay_transition(pth, idir, W, H, fps, anim, in_dur, mode="in", motion_blur=True)
+                if res_in:
+                    ipat, icw, ich, _ = res_in
+                    cmd += ["-framerate", str(fps), "-i", ipat]
+                    g_in = f"enable='gte(t,{t0:.6f})*lt(t,{hold_start:.6f})':format=auto"
+                    parts.append(f"[{ni}:v]format=rgba,tpad=stop_mode=clone:stop=1,setpts=PTS+{t0:.6f}/TB[o{k}]")
+                    parts.append(f"[{prev}][o{k}]overlay=x='{ox - icw / 2:.2f}':y='{oy - ich / 2:.2f}':eof_action=pass:{g_in}[v{k}]")
+                    prev, k, ni = f"v{k}", k + 1, ni + 1
+            if hold_end > hold_start + 0.004:
+                cmd += ["-loop", "1", "-framerate", str(fps), "-t", f"{total_dur:.3f}", "-i", pth]
+                g_hold = f"enable='gte(t,{hold_start:.6f})*lt(t,{hold_end:.6f})':format=auto"
+                parts.append(f"[{ni}:v]format=rgba[o{k}]")
+                parts.append(f"[{prev}][o{k}]overlay=x='{ox:.1f}-w/2':y='{oy:.1f}-h/2':{g_hold}[v{k}]")
+                prev, k, ni = f"v{k}", k + 1, ni + 1
+            if out_dur > 0:
+                odir = os.path.join(bdir, f"txo_{idx:02d}_{ti}")
+                res_out = motion_fx.render_overlay_transition(pth, odir, W, H, fps, exit_kind, out_dur, mode="out", motion_blur=True)
+                if res_out:
+                    opat, ocw, och, _ = res_out
+                    cmd += ["-framerate", str(fps), "-i", opat]
+                    g_out = f"enable='gte(t,{hold_end:.6f})*lt(t,{t1:.6f})':format=auto"
+                    parts.append(f"[{ni}:v]format=rgba,tpad=stop_mode=clone:stop=1,setpts=PTS+{hold_end:.6f}/TB[o{k}]")
+                    parts.append(f"[{prev}][o{k}]overlay=x='{ox - ocw / 2:.2f}':y='{oy - och / 2:.2f}':eof_action=pass:{g_out}[v{k}]")
+                    prev, k, ni = f"v{k}", k + 1, ni + 1
+            continue
         gate = f"enable='gte(t,{t0:.6f})*lt(t,{t1:.6f})':format=auto"
         fade = ""
-        if t.get("exit") == "fade":
+        if exit_kind == "fade":
             fade_out = min(.20, (t1 - t0) / 2)
             fade = f",fade=t=out:st={t1-fade_out:.6f}:d={fade_out:.6f}:alpha=1"
         if plate_path:
-            cmd += ["-loop", "1", "-framerate", str(fps), "-t", f"{dur:.3f}", "-i", plate_path]
+            cmd += ["-loop", "1", "-framerate", str(fps), "-t", f"{total_dur:.3f}", "-i", plate_path]
             plate_scale = text_scale_filter(beat) if beat else ""
             parts.append(f"[{ni}:v]format=rgba{plate_scale}{fade}[plate{k}]")
             parts.append(f"[{prev}][plate{k}]overlay=x='{ox:.1f}-w/2':y='{oy:.1f}-h/2':{gate}[textbase{k}]")
             prev, ni = f"textbase{k}", ni + 1
-        cmd += ["-loop", "1", "-framerate", str(fps), "-t", f"{dur:.3f}", "-i", pth]
+        cmd += ["-loop", "1", "-framerate", str(fps), "-t", f"{total_dur:.3f}", "-i", pth]
         af, xpl, ypl, scale = "", "", "", ""
-        if t.get("animDur") is None and anim in ("none", "fade", "slide", "pop") and not (beat and anim == "pop"):
-            af, ypl = anim_f(anim, t0)
-        else:
-            default_span = .20 if anim == "pop" else .25
+        if anim == "wipe":
+            default_span = .25
             span = min(t1 - t0, max(.06, float(t.get("animDur") or default_span)))
-            progress = f"min(1,max(0,(t-{t0:.6f})/{span:.6f}))"
-            if anim in ("fade", "slide", "drop", "slideLeft"):
-                af += f",fade=t=in:st={t0:.6f}:d={span:.6f}:alpha=1"
-            if anim in ("slide", "drop"):
-                shift = int(H * .04) * (1 if anim == "slide" else -1)
-                ypl = f"{shift:+d}*(1-{progress})"
-            if anim == "slideLeft":
-                xpl = f"+{int(W * .14)}*(1-{progress})"
-            if anim == "wipe":
-                delay = min(max(0, float(t.get("revealDelay") or 0)), max(0, t1-t0-.04))
-                span = min(span, t1 - t0 - delay)
-                af += alpha_wipe_filter(t0 + delay, span)
-            if anim in ("pop", "bounce"):
-                scale = f"(0.4+0.6*{progress})" if anim == "pop" else (
-                    f"if(lt({progress},0.65),0.62+0.52*{progress}/0.65,1.14-0.14*({progress}-0.65)/0.35)"
-                )
+            delay = min(max(0, float(t.get("revealDelay") or 0)), max(0, t1-t0-.04))
+            span = min(span, t1 - t0 - delay)
+            af += alpha_wipe_filter(t0 + delay, span)
         if beat:
             scale = f"({scale})*{beat}" if scale else beat
         if scale:
@@ -838,7 +1114,7 @@ def render_segment(slot, idx, W, H, quality, bdir, limit=None, fps=30):   # limi
                 continue
             path = os.path.join(bdir, f"callout_{idx:02d}_{ci}_{k}.png")
             frame.crop(bounds).save(path)
-            cmd += ["-loop", "1", "-framerate", str(fps), "-t", f"{dur:.3f}", "-i", path]
+            cmd += ["-loop", "1", "-framerate", str(fps), "-t", f"{total_dur:.3f}", "-i", path]
             reveal = alpha_wipe_filter(start, min(.12, t1 - start)) if label_layer and callout.get("layout") == "underline" else ""
             parts.append(f"[{ni}:v]format=rgba{reveal}[o{k}]")
             parts.append(f"[{prev}][o{k}]overlay=x={bounds[0]}:y={bounds[1]}:enable='gte(t,{start:.3f})*lt(t,{t1:.3f})':format=auto[v{k}]")
@@ -1031,7 +1307,8 @@ def build_audio(proj, total, bdir, log):
             for start, end, offset, tempo in speech_parts(ln, raw, voice, rate):
                 trim = f"atrim=start={start:.4f}:end={end:.4f}," if start or end < raw else ""
                 ins += ["-i", p]
-                fl.append(f"[{n}:a]{trim}asetpts=PTS-STARTPTS,atempo={tempo:.4f},aresample=48000,volume=1.25,adelay={round(offset*1000)}:all=1[a{n}]")
+                vo_fx = "highpass=f=80,equalizer=f=240:t=q:w=1.2:g=-2,equalizer=f=3200:t=q:w=1.1:g=2,acompressor=threshold=-18dB:ratio=2.4:attack=12:release=140," if polish else ""
+                fl.append(f"[{n}:a]{trim}asetpts=PTS-STARTPTS,atempo={tempo:.4f},aresample=48000,{vo_fx}volume=1.25,adelay={round(offset*1000)}:all=1[a{n}]")
                 labels.append(f"[a{n}]")
                 n += 1
     voice_labels = list(labels)
@@ -1047,12 +1324,13 @@ def build_audio(proj, total, bdir, log):
         # không có lời đọc / tiếng gốc thì nhạc là âm thanh chính: đưa về mức nghe được (kho nhạc nền thu rất nhỏ, mean ≈ −40 dB ở vol 0,25)
         main_sound = not lines and not clip_audio_sources(proj) and not any(c.get("kind") == "original" and not c.get("muted") for c in proj.get("soundClips", []))
         norm = "loudnorm=I=-16:TP=-1.5:LRA=11,aresample=48000," if main_sound and mus.get("norm", True) else ""
-        tone = ",highpass=f=45,lowshelf=f=140:g=-4,highshelf=f=6500:g=-2,lowpass=f=12000" if polish else ""
+        vocal_pocket = ",equalizer=f=2600:t=q:w=1.4:g=-2.5" if lines else ""
+        tone = f",highpass=f=45,lowshelf=f=140:g=-4{vocal_pocket},highshelf=f=7000:g=-2,lowpass=f=12500" if polish else ""
         fl.append(f"[{n}:a]atrim=0:{total},asetpts=PTS-STARTPTS,{norm}volume={float(mus.get('vol',0.2))},afade=t=in:d=0.4,afade=t=out:st={max(0,total-1.2)}:d=1.2{tone}[a{n}]")
         if polish and lines:   # nhạc tự hạ khi có người nói (sidechain), lên lại ở khoảng lặng
             speech = [l for l in labels if l in voice_labels]
             fl.append("".join(speech) + f"amix=inputs={len(speech)}:duration=longest:normalize=0,asplit=2[vobus][vokey]")
-            fl.append(f"[a{n}][vokey]sidechaincompress=threshold=0.02:ratio=5:attack=15:release=450[a{n}d]")
+            fl.append(f"[a{n}][vokey]sidechaincompress=threshold=0.018:ratio=4.5:attack=18:release=420[a{n}d]")
             labels = [l for l in labels if l not in voice_labels] + ["[vobus]", f"[a{n}d]"]
         else:
             labels.append(f"[a{n}]")
@@ -1069,16 +1347,17 @@ def build_audio(proj, total, bdir, log):
         head = max(0, float(clip.get("_head", 0)))
         full_duration = max(duration, float(clip.get("_fullDuration", duration)))
         ins += ["-ss", str(offset), "-t", str((head + duration) * speed), "-i", sound["path"]]
-        effect = sound_library.audio_filter(clip, full_duration) + (",highpass=f=90,lowpass=f=9500" if polish else "")
+        effect = sound_library.audio_filter(clip, full_duration) + (",highpass=f=45,highshelf=f=10000:g=-2" if polish else "")
         fl.append(f"[{n}:a]asetpts=PTS-STARTPTS,{effect},atrim=start={head}:duration={duration},asetpts=PTS-STARTPTS,adelay={round(start*1000)}:all=1[a{n}]")
         labels.append(f"[a{n}]")
         n += 1
     if proj.get("whoosh"):
-        wp = os.path.join(SND, "SFX", "Whooshes_Transitions", "whoosh_fast_swipe.wav")
+        pro_w = sfx_studio.path_for("pro_whoosh_silk_fast")
+        wp = str(pro_w) if pro_w else os.path.join(SND, "SFX", "Whooshes_Transitions", "whoosh_fast_swipe.wav")
         if os.path.exists(wp):
             for s in proj["slots"][1:]:
                 ins += ["-i", wp]
-                fl.append(f"[{n}:a]asetpts=PTS-STARTPTS,volume={float(proj.get('whooshVol', 0.14))},adelay={max(0,round((float(s['a'])-0.12)*1000))}:all=1[a{n}]")
+                fl.append(f"[{n}:a]asetpts=PTS-STARTPTS,aresample=48000,volume={float(proj.get('whooshVol', 0.22 if pro_w else 0.14))},adelay={max(0,round((float(s['a'])-0.13)*1000))}:all=1[a{n}]")
                 labels.append(f"[a{n}]")
                 n += 1
     if not n:
@@ -1102,10 +1381,9 @@ XFADE_TRANSITIONS = {
 TRANSITIONS = XFADE_TRANSITIONS | cut_effects.EFFECTS.keys()
 
 
-def join_scenes_with_transitions(segs, slots, output, quality, fps=30):
-    frames = [int(run(["ffprobe", "-v", "error", "-select_streams", "v:0",
-                       "-show_entries", "stream=nb_frames", "-of", "csv=p=0", path]).strip())
-              for path in segs]
+def _transition_plan(slots, fps=30):
+    """Compute (cuts, pads) ahead of rendering so segments get real moving overlap frames (zero freeze-frame!)."""
+    base_frames = [max(1, round((float(s["a"]) + max(0.2, float(s["b"]) - float(s["a"]))) * fps) - round(float(s["a"]) * fps)) for s in slots]
     cuts = []
     for i, slot in enumerate(slots[:-1]):
         fx = slot.get("transition") or {}
@@ -1115,31 +1393,80 @@ def join_scenes_with_transitions(segs, slots, output, quality, fps=30):
             requested = max(2, min(fps, round(float(fx.get("duration", .3)) * fps)))
             align = fx.get("align")
             if align == "after":
-                post = min(requested, frames[i + 1] // 3)
+                post = min(requested, base_frames[i + 1] // 3)
             elif align == "before":
-                pre = min(requested, frames[i] // 3)
+                pre = min(requested, base_frames[i] // 3)
             else:
-                pre = post = min(round(requested / 2), frames[i] // 3, frames[i + 1] // 3, fps // 2)
+                pre = post = min(round(requested / 2), base_frames[i] // 3, base_frames[i + 1] // 3, fps // 2)
+        cuts.append((kind, pre, post) if pre + post >= 2 else (None, 0, 0))
+    pads = [[0, 0] for _ in slots]
+    for i, (kind, pre, post) in enumerate(cuts):
+        if not kind:
+            continue
+        pads[i][1] = post   # extra live tail frames on outgoing scene
+        clip_r = slots[i + 1].get("clip") or {}
+        if pre > 0 and float(clip_r.get("in") or 0) * fps >= pre:
+            pads[i + 1][0] = pre   # extra live head frames on incoming scene when source footage allows
+    return cuts, [tuple(p) for p in pads]
+
+
+def join_scenes_with_transitions(segs, slots, output, quality, fps=30, pads=None):
+    frames = [int(run(["ffprobe", "-v", "error", "-select_streams", "v:0",
+                       "-show_entries", "stream=nb_frames", "-of", "csv=p=0", path]).strip())
+              for path in segs]
+    pads = list(pads) if pads and len(pads) == len(segs) else [(0, 0) for _ in segs]
+    base_counts = [max(1, frames[i] - pads[i][0] - pads[i][1]) for i in range(len(segs))]
+    cuts = []
+    for i, slot in enumerate(slots[:-1]):
+        fx = slot.get("transition") or {}
+        kind = fx.get("kind")
+        pre = post = 0
+        if kind in TRANSITIONS:
+            requested = max(2, min(fps, round(float(fx.get("duration", .3)) * fps)))
+            align = fx.get("align")
+            if align == "after":
+                post = min(requested, base_counts[i + 1] // 3)
+            elif align == "before":
+                pre = min(requested, base_counts[i] // 3)
+            else:
+                pre = post = min(round(requested / 2), base_counts[i] // 3, base_counts[i + 1] // 3, fps // 2)
         cuts.append((kind, pre, post) if pre + post >= 2 else (None, 0, 0))
 
     graph, order, custom_inputs = [], [], []
     normalize = f"setpts=PTS-STARTPTS,format=yuv420p,settb=1/{fps}"
-    for i, count in enumerate(frames):
+    for i, base_n in enumerate(base_counts):
+        hpad, tpad = pads[i]
         head = cuts[i - 1][2] if i else 0
         kind, pre, post = cuts[i] if i < len(cuts) else (None, 0, 0)
-        graph.append(f"[{i}:v]trim=start_frame={head}:end_frame={count-pre},{normalize}[body{i}]")
-        order.append(f"[body{i}]")
+        body_start = hpad + head
+        body_end = hpad + base_n - pre
+        if body_end > body_start:
+            graph.append(f"[{i}:v]trim=start_frame={body_start}:end_frame={body_end},{normalize}[body{i}]")
+            order.append(f"[body{i}]")
         length = pre + post
         if kind in cut_effects.EFFECTS:
             stream = len(segs) + len(custom_inputs)
             folder = os.path.join(os.path.dirname(output), f"cut_{i:02d}")
-            custom_inputs.append(cut_effects.write_frames(kind, segs[i], segs[i+1], count, pre, post, folder))
+            r_hpad = pads[i + 1][0]
+            custom_inputs.append(cut_effects.write_frames(
+                kind, segs[i], segs[i + 1], hpad + base_n, pre, post, folder,
+                left_extra=tpad, right_extra=r_hpad,
+            ))
             graph.append(f"[{stream}:v]{normalize},setsar=1[cut{i}]")
         elif length:
-            # Extend each side with its boundary frame inside the selected window.
+            # Use real moving tail/head frames wherever available; clone only if footage ran out.
+            l_start = hpad + base_n - max(1, pre)
+            l_end = hpad + base_n + tpad
+            l_clone = max(0, length - (l_end - l_start))
+            l_pad = f",tpad=stop_mode=clone:stop={l_clone}" if l_clone > 0 else ""
+            r_hpad = pads[i + 1][0]
+            r_start = max(0, r_hpad - pre)
+            r_end = r_hpad + max(1, post)
+            r_clone = max(0, length - (r_end - r_start))
+            r_pad = f",tpad=start_mode=clone:start={r_clone}" if r_clone > 0 else ""
             graph.extend([
-                f"[{i}:v]trim=start_frame={count-max(1, pre)},{normalize},tpad=stop_mode=clone:stop={post-(not pre)}[left{i}]",
-                f"[{i+1}:v]trim=end_frame={max(1, post)},{normalize},tpad=start_mode=clone:start={pre-(not post)}[right{i}]",
+                f"[{i}:v]trim=start_frame={l_start}:end_frame={l_end},{normalize}{l_pad}[left{i}]",
+                f"[{i+1}:v]trim=start_frame={r_start}:end_frame={r_end},{normalize}{r_pad}[right{i}]",
                 f"[left{i}][right{i}]xfade=transition={kind}:duration={(length-1)/fps:.6f}:offset=0,"
                 f"trim=end_frame={length},setpts=PTS-STARTPTS[cut{i}]",
             ])
@@ -1204,29 +1531,38 @@ def do_render(job_id, proj, quality):
             return
         segs = []
         fps = smooth.timeline_fps(proj)
+        has_tr = any((s.get("transition") or {}).get("kind") in TRANSITIONS for s in slots[:-1])
+        _, pads = _transition_plan(slots, fps) if has_tr else ([], [(0, 0) for _ in slots])
         for i, s in enumerate(slots):
             log(f"Cảnh {i+1}/{len(slots)}")
             J["pct"] = int(80 * i / max(1, len(slots)))
-            segs.append(render_segment(s, i, W, H, quality, bdir, fps=fps))
+            hpad, tpad = pads[i]
+            segs.append(render_segment(s, i, W, H, quality, bdir, fps=fps, head_pad_frames=hpad, tail_pad_frames=tpad))
         lst = os.path.join(bdir, "list.txt")
         open(lst, "w", encoding="utf-8").write("".join(f"file '{p.replace(chr(92), '/')}'\n" for p in segs))
         silent = os.path.join(bdir, "silent.mp4")
         log("Ghép cảnh…")
         transitions = 0
-        if any((s.get("transition") or {}).get("kind") in TRANSITIONS for s in slots[:-1]):
-            transitions = join_scenes_with_transitions(segs, slots, silent, quality, fps)
+        if has_tr:
+            transitions = join_scenes_with_transitions(segs, slots, silent, quality, fps, pads=pads)
         else:
             run(["ffmpeg", "-hide_banner", "-loglevel", "error", "-y", "-f", "concat", "-safe", "0", "-i", lst, "-c", "copy", silent])
         total = probe_dur(silent)
         J["pct"] = 85
+        no_bgm = bool(proj.get("_noBgm"))
+        if no_bgm:
+            proj["musicMuted"] = True
         mix = build_audio(proj, total, bdir, log)
         pname = re.sub(r"[^A-Za-z0-9_\-]", "_", proj.get("name", "clone")) or "clone"
         prod = str(proj.get("product") or studio_paths.DEFAULT_PRODUCT)
         pfolder = project_manager.normalize_folder(proj.get("folder"))
-        is_ads_final = (quality == "final" and HAS_ADS_SUITE and not pfolder)
+        is_ads_final = (quality == "final" and HAS_ADS_SUITE and not pfolder and not no_bgm)
         hvr_code = ("HVR" + hashlib.sha1(f"{pname}:{time.time_ns()}".encode()).hexdigest()[:6].upper()) if is_ads_final else ""
         if quality == "final":
-            name = f"{pname}_{hvr_code}_FINAL.mp4" if hvr_code else f"{pname}_FINAL.mp4"
+            if no_bgm:
+                name = f"{pname}_NOBGM.mp4"
+            else:
+                name = f"{pname}_{hvr_code}_FINAL.mp4" if hvr_code else f"{pname}_FINAL.mp4"
             final_dir = studio_paths.final_output_dir(prod, pname, folder=pfolder, create=True)
             outp = os.path.join(os.fspath(final_dir), name)
         else:
@@ -1236,7 +1572,7 @@ def do_render(job_id, proj, quality):
         log("Ghép âm thanh…")
         captions = speech_cues(proj)
         copy_original = bool(mix and os.path.splitext(mix)[1].lower() == ".m4a")
-        audio_encoding = ["-c:a", "copy"] if copy_original else ["-c:a", "aac", "-b:a", "192k"]
+        audio_encoding = ["-c:a", "copy"] if copy_original else ["-c:a", "aac", "-b:a", "256k" if quality == "final" else "192k"]
         output_duration = total
         if copy_original:
             original_duration = probe_dur(mix)
@@ -1304,7 +1640,8 @@ def filmstrip(item, n=10):
 # ---------------------------------------------------------------- auto-fill
 def auto_fill(proj, seed=None, keep=False):
     pid = proj.get("product") or studio_paths.DEFAULT_PRODUCT
-    items = [i for i in load_lib() if in_product(i, pid)]   # never draws footage from the other product
+    bl = src_blacklist.blocked_ids()
+    items = [i for i in load_lib() if in_product(i, pid) and i["id"] not in bl]   # never draws foreign or blacklisted footage
     rnd = random.Random(seed)
     used = {(s.get("clip") or {}).get("id") for s in proj["slots"] if keep}
     for s in proj["slots"]:
@@ -1339,7 +1676,7 @@ def new_project(vid, name, product=None):
     lines = [{"a": l["a"], "b": l["b"], "text_comp": l["text"], "text": l["text"]} for l in c["lines"]] if c.get("lang") == "es" else \
             [{"a": l["a"], "b": l["b"], "text_comp": l["text"], "text": ""} for l in c["lines"]]
     lang = c.get("lang") if c.get("lang") in ("vi", "en", "es") else "es"
-    p = {"name": name, "comp": vid, "product": product, "voice": voice_library.default_voice_for(lang), "rate": "+0%", "music": {"path": "", "vol": 0.2}, "whoosh": False, "slots": slots, "lines": lines}
+    p = {"name": name, "comp": vid, "product": product, "voice": voice_library.default_voice_for(lang), "rate": "+0%", "music": {"path": "", "vol": 0.2}, "mix": {"polish": True}, "whoosh": False, "slots": slots, "lines": lines}
     auto_fill(p, seed=hash(name) & 0xFFFF)
     return p
 
@@ -1411,7 +1748,7 @@ class H(BaseHTTPRequestHandler):
     def _json(self, obj, code=200):
         self._bytes(code, json.dumps(obj, ensure_ascii=False).encode("utf-8"), "application/json; charset=utf-8")
 
-    def _file(self, path, ctype=None):
+    def _file(self, path, ctype=None, extra=None):
         if not path or not os.path.isfile(path):
             return self._bytes(404, b"not found", "text/plain")
         ctype = ctype or mimetypes.guess_type(path)[0] or "application/octet-stream"
@@ -1431,6 +1768,8 @@ class H(BaseHTTPRequestHandler):
         # mã giao diện phải tải mới mỗi lần, để vừa cập nhật xong không bao giờ bị cache cũ trên Chrome/Safari
         self.send_header("Cache-Control", "no-store" if str(path).lower().endswith((".html", ".js", ".css")) else "max-age=60")
         self._cors()
+        for k, v in (extra or {}).items():
+            self.send_header(k, v)
         if code == 206:
             self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
         self.end_headers()
@@ -1483,7 +1822,7 @@ class H(BaseHTTPRequestHandler):
                 return self._file(os.path.join(HERE, "easy.html"), "text/html; charset=utf-8")
             if p in ("/", "/index.html", "/pro"):
                 return self._file(os.path.join(HERE, "index.html"), "text/html; charset=utf-8")
-            if p in ("/easy.js", "/easy.css", "/pro.css", "/studio-voice.js", "/studio-pro-ux.js", "/studio-inspector.js"):
+            if p in ("/easy.js", "/easy.css", "/pro.css", "/studio-voice.js", "/studio-pro-ux.js", "/studio-inspector.js", "/studio-motion.js"):
                 return self._file(os.path.join(HERE, p[1:]), ("text/css" if p.endswith(".css") else "application/javascript") + "; charset=utf-8")
             if p.startswith("/api/easy/"):
                 try:
@@ -1535,7 +1874,7 @@ class H(BaseHTTPRequestHandler):
                 if not HAS_ADS_SUITE:
                     return self._json({"ok": False, "items": {}}, 404)
                 return self._json({"ok": True, **src_ranking.load_rankings()})
-            if p in ("/spy.css", "/spy.js", "/spy-data.js"):
+            if p in ("/spy.css", "/spy.js", "/spy-data.js", "/spy-bank.js"):
                 mime = "text/css" if p.endswith(".css") else "application/javascript"
                 return self._file(os.path.join(HERE, p[1:]), mime + "; charset=utf-8")
             if p.lower().rstrip("/") == "/huong-dan":
@@ -1544,6 +1883,44 @@ class H(BaseHTTPRequestHandler):
                 return self._file(os.path.join(HERE, "tach.html"), "text/html; charset=utf-8")
             if p == "/tach.js":
                 return self._file(os.path.join(HERE, "tach.js"), "application/javascript; charset=utf-8")
+            if p.lower().rstrip("/") == "/3d":     # mục 3D STAGE (Blender GPU Add-on)
+                return self._file(os.path.join(HERE, "3d.html"), "text/html; charset=utf-8")
+            if p == "/3d.js":
+                return self._file(os.path.join(HERE, "3d.js"), "application/javascript; charset=utf-8")
+            if p.startswith("/assets/vendor/three/"):
+                vname = os.path.basename(p)
+                if not re.fullmatch(r"[A-Za-z0-9._-]+\.js", vname):
+                    return self._bytes(404, b"not found", "text/plain")
+                return self._file(os.path.join(HERE, "assets", "vendor", "three", vname), "application/javascript; charset=utf-8")
+            if p == "/api/3d/status":
+                return self._json(blender_stage.status((q.get("product") or [""])[0]))
+            if p == "/api/3d/assets":
+                return self._json(blender_stage.list_assets((q.get("product") or [""])[0]))
+            if p == "/api/3d/glb":
+                try:
+                    aid = (q.get("asset_id") or [""])[0]
+                    pid = (q.get("product") or [""])[0]
+                    if aid:
+                        fp = blender_stage.resolve_asset_glb(pid, aid)
+                        if not fp:
+                            return self._bytes(404, b"not found", "text/plain")
+                        return self._file(str(fp), "model/gltf-binary")
+                    kind = (q.get("kind") or ["basketballhamper_oak"])[0]
+                    state = (q.get("state") or ["loaded"])[0]
+                    is_prop = (q.get("prop") or ["0"])[0] == "1"
+                    fp = blender_stage.ensure_preview_glb(kind, state, is_prop=is_prop)
+                    return self._file(str(fp), "model/gltf-binary")
+                except Exception as error:
+                    return self._json({"ok": False, "error": str(error)}, 400)
+            if p.startswith("/3d-out/"):
+                rel = urllib.parse.unquote(p[len("/3d-out/"):]).lstrip("/")
+                parts = Path(rel).parts
+                if len(parts) != 3 or any(x in (".", "..") for x in parts):
+                    return self._bytes(404, b"not found", "text/plain")
+                target = (blender_stage.OUT_ROOT / parts[0] / parts[1] / parts[2]).resolve()
+                if blender_stage.OUT_ROOT.resolve() not in target.parents or not target.is_file():
+                    return self._bytes(404, b"not found", "text/plain")
+                return self._file(str(target))
             if p == "/api/spy/prompt":
                 word = lambda key, default="": (q.get(key) or [default])[0]
                 try:
@@ -1555,6 +1932,19 @@ class H(BaseHTTPRequestHandler):
                 return self._json(spy_catalog.public_catalog(DATA))
             if p == "/api/spy/tests":
                 return self._json(spy_clone.tests(DATA))
+            if p == "/api/creative-bank":
+                bank = creative_bank.get_bank(DATA)
+                bank["products"] = studio_paths.products_public()
+                bank["defaultProduct"] = studio_paths.DEFAULT_PRODUCT
+                return self._json(bank)
+            if p == "/api/hit-rate":
+                prod = (q.get("product") or [""])[0]
+                chan = (q.get("channel") or [""])[0]
+                outc = (q.get("outcome") or [""])[0]
+                res = creative_bank.list_ledger(DATA, product=prod, channel=chan, outcome=outc)
+                res["products"] = studio_paths.products_public()
+                res["projects"] = [it["name"] for it in project_manager.projects(PROJ, OUT) if not prod or it.get("product") == prod][:120]
+                return self._json(res)
             if p.startswith("/spy-media/"):
                 try:
                     path = spy_catalog.media_path(DATA, urllib.parse.unquote(p[len("/spy-media/"):]))
@@ -1604,11 +1994,18 @@ class H(BaseHTTPRequestHandler):
                     items.sort(key=lambda i: (-perf_map.get(i["id"], {}).get("used_count", 0), i["rel"]))
                 else:
                     items.sort(key=lambda i: i["rel"])
+                bl = src_blacklist.blocked_ids()
+                hide_bl = q.get("hideBlocked", ["0"])[0] == "1"
+                only_bl = q.get("onlyBlocked", ["0"])[0] == "1"
+                if hide_bl:
+                    items = [i for i in items if i["id"] not in bl]
+                elif only_bl:
+                    items = [i for i in items if i["id"] in bl]
                 if HAS_ADS_SUITE:
-                    page_items = [{**it, "perf": perf_map.get(it["id"]) or {"score": 55.0, "grade": "NEW", "used_count": 0, "avg_drop_per_sec": 0.0, "hook_3s_avg": None, "ctr_avg": 0.0, "best_zone": None, "zone_scores": {}, "blacklist": False, "note": ""}} for it in items[off:off + lim]]
+                    page_items = [{**it, "blocked": it["id"] in bl, "perf": perf_map.get(it["id"]) or {"score": 55.0, "grade": "NEW", "used_count": 0, "avg_drop_per_sec": 0.0, "hook_3s_avg": None, "ctr_avg": 0.0, "best_zone": None, "zone_scores": {}, "blacklist": it["id"] in bl, "note": ""}} for it in items[off:off + lim]]
                 else:
-                    page_items = list(items[off:off + lim])
-                return self._json({"total": len(items), "items": page_items, "tag": tag, "sort": sort_mode})
+                    page_items = [{**it, "blocked": it["id"] in bl} for it in items[off:off + lim]]
+                return self._json({"total": len(items), "items": page_items, "tag": tag, "sort": sort_mode, "blockedCount": len(bl)})
             if p == "/studio-schema.js":   # CATS / TYPES / TYPE_CATS for the UI, generated from categories.py
                 return self._bytes(200, categories.schema_js().encode("utf-8"), "application/javascript; charset=utf-8")
             if p == "/studio-voice-rhythm.js":
@@ -1642,6 +2039,8 @@ class H(BaseHTTPRequestHandler):
             if p == "/api/project-folders":
                 pid = (q.get("product") or [studio_paths.DEFAULT_PRODUCT])[0]
                 return self._json({"product": pid, "folders": project_manager.folders_for(pid, PROJ, DATA)})
+            if p == "/api/src-blacklist":
+                return self._json({"ok": True, "items": src_blacklist.all_entries()})
             if p == "/api/project-trash":
                 return self._json(project_manager.trash_items(DATA))
             if p == "/api/project-renders":
@@ -1764,11 +2163,19 @@ class H(BaseHTTPRequestHandler):
                 return self._file(found, "video/mp4") if found else self._bytes(404, b"not found", "text/plain")
             if p.startswith(("/media/", "/talker-preview/")):
                 load_lib()
-                it = _lib.get("by_id", {}).get(os.path.basename(p).split(".")[0])
+                clip_key = os.path.basename(p).split(".")[0]
+                it = _lib.get("by_id", {}).get(clip_key)
                 media_path = it["path"] if it else ""
+                if not media_path:
+                    media_path = project_package.lookup_media_id(clip_key)
                 if not media_path and q.get("path"):
                     cand = studio_paths.remap((q.get("path") or [""])[0])
-                    if cand and os.path.isfile(cand) and (studio_paths.product_of(cand) or Path(cand).resolve().is_relative_to(Path(ROOT).resolve())):
+                    pkg_root = (Path(DATA) / "packages").resolve()
+                    if cand and os.path.isfile(cand) and (
+                        studio_paths.product_of(cand)
+                        or Path(cand).resolve().is_relative_to(Path(ROOT).resolve())
+                        or Path(cand).resolve().is_relative_to(pkg_root)
+                    ):
                         media_path = cand
                 if media_path and p.startswith("/talker-preview/"):
                     decoder = alpha_decoder(media_path)
@@ -1777,6 +2184,14 @@ class H(BaseHTTPRequestHandler):
                     preview = talker_preview.packed_video(media_path, decoder, enc_args("preview"), Path(BUILD) / "talker-preview")
                     return self._file(preview, "video/mp4")
                 return self._file(media_path) if media_path else self._bytes(404, b"", "text/plain")
+            if p.startswith("/package-out/"):
+                try:
+                    pkg_f = project_package.output_package_file(urllib.parse.unquote(p.removeprefix("/package-out/")))
+                except (ValueError, FileNotFoundError) as e:
+                    return self._json({"error": str(e)}, 404)
+                return self._file(str(pkg_f), "application/octet-stream", {"Content-Disposition": f'attachment; filename="{pkg_f.name}"'})
+            if p == "/api/app/hvproj-assoc":
+                return self._json(project_package.file_assoc_status())
             if p.startswith("/out/"):
                 return self._file(project_manager.output_file(os.path.basename(p), OUT), "image/jpeg" if p.lower().endswith(".jpg") else "video/mp4")
             if p == "/api/fs/list":
@@ -1872,6 +2287,22 @@ class H(BaseHTTPRequestHandler):
             except Exception as e:
                 self.close_connection = True
                 return self._json({"error": str(e)}, 400)
+        if self.path == "/api/3d/upload":
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+            try:
+                if not 0 < n <= 200 * 1024 * 1024:
+                    raise ValueError("File 3D tối đa 200 MB.")
+                fname = urllib.parse.unquote(self.headers.get("X-Filename", "model.glb"))
+                pid = urllib.parse.unquote(self.headers.get("X-Product", studio_paths.DEFAULT_PRODUCT))
+                role = (self.headers.get("X-Role", "prop") or "prop").strip().lower()
+                label = urllib.parse.unquote(self.headers.get("X-Label", ""))
+                height_m = float(self.headers.get("X-Height", "0.35") or 0.35)
+                mount = (self.headers.get("X-Mount", "floor") or "floor").strip().lower()
+                return self._json(blender_stage.upload_asset(self.rfile.read(n), fname, pid, role=role, label=label, height_m=height_m, mount=mount))
+            except Exception as e:
+                self.close_connection = True
+                return self._json({"error": str(e)}, 400)
         if self.path == "/api/lipsync/upload":
             if self.client_address[0] not in ("127.0.0.1", "::1"):
                 return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
@@ -1896,6 +2327,31 @@ class H(BaseHTTPRequestHandler):
             except Exception as e:
                 self.close_connection = True
                 return self._json({"error": str(e)}, 400)
+        if self.path == "/api/project/package/import":
+            try:
+                max_pkg = 1536 * 1024 * 1024  # 1.5 GiB
+                if not 0 < n <= max_pkg:
+                    raise ValueError("File .hvproj tối đa 1.5 GB.")
+                fname = Path(urllib.parse.unquote(self.headers.get("X-Filename", "project.hvproj"))).name
+                tname = urllib.parse.unquote(self.headers.get("X-Target-Name", "")).strip()
+                prod_ov = urllib.parse.unquote(self.headers.get("X-Product", "")).strip()
+                folder_hdr = self.headers.get("X-Folder", None)
+                folder_ov = urllib.parse.unquote(folder_hdr).strip() if folder_hdr is not None else None
+                with tempfile.TemporaryDirectory(prefix="hvproj-up-") as tmpdir:
+                    up = Path(tmpdir) / (Path(fname).stem + ".hvproj")
+                    with open(up, "wb") as dst:
+                        left = n
+                        while left:
+                            chunk = self.rfile.read(min(1024 * 1024, left))
+                            if not chunk:
+                                raise ValueError("File tải lên bị gián đoạn.")
+                            dst.write(chunk)
+                            left -= len(chunk)
+                    res = project_package.import_package(up, target_name=tname, product_override=prod_ov, folder_override=folder_ov)
+                return self._json(res)
+            except Exception as e:
+                self.close_connection = True
+                return self._json({"error": str(e)}, 400)
         if self.path == "/api/library/import":
             try:
                 item = source_import.receive(self.rfile, n, self.headers)
@@ -1908,12 +2364,67 @@ class H(BaseHTTPRequestHandler):
         if self.path.startswith("/api/ext/"):
             obj, code = ext_link.handle(self.path, raw, self.headers, self.client_address[0])
             return self._json(obj, code)
+        if self.path == "/api/3d/install":
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+            try:
+                return self._json(blender_stage.start_install())
+            except Exception as error:
+                return self._json({"ok": False, "error": str(error)}, 400)
+        if self.path == "/api/3d/assets/delete":
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+            try:
+                body = json.loads(raw or b"{}")
+                return self._json(blender_stage.delete_asset(body.get("product") or studio_paths.DEFAULT_PRODUCT, body.get("id") or ""))
+            except Exception as error:
+                return self._json({"ok": False, "error": str(error)}, 400)
+        if self.path == "/api/3d/render":
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+            try:
+                body = json.loads(raw or b"{}")
+                if body.get("async"):
+                    return self._json(blender_stage.start_render_job(body))
+                res = blender_stage.run_render(body)
+                if res.get("library"):
+                    _lib["mtime"] = 0
+                return self._json(res)
+            except ValueError as error:
+                return self._json({"ok": False, "error": str(error)}, 400)
+            except Exception as error:
+                return self._json({"ok": False, "error": str(error)}, 500)
+        if self.path == "/api/3d/keep":
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+            try:
+                body = json.loads(raw or b"{}")
+                res = blender_stage.keep_job(body.get("id") or "", attach_muse=bool(body.get("attach_muse")))
+                _lib["mtime"] = 0
+                return self._json(res)
+            except Exception as error:
+                return self._json({"ok": False, "error": str(error)}, 400)
+        if self.path == "/api/3d/open":
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+            try:
+                body = json.loads(raw or b"{}")
+                job = blender_stage.JOBS.get(str(body.get("id") or ""))
+                folder = ((job or {}).get("result") or {}).get("out_dir") or str(blender_stage.OUT_ROOT)
+                os.makedirs(folder, exist_ok=True)
+                open_path(folder)
+                return self._json({"ok": True, "folder": folder})
+            except Exception as error:
+                return self._json({"ok": False, "error": str(error)}, 400)
         if self.path == "/api/lipsync/install":
             if self.client_address[0] not in ("127.0.0.1", "::1"):
                 return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
             try:
                 body = json.loads(raw or b"{}")
-                return self._json(lipsync_runtime.start_install(force=bool(body.get("force"))))
+                return self._json(lipsync_runtime.start_install(
+                    force=bool(body.get("force")),
+                    target_model=str(body.get("model") or "auto"),
+                ))
             except Exception as error:
                 return self._json({"ok": False, "error": str(error)}, 400)
         if self.path == "/api/lipsync/send-to-bg":
@@ -1982,13 +2493,17 @@ class H(BaseHTTPRequestHandler):
                     body.get("video") or body.get("video_mp4") or "",
                     body.get("audio") or body.get("audio_wav") or "",
                     body.get("out") or body.get("out_mp4") or "",
-                    model=str(body.get("model", "1.5")),
-                    steps=int(body.get("steps", 20)),
+                    model=str(body.get("model", "auto")),
+                    quality=str(body.get("quality", "studio")),
+                    steps=int(body["steps"]) if body.get("steps") not in (None, "") else None,
                     guidance=float(body.get("guidance", 1.5)),
                     seed=int(body.get("seed", 1247)),
-                    deepcache=bool(body.get("deepcache", True)),
-                    start_sec=float(body["start_sec"]) if body.get("start_sec") is not None else None,
-                    duration_sec=float(body["duration_sec"]) if body.get("duration_sec") is not None else None,
+                    deepcache=bool(body["deepcache"]) if body.get("deepcache") not in (None, "") else None,
+                    mouth_restore=bool(body.get("mouth_restore", True)),
+                    target_fps=int(body.get("target_fps", body.get("fps", 25)) or 25),
+                    crf=int(body.get("crf", 13) or 13),
+                    start_sec=float(body["start_sec"]) if body.get("start_sec") not in (None, "") else None,
+                    duration_sec=float(body["duration_sec"]) if body.get("duration_sec") not in (None, "") else None,
                 )
                 return self._json(res)
             except ValueError as error:
@@ -2342,6 +2857,139 @@ class H(BaseHTTPRequestHandler):
                     return self._json({"error": "Mẫu nghe thử cần từ 1 đến 5000 ký tự."}, 400)
                 path, = asyncio.run(_tts([{"text": text.strip()}], voice, body.get("rate", "+0%")))
                 return self._json({"url": "/voice-sample/" + os.path.basename(path), "duration": probe_dur(path)})
+            if self.path == "/api/src-blacklist":
+                item_id = body.get("id")
+                item_info = _lib.get("by_id", {}).get(item_id) or {}
+                res = src_blacklist.set_blocked(item_id, bool(body.get("blocked", True)), body.get("reason", ""), body.get("name") or item_info.get("name", ""))
+                if HAS_ADS_SUITE and src_ranking is not None:
+                    try:
+                        src_ranking.set_clip_flag(item_id, blacklist=res["blocked"], note=body.get("reason", ""))
+                    except Exception:
+                        pass
+                return self._json(res)
+            if self.path == "/api/loupe/preview":
+                src = str(body.get("path") or "").strip()
+                if not src and body.get("clipId"):
+                    load_lib()
+                    src = (_lib.get("by_id", {}).get(body["clipId"]) or {}).get("path", "")
+                cfg = loupe_fx.normalize_loupe(body.get("loupe") or body)
+                if not cfg:
+                    return self._json({"error": "Thiếu cấu hình kính lúp."}, 400)
+                base_im = cover_kit._extract_source_frame(src, t_sec=float(body.get("t", 0.3)))
+                base_im = base_im.resize((540, 960), Image.Resampling.LANCZOS)
+                bgr = cv2.cvtColor(np.array(base_im), cv2.COLOR_RGB2BGR)
+                out_bgr = loupe_fx.apply_loupe_frame(bgr, cfg, 1.0)
+                ok, enc = cv2.imencode(".jpg", out_bgr, [int(cv2.IMWRITE_JPEG_QUALITY), 88])
+                return self._bytes(200, enc.tobytes(), "image/jpeg")
+            if self.path == "/api/project/cover/preview":
+                proj = studio_paths.remap_tree(body.get("project") or {})
+                src, auto_t = cover_kit.pick_project_cover_source(proj, int(body.get("slot", 0) or 0))
+                src_override = body.get("source") or body.get("sourcePath") or body.get("source_path")
+                if src_override:
+                    src = str(src_override)
+                t_sec = auto_t if body.get("t") in (None, "") else float(body["t"])
+                im = cover_kit.render_cover(
+                    src, title=body.get("title") or "", badge=body.get("badge") or "",
+                    style=body.get("style") or "editorial", pos=body.get("pos") or "bottom",
+                    accent=body.get("accent") or "#ffe27a", t_sec=t_sec,
+                    show_guide=bool(body.get("guide", body.get("showGuide", True))), scale=0.45,
+                )
+                buf = io.BytesIO()
+                im.save(buf, format="JPEG", quality=88)
+                return self._bytes(200, buf.getvalue(), "image/jpeg")
+            if self.path == "/api/project/cover":
+                proj = studio_paths.remap_tree(body.get("project") or {})
+                res = cover_kit.export_project_cover(
+                    proj, title=body.get("title") or "", badge=body.get("badge") or "",
+                    style=body.get("style") or "editorial", pos=body.get("pos") or "bottom",
+                    accent=body.get("accent") or "#ffe27a", slot_idx=int(body.get("slot", 0) or 0),
+                    t_sec=body.get("t"), source_path=body.get("source") or "",
+                )
+                return self._json(res)
+            if self.path == "/api/graphics/preview":
+                card = body.get("card") or body
+                w = max(270, min(1080, int(body.get("w") or 540)))
+                im = graphics_kit.draw_card_pil(card, w, local_t=float(body.get("t", 1.6)))
+                buf = io.BytesIO()
+                im.save(buf, format="PNG")
+                return self._bytes(200, buf.getvalue(), "image/png")
+            if self.path == "/api/audio/auto-sfx":
+                proj = body.get("project") or {}
+                clips = sound_library.auto_sfx_clips(proj)
+                added = sum(1 for c in clips if c.get("autoSync"))
+                return self._json({"ok": True, "soundClips": clips, "added": added})
+            if self.path == "/api/creative-bank/hook":
+                try:
+                    return self._json(creative_bank.add_custom_hook(DATA, body))
+                except ValueError as e:
+                    return self._json({"error": str(e)}, 400)
+            if self.path == "/api/creative-bank/hook/delete":
+                try:
+                    return self._json(creative_bank.delete_custom_hook(DATA, body.get("id") or ""))
+                except ValueError as e:
+                    return self._json({"error": str(e)}, 400)
+            if self.path == "/api/hit-rate/add":
+                try:
+                    return self._json(creative_bank.add_ledger_entry(DATA, body))
+                except ValueError as e:
+                    return self._json({"error": str(e)}, 400)
+            if self.path == "/api/hit-rate/update":
+                try:
+                    return self._json(creative_bank.update_ledger_entry(DATA, body.get("id") or "", body))
+                except ValueError as e:
+                    return self._json({"error": str(e)}, 400)
+            if self.path == "/api/hit-rate/delete":
+                try:
+                    return self._json(creative_bank.delete_ledger_entry(DATA, body.get("id") or ""))
+                except ValueError as e:
+                    return self._json({"error": str(e)}, 400)
+            if self.path == "/api/project/package/export":
+                try:
+                    res = project_package.export_package(
+                        body.get("name") or "",
+                        project_override=body.get("project"),
+                        include_comp=bool(body.get("includeComp")),
+                        note=body.get("note") or "",
+                    )
+                    return self._json(res)
+                except Exception as e:
+                    return self._json({"error": str(e)}, 400)
+            if self.path == "/api/project/package/open-local":
+                if self.client_address[0] not in ("127.0.0.1", "::1"):
+                    return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+                try:
+                    raw_p = str(body.get("path") or "").strip()
+                    if not raw_p or not os.path.isfile(raw_p):
+                        return self._json({"error": "Không tìm thấy file .hvproj trên máy."}, 404)
+                    res = project_package.import_package(
+                        raw_p,
+                        target_name=str(body.get("targetName") or "").strip(),
+                        product_override=str(body.get("product") or "").strip(),
+                    )
+                    return self._json(res)
+                except Exception as e:
+                    return self._json({"error": str(e)}, 400)
+            if self.path == "/api/project/package/open-folder":
+                if self.client_address[0] not in ("127.0.0.1", "::1"):
+                    return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+                try:
+                    fname = str(body.get("filename") or "").strip()
+                    if fname:
+                        target = project_package.output_package_file(fname)
+                        ai_prompts.show_folder(target)
+                    else:
+                        project_package.PACKAGES_OUT.mkdir(parents=True, exist_ok=True)
+                        ai_prompts.show_folder(project_package.PACKAGES_OUT)
+                    return self._json({"ok": True})
+                except Exception as e:
+                    return self._json({"error": str(e)}, 400)
+            if self.path == "/api/app/register-hvproj":
+                if self.client_address[0] not in ("127.0.0.1", "::1"):
+                    return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+                try:
+                    return self._json(project_package.register_file_assoc(HERE))
+                except Exception as e:
+                    return self._json({"error": str(e)}, 500)
             if self.path == "/api/project/new":
                 project = new_project(body["comp"], body.get("name") or ("clone_" + body["comp"][:6]), body.get("product"))
                 folder = project_manager.normalize_folder(body.get("folder"))
@@ -2419,6 +3067,8 @@ class H(BaseHTTPRequestHandler):
                                 if key in saved:
                                     project[key] = saved[key]
                 original_audio.migrate(project, SPY)
+                if body.get("noBgm"):
+                    project["_noBgm"] = True
                 jid = start_render(project, body.get("quality", "preview"))
                 if jid is None:
                     return self._json({"error": "Studio đang render. Hãy đợi lượt hiện tại hoàn tất."}, 409)
@@ -2498,6 +3148,10 @@ if __name__ == "__main__":
     try:   # tự động cập nhật icon Desktop / Start Menu / macOS .app sau OTA
         import icon_sync
         icon_sync.sync_async(HERE, DATA)
+    except Exception:
+        pass
+    try:   # tự động đăng ký mở file .hvproj bằng bấm đúp (Windows HKCU, không cần quyền admin)
+        project_package.register_file_assoc_async(HERE)
     except Exception:
         pass
     if os.environ.get("CLONE_STUDIO_NO_AUTOINDEX") != "1" and not studio_paths.SETUP_NEEDED:

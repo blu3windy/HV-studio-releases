@@ -176,7 +176,7 @@ class H(BaseHTTPRequestHandler):
                 for f in sorted(os.listdir(ai_scene.JOBS_DIR)):
                     j = ai_scene.get_job(f[:-5])
                     if j.get("status") == "pending" and ((j.get("product") == product) if product else j.get("contract_version") != 2):
-                        out.append({k: j.get(k) for k in ("id", "created", "product", "project", "contract_version", "context_hash", "dur", "type", "text", "voice", "notes", "frames")})
+                        out.append({k: j.get(k) for k in ("id", "created", "product", "project", "contract_version", "context_hash", "dur", "type", "text", "voice", "notes", "frames", "setting_refs", "start_frame")})
                 return self._send(200, {"jobs": out})
             m = re.fullmatch(r"/agent/product/([\w-]+)(?:/asset/([\w-]+))?", p)
             if m:
@@ -203,7 +203,8 @@ class H(BaseHTTPRequestHandler):
                 j = ai_scene.get_job(m.group(1))
                 if not j:return self._send(404,{"error":"no such job"})
                 muse_setup.validate_job_contract(j,self.headers.get("X-Studio-Product"),self.headers.get("X-Studio-Context"))
-                if m.group(2) not in j.get("frames",[]):return self._send(404,{"error":"Frame not in this job"})
+                allowed_frames = set(j.get("frames") or []) | set(j.get("extra_frames") or [])
+                if m.group(2) not in allowed_frames:return self._send(404,{"error":"Frame not in this job"})
                 fp = os.path.join(ai_scene.SFRAMES, m.group(2))
                 if os.path.isfile(fp):
                     with open(fp,"rb") as source:return self._send(200,raw=source.read(),ctype="image/jpeg")

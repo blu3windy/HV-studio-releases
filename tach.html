@@ -56,6 +56,7 @@
 <header class="top">
   <a class="brand" href="/" title="HV Studio — Trang chủ" style="text-decoration:none;color:inherit"><img class="hv-logo" src="/ui-assets/hv-icon.png" alt="HV Studio"></a>
   <div class="seg" id="productSeg" role="tablist" aria-label="Sản phẩm (kết quả lưu vào kho của sản phẩm này)"></div>
+  <a class="adv" href="/3d">🧊 3D Stage</a>
   <a class="adv" href="/huong-dan#tach" target="_blank" rel="noopener">📖 Hướng dẫn</a>
   <a class="adv" href="/pro">Nâng cao</a>
 </header>
@@ -86,8 +87,8 @@
           <p>Biến kịch bản mới thành giọng nói tự nhiên có hơi thở/cảm xúc (Anh, Tây Ban Nha…) hoặc <b>nhái đúng chất giọng thật</b> của bác sĩ/người dẫn từ đoạn mẫu 3–8 giây — chạy offline trên máy, không tốn tiền token.</p>
         </div>
         <div class="ls-step">
-          <b>2. 👄 Lip-sync AI · Khớp khẩu hình</b>
-          <p>Ghép lời thoại mới vừa tạo vào clip MP4 gốc của bác sĩ/người dẫn. AI (<b>LatentSync 1.5</b>) chỉ vẽ lại cử động môi &amp; răng cho khớp tiếng — giữ trọn khuôn mặt, râu và ánh sáng, không bị mờ bệt miệng.</p>
+          <b>2. 👄 Lip-sync AI · Khớp khẩu hình 512×512 HD</b>
+          <p>Ghép lời thoại mới vào clip MP4 gốc của bác sĩ/người dẫn bằng <b>LatentSync 1.6 (512×512)</b> + dán mặt phẫu thuật (giữ 100% ảnh gốc 1080p/4K vùng mắt, mũi, tóc; tự khớp màu da &amp; độ nét râu/môi/răng).</p>
         </div>
         <div class="ls-step">
           <b>3. 👤 Tách nền RVM Pro (khuyên làm sau cùng)</b>
@@ -121,11 +122,16 @@
       <div class="ls-opts">
         <label>Cắt từ giây<input type="number" id="lsStart" min="0" step="0.5" value="0" placeholder="0"></label>
         <label>Độ dài (s)<input type="number" id="lsDur" min="0" step="0.5" placeholder="Theo audio"></label>
-        <label>Chất lượng &amp; tốc độ
-          <select id="lsSteps">
-            <option value="20" selected>Chuẩn sắc nét (20 bước · ~50s/4s)</option>
-            <option value="15">Nhanh hơn (15 bước · ~38s/4s)</option>
-            <option value="25">Rất nét (25 bước · ~65s/4s)</option>
+        <label>Chế độ nét
+          <select id="lsQuality">
+            <option value="studio" selected>Studio HD (Nét nhất · tắt DeepCache · 25 bước)</option>
+            <option value="fast">Nhanh / Nháp (Bật DeepCache · 18 bước)</option>
+          </select>
+        </label>
+        <label>Nhịp hình (FPS)
+          <select id="lsFps">
+            <option value="25" selected>25 fps (Gốc · sắc nét nhất)</option>
+            <option value="30">30 fps (Chuyển mượt cho timeline 30fps)</option>
           </select>
         </label>
         <button type="button" class="btn pri" id="lsRunBtn" style="margin-left:auto">👄 Bắt đầu khớp khẩu hình (GPU)</button>
@@ -137,6 +143,6 @@
   </div>
 </main>
 <div class="toast" id="toast" role="status" hidden></div>
-<script src="/tach.js?v=2"></script>
+<script src="/tach.js?v=3"></script>
 </body>
 </html>

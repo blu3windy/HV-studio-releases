@@ -54,6 +54,43 @@ function dropZone(el, then) {
   el.ondrop = e => { e.preventDefault(); el.classList.remove("dragging"); then([...e.dataTransfer.files]) };
 }
 for (const type of ["dragover", "drop"]) addEventListener(type, e => e.preventDefault());   // thả lệch ra ngoài không làm trang mở file
+addEventListener("drop", e => {
+  const pkg = [...(e.dataTransfer?.files || [])].find(f => /\.hvproj$/i.test(f.name || ""));
+  if (pkg) { e.stopPropagation(); importHvprojEasy(pkg); }
+});
+async function importHvprojEasy(file) {
+  if (!file) return;
+  if (!/\.hvproj$/i.test(file.name || "")) return toast("Hãy chọn file nguồn có đuôi .hvproj.");
+  working("Đang mở file nguồn .hvproj (giữ đủ mọi layer)…");
+  const note = $(".empty .note");
+  try {
+    const res = await sendFile("/api/project/package/import", file, {}, p => {
+      if (note) note.textContent = p < 100 ? `Đang giải nén file nguồn… ${p}%` : "Đang dựng lại toàn bộ layer…";
+    });
+    toast(`✔ Đã mở “${res.name}” — đang chuyển sang trình dựng đủ layer…`, true);
+    location.href = res.url || ("/pro?project=" + encodeURIComponent(res.name));
+  } catch (e) {
+    fail(e);
+    home();
+  }
+}
+function pickHvprojEasy() {
+  chooseFiles([".hvproj"], false, files => { if (files[0]) importHvprojEasy(files[0]); });
+}
+async function exportHvprojEasy(name, btn) {
+  if (btn) btn.disabled = true;
+  toast("⏳ Đang đóng gói file nguồn .hvproj (đủ mọi layer & media)…");
+  try {
+    const res = await api("/api/project/package/export", { name });
+    const mb = (Number(res.size || 0) / 1024 / 1024).toFixed(1);
+    toast(`✔ Đã xuất ${res.filename} (${mb} MB) — đang tải xuống…`, true);
+    const a = document.createElement("a"); a.href = res.url; a.download = res.filename; a.click();
+  } catch (e) {
+    fail(e);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
 const usable = (files, types) => files.filter(f => types.some(t => f.name.toLowerCase().endsWith(t)));
 async function addClips(host, single, files) {
   const list = usable(files, CLIP_TYPES), msg = host.querySelector("#addMsg"), button = host.querySelector("#addMine");
@@ -113,8 +150,13 @@ async function home() {
    <button class="big" id="c2" type="button"><span class="ico">🎞️</span><b>Làm từ clip của mình</b><span>Chọn vài clip hoặc ảnh. Tool nối lại thành 1 video dọc.</span><span class="n" id="n2"></span></button>
    <button class="big" id="c3" type="button"><span class="ico">📁</span><b>Video đã làm</b><span>Xem lại, sửa tiếp hoặc tải về.</span><span class="n" id="n3"></span></button>
    <button class="big" id="c4" type="button"><span class="ico">◩</span><b>Tách nền · Chữ · Lip&#8209;sync</b><span>Giữ người bỏ nền, xóa chữ chèn, hoặc khớp khẩu hình môi theo giọng AI (Chatterbox / TTS).</span></button>
+  </div>
+  <div class="row" style="margin-top:16px;justify-content:center;gap:10px;flex-wrap:wrap">
+   <button class="btn" id="openHvprojHome" type="button" title="Nhập file nguồn .hvproj (như .psd) nhận từ đồng đội — giữ nguyên 100% layer">📦 Mở file nguồn (.hvproj)</button>
+   <span class="note">hoặc kéo thả file <b>.hvproj</b> vào đây / bấm đúp trực tiếp trên Windows</span>
   </div>`;
   $("#c1").onclick = pickRef; $("#c2").onclick = pickClips; $("#c3").onclick = () => myVideos(); $("#c4").onclick = () => location.href = "/tach";
+  $("#openHvprojHome").onclick = pickHvprojEasy;
   homeInfo($("#c1")).catch(fail);
 }
 async function homeInfo(mark) {
@@ -676,7 +718,7 @@ async function myVideos(activeFolder) {
   app.innerHTML = `<button class="back" type="button" id="bk">← Quay lại</button><h1>Video đã làm</h1><p class="sub">${list.length ? "Chọn thư mục hoặc bấm “Mở” để xem và sửa tiếp." : ""}</p>${folderBar}` +
     (shown.length ? `<div class="list">${shown.map(p => `<div class="item">${p.latest ? `<video muted preload="metadata" src="${esc(p.latest.url)}#t=0.3"></video>` : '<div class="ph"></div>'}
       <div><b>${esc(niceName(p.name))}${p.folder ? ` <span class="ftag">${fIcon(p.folder)} ${esc(p.folder)}</span>` : ""}</b><span class="note">${p.scenes} cảnh · ${p.duration} giây${p.latest && p.latest.kind === "final" ? " · đã xuất 1080p" : ""}</span></div>
-      <div class="row"><select class="fpick" data-fp="${esc(p.name)}" aria-label="Thư mục">${folderOpts(p.folder)}</select><button class="btn sm pri" data-o="${esc(p.name)}" type="button">Mở</button>${p.latest ? `<a class="btn sm" href="${esc(p.latest.url)}" download="${esc(p.latest.name)}">Tải về</a>` : ""}<button class="btn sm" data-d="${esc(p.name)}" type="button">Xóa</button></div></div>`).join("")}</div>` : '<div class="empty">Chưa có video nào trong thư mục này.</div>');
+      <div class="row"><select class="fpick" data-fp="${esc(p.name)}" aria-label="Thư mục">${folderOpts(p.folder)}</select><button class="btn sm pri" data-o="${esc(p.name)}" type="button">Mở</button><button class="btn sm" data-pkg="${esc(p.name)}" type="button" title="Xuất file nguồn .hvproj giữ đủ layer để gửi máy khác">📦 .hvproj</button>${p.latest ? `<a class="btn sm" href="${esc(p.latest.url)}" download="${esc(p.latest.name)}">Tải về</a>` : ""}<button class="btn sm" data-d="${esc(p.name)}" type="button">Xóa</button></div></div>`).join("")}</div>` : '<div class="empty">Chưa có video nào trong thư mục này.</div>');
   $("#bk").onclick = home;
   app.onclick = async e => {
     const vf = e.target.closest("[data-vf]");
@@ -690,8 +732,9 @@ async function myVideos(activeFolder) {
         return myVideos(r.folder);
       } catch (er) { return fail(er) }
     }
-    const o = e.target.closest("[data-o]"), d = e.target.closest("[data-d]");
+    const o = e.target.closest("[data-o]"), d = e.target.closest("[data-d]"), pkgBtn = e.target.closest("[data-pkg]");
     if (o) openProject(o.dataset.o, false);
+    if (pkgBtn) exportHvprojEasy(pkgBtn.dataset.pkg, pkgBtn);
     if (d && confirm("Xóa video này? (có thể khôi phục trong bản Nâng cao)")) { try { await api("/api/easy/delete", { name: d.dataset.d }); myVideos(activeFolder) } catch (er) { fail(er) } }
   };
   app.onchange = async e => {

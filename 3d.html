@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>3D Stage (Blender) · HV Studio</title>
+<link rel="icon" type="image/png" href="/ui-assets/hv-icon.png">
+<link rel="shortcut icon" href="/favicon.ico">
+<script>try{const t=localStorage.getItem("cs_theme");if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+<link rel="stylesheet" href="/easy.css?v=5">
+<style>
+.s3d-wrap{max-width:1320px;margin:0 auto;padding:18px 20px 60px}
+.s3d-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.s3d-head h1{margin:0;font-size:24px}
+.s3d-badge{display:inline-flex;align-items:center;gap:6px;padding:5px 12px;border-radius:999px;font-size:12.5px;font-weight:600;border:1px solid var(--line);background:var(--card)}
+.s3d-badge.ok{border-color:color-mix(in srgb,var(--ok) 45%,transparent);color:var(--ok)}
+.s3d-badge.warn{border-color:color-mix(in srgb,#f59e0b 45%,transparent);color:#f59e0b}
+.s3d-grid{display:grid;grid-template-columns:420px minmax(0,1fr);gap:18px;align-items:start}
+.s3d-card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:15px 16px;margin-bottom:14px}
+.s3d-card h2{margin:0 0 10px;font-size:15.5px;display:flex;align-items:center;gap:8px;justify-content:space-between}
+.s3d-stage-box{position:relative;width:100%;aspect-ratio:9/16;border-radius:14px;overflow:hidden;border:1px solid var(--line);background:radial-gradient(circle at 50% 30%,#1e2438,#0c0f19);user-select:none}
+.s3d-stage-box canvas{display:block;width:100%;height:100%}
+.s3d-hud{position:absolute;left:10px;right:10px;bottom:10px;display:flex;justify-content:space-between;align-items:center;pointer-events:none;font-size:11.5px;color:rgba(255,255,255,.85);background:rgba(10,12,20,.62);backdrop-filter:blur(6px);padding:6px 10px;border-radius:9px}
+.s3d-loading{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(10,13,22,.65);font-size:13px;font-weight:600;color:#eef2ff;z-index:5}
+.s3d-loading[hidden]{display:none}
+.s3d-pills{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.s3d-pills button{font-size:12px;padding:6px 10px;border-radius:9px;border:1px solid var(--line);background:var(--card2);color:var(--text);cursor:pointer}
+.s3d-pills button:hover{border-color:var(--acc)}
+.s3d-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.s3d-f{display:grid;gap:4px;font-size:12px;color:var(--mute)}
+.s3d-f.full{grid-column:1/-1}
+.s3d-f select,.s3d-f input{width:100%;padding:8px 10px;border-radius:9px;border:1px solid var(--line);background:var(--card2);color:var(--text);font:inherit;font-size:13px;box-sizing:border-box}
+.s3d-prop-row{display:grid;gap:7px;padding:10px;border-radius:11px;border:1px solid var(--line);background:var(--card2);margin-top:8px}
+.s3d-prop-top{display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:13px}
+.s3d-prop-xyz{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.s3d-prop-xyz label{display:grid;gap:2px;font-size:11px;color:var(--mute)}
+.s3d-prop-xyz input{width:100%;padding:5px 6px;border-radius:7px;border:1px solid var(--line);background:var(--card);color:var(--text);font-size:12px;box-sizing:border-box}
+.s3d-upload{margin-top:10px;padding:11px;border-radius:11px;border:1.5px dashed var(--line);background:var(--card2);display:grid;gap:8px}
+.s3d-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:12px}
+.s3d-actions .btn{padding:11px 12px;font-size:13.5px;justify-content:center}
+.s3d-gallery{display:grid;grid-template-columns:repeat(auto-fill,minmax(175px,1fr));gap:12px;margin-top:12px}
+.s3d-shot{background:var(--card2);border:1px solid var(--line);border-radius:12px;overflow:hidden;display:grid}
+.s3d-shot img,.s3d-shot video{width:100%;aspect-ratio:9/16;object-fit:cover;display:block;background:#0a0d16}
+.s3d-shot .cap{padding:8px 9px;font-size:12px;display:grid;gap:3px}
+.s3d-shot .cap b{font-size:12.5px}
+.s3d-pbar{height:7px;border-radius:999px;background:var(--line);overflow:hidden;margin:8px 0}
+.s3d-pbar i{display:block;height:100%;background:var(--acc);transition:width .25s}
+.s3d-custom-list{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.s3d-chip{display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:999px;border:1px solid var(--line);background:var(--card);font-size:12px}
+.s3d-chip button{border:none;background:none;color:var(--mute);cursor:pointer;font-size:12px;padding:0 2px}
+.s3d-chip button:hover{color:#f87171}
+@media(max-width:960px){.s3d-grid{grid-template-columns:1fr}.s3d-actions{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="brand" href="/" title="HV Studio — Trang chủ" style="text-decoration:none;color:inherit"><img class="hv-logo" src="/ui-assets/hv-icon.png" alt="HV Studio"></a>
+  <div class="seg" id="productSeg" role="tablist" aria-label="Sản phẩm"></div>
+  <a class="adv" href="/tach">◩ Tách &amp; Lip-sync</a>
+  <a class="adv" href="/pro">🎬 Trình dựng</a>
+</header>
+
+<main class="s3d-wrap">
+  <div class="s3d-head">
+    <div>
+      <h1>🧊 3D Stage (Blender GPU) — Khóa sản phẩm chống AI Slop</h1>
+      <p class="sub" style="margin:4px 0 0">Dựng góc quay chuẩn từng milimet bằng Blender (RTX OptiX/CUDA), thêm vật phẩm tùy ý rồi đẩy thẳng làm <b>Start Frame / Ảnh Ref</b> cho Muse.</p>
+    </div>
+    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+      <span id="s3dStatusBadge" class="s3d-badge">Đang kiểm tra Blender…</span>
+      <button type="button" class="btn sm pri" id="s3dInstallBtn" hidden>⬇ Cài Blender 4.2 LTS 1-click (~385 MB)</button>
+    </div>
+  </div>
+  <div id="s3dInstallBar" class="s3d-card" hidden>
+    <b id="s3dInstallStage">Đang cài đặt Blender…</b>
+    <div class="s3d-pbar"><i id="s3dInstallFill" style="width:4%"></i></div>
+  </div>
+
+  <div class="s3d-grid">
+    <!-- Cột trái: Interactive Three.js 9:16 3D Viewport -->
+    <section class="s3d-card" style="position:sticky;top:14px">
+      <h2>🎥 Khung ngắm 3D (9:16) <small style="font-weight:400;color:var(--mute)">Kéo xoay · Lăn zoom</small></h2>
+      <div class="s3d-stage-box" id="s3dViewport">
+        <div class="s3d-loading" id="s3dLoading">Đang nạp mô hình 3D…</div>
+        <div class="s3d-hud"><span id="s3dCamHud">Az 0° · El 4° · 2.4m</span><span id="s3dAspectHud">9:16 Reels Safe</span></div>
+      </div>
+      <div class="s3d-pills" id="s3dPresets">
+        <button type="button" data-cam="0,2,2.55,1.22">🎯 Chính diện</button>
+        <button type="button" data-cam="-36,4,2.35,1.25">🏀 3/4 Trái (Ném đồ)</button>
+        <button type="button" data-cam="34,5,2.25,1.28">↗ 3/4 Phải</button>
+        <button type="button" data-cam="-26,14,0.92,1.82">🪝 Cận móc cửa</button>
+        <button type="button" data-cam="22,8,1.28,0.68">🤐 Cận khóa kéo</button>
+        <button type="button" data-cam="-18,-8,2.10,1.38">🔥 Góc thấp POV</button>
+      </div>
+    </section>
+
+    <!-- Cột phải: Điều khiển sản phẩm, phòng, vật phẩm drop-in & xuất render -->
+    <div>
+      <section class="s3d-card">
+        <h2>1. Sản phẩm chính &amp; Không gian phòng</h2>
+        <div class="s3d-form">
+          <label class="s3d-f full"><span>Mô hình 3D chính (Mẫu sẵn hoặc file 3D bạn tự tải lên)</span>
+            <select id="s3dModel"></select>
+          </label>
+          <label class="s3d-f"><span>Trạng thái sản phẩm</span>
+            <select id="s3dState"></select>
+          </label>
+          <label class="s3d-f"><span>Không gian / Phòng mẫu</span>
+            <select id="s3dEnv"></select>
+          </label>
+          <label class="s3d-f"><span>Tỉ lệ khung hình xuất</span>
+            <select id="s3dAspect">
+              <option value="9:16" selected>9:16 Video Reels / TikTok (1080×1920)</option>
+              <option value="1:1">1:1 Ảnh Store Shopify Vuông (1080×1080)</option>
+              <option value="4:5">4:5 Ảnh Store / Ads Dọc (1080×1350)</option>
+            </select>
+          </label>
+          <label class="s3d-f"><span>Chất lượng Render (Blender GPU)</span>
+            <select id="s3dQuality">
+              <option value="cycles:48" selected>Cycles GPU · Chuẩn sắc nét (48 samples · ~8s)</option>
+              <option value="cycles:72">Cycles GPU · Siêu nét thương mại (72 samples · ~12s)</option>
+              <option value="cycles:28">Cycles GPU · Nháp nhanh (28 samples · ~4s)</option>
+              <option value="eevee:32">EEVEE Next · Siêu tốc (32 samples)</option>
+            </select>
+          </label>
+          <label class="s3d-f"><span>Chuyển động khi xuất Video 3D</span>
+            <select id="s3dMotion">
+              <option value="orbit_arc" selected>Quét vòng cung mềm (−36° → +36° · 3s)</option>
+              <option value="push_in">Đẩy máy cận cảnh (Push-in · 3s)</option>
+              <option value="turntable">Xoay tròn 360° (Turntable · 4s)</option>
+            </select>
+          </label>
+        </div>
+      </section>
+
+      <section class="s3d-card">
+        <h2>2. 📦 Vật phẩm trong cảnh (Props — Thêm vật phẩm tùy ý)</h2>
+        <p class="note" style="margin:0 0 8px">Thả thêm giỏ đồ, bóng rổ, áo phông hoặc <b>tải file 3D bất kỳ (<code>.glb</code>, <code>.gltf</code>, <code>.obj</code>, <code>.fbx</code>, <code>.stl</code>)</b> để dựng bối cảnh đồng nhất 100%.</p>
+        <div class="s3d-pills" id="s3dAddPropBtns"></div>
+        <div id="s3dPropsList"></div>
+
+        <div class="s3d-upload">
+          <div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px">
+            <b>➕ Tải thêm sản phẩm / vật phẩm 3D mới (.glb · .obj · .fbx · .stl)</b>
+            <button type="button" class="btn sm pri" id="s3dPickUpload">📂 Chọn file 3D từ máy</button>
+          </div>
+          <div class="s3d-form">
+            <label class="s3d-f"><span>Vai trò</span>
+              <select id="s3dUpRole">
+                <option value="prop" selected>Vật phẩm phụ trong phòng (Prop)</option>
+                <option value="product">Sản phẩm chính (Hero)</option>
+              </select>
+            </label>
+            <label class="s3d-f"><span>Chiều cao thực tế (mét) · VD: 0.35m</span>
+              <input type="number" id="s3dUpHeight" value="0.35" min="0.05" max="2.5" step="0.05">
+            </label>
+            <label class="s3d-f"><span>Tên hiển thị (tùy chọn)</span>
+              <input type="text" id="s3dUpLabel" placeholder="VD: Đôi Jordan 1, Tuýp kem mới…">
+            </label>
+            <label class="s3d-f"><span>Cách đặt mặc định</span>
+              <select id="s3dUpMount">
+                <option value="floor" selected>Đặt trên sàn / bàn (Z = 0)</option>
+                <option value="door">Treo lên cửa (Y = 0)</option>
+              </select>
+            </label>
+          </div>
+          <div id="s3dUpStatus" class="note"></div>
+          <div id="s3dCustomAssetsList" class="s3d-custom-list"></div>
+        </div>
+      </section>
+
+      <section class="s3d-card">
+        <h2>3. 🚀 Render &amp; Đẩy thẳng làm Ref cho Muse / Store</h2>
+        <div class="s3d-actions">
+          <button type="button" class="btn pri" id="s3dBtnStoryboard" style="grid-column:1/-1">🎞 Duyệt nhanh Storyboard (4 góc · ~25s · 0đ Muse)</button>
+          <button type="button" class="btn pri" id="s3dBtnSingle">📸 Chụp góc đang xem</button>
+          <button type="button" class="btn pri" id="s3dBtnPack6">🎬 Bộ 6 góc Video Ref</button>
+          <button type="button" class="btn pri" id="s3dBtnEcomPack">🛒 Bộ 6 ảnh Store + Thước căn QA</button>
+          <button type="button" class="btn" id="s3dBtnVideo">🎥 Xuất Video 3D (30fps)</button>
+        </div>
+        <p class="note" id="s3dRunNote" style="margin:8px 0 0"></p>
+      </section>
+
+      <section class="s3d-card">
+        <h2>🖼 Kết quả Render 3D</h2>
+        <div id="s3dJobsHost"><p class="note">Chưa có ảnh/video 3D nào trong phiên này. Xoay góc trên khung ngắm rồi bấm «Chụp góc đang xem» hoặc «Chụp bộ 6 góc chuẩn Ref».</p></div>
+      </section>
+    </div>
+  </div>
+</main>
+
+<div class="toast" id="toast" role="status" hidden></div>
+<script type="module" src="/3d.js?v=3"></script>
+</body>
+</html>

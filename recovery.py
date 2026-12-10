@@ -3,8 +3,10 @@ import contextlib
 import json
 import os
 from pathlib import Path
+import re
 import shlex
 import shutil
+import signal
 import socket
 import subprocess
 import sys
@@ -188,10 +190,20 @@ class Runtime:
         if not self.own():
             return False
         try:
-            return (json.loads(self._fetch("/api/app/version"))["version"] == version
+            ver = json.loads(self._fetch("/api/app/version"))
+            active_ver = ver.get("running_version") or ver.get("version")
+            return (active_ver == version
                     and bool(self._fetch("/pro")) and bool(self._fetch("/kho-sang-tao")))
         except (OSError, KeyError, ValueError):
             return False
+
+    def _service_pid(self):
+        """Return currently running main PID of the macOS LaunchAgent service, or None."""
+        res = subprocess.run(["/bin/launchctl", "print", self.service], capture_output=True, text=True)
+        if res.returncode != 0:
+            return None
+        m = re.search(r"\bpid\s*=\s*(\d+)", res.stdout or "")
+        return int(m.group(1)) if m else None
 
     def wait_for_port(self):
         for _ in range(100):
@@ -204,8 +216,25 @@ class Runtime:
 
     def launch(self):
         if self.service:
-            running = subprocess.run(["/bin/launchctl", "print", self.service], capture_output=True).returncode == 0
-            command = (["kickstart", self.service] if running else ["bootstrap", self.domain, str(self.plist)])
+            probe = subprocess.run(["/bin/launchctl", "print", self.service], capture_output=True, text=True)
+            loaded = probe.returncode == 0
+            if loaded:
+                # If launchd KeepAlive respawned the stale pre-update server while files were extracting,
+                # cleanly terminate ONLY that old server PID (never bootout recovery.py itself!) before kickstart.
+                m = re.search(r"\bpid\s*=\s*(\d+)", probe.stdout or "")
+                old_pid = int(m.group(1)) if m else None
+                if old_pid and old_pid != os.getpid():
+                    try:
+                        os.kill(old_pid, signal.SIGTERM)
+                    except OSError:
+                        pass
+                    for _ in range(40):
+                        try:
+                            os.kill(old_pid, 0)
+                        except OSError:
+                            break
+                        time.sleep(.15)
+            command = (["kickstart", self.service] if loaded else ["bootstrap", self.domain, str(self.plist)])
             result = subprocess.run(["/bin/launchctl", *command], capture_output=True, text=True)
             if result.returncode:
                 raise RuntimeError("Không mở lại được dịch vụ Studio: " + result.stderr.strip())

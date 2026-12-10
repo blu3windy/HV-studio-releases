@@ -51,6 +51,13 @@ RECIPES = {
                         stroke="#0b0e17", strokeWidth=.048, edgeWidth=0, shadow=.68, anim="fade", animDur=.18),
     "heavyOutline": dict(_CHIP, font="impact", size=1.16, y=22, background="transparent", fg="#ffffff",
                          stroke="#000000", strokeWidth=.18, edgeWidth=0, shadow=.75, anim="bounce", animDur=.24),
+    # chữ Editorial 2-font (giống Reel Kienobi): chữ thường Sans sạch + từ khoá trong [ngoặc vuông] phóng to 1.55× Serif nghiêng
+    "editorial": dict(_CHIP, font="bold", size=.94, y=30, background="transparent", plate="editorial",
+                      fg="#ffffff", stroke="#0b0e17", strokeWidth=.025, edgeWidth=0, shadow=.58,
+                      padX=28, padY=18, lh=1.18, anim="zoomBlur", animDur=.24, exit="fade"),
+    "editorialGold": dict(_CHIP, font="bold", size=.94, y=30, background="transparent", plate="editorial",
+                          fg="#ffffff", bg="#ffe27a", stroke="#0b0e17", strokeWidth=.025, edgeWidth=0, shadow=.62,
+                          padX=28, padY=18, lh=1.18, anim="slide", animDur=.26, exit="fade"),
     "dualGlow": dict(_CHIP, font="impact", size=1.08, y=66, background="transparent", fg="#ffffff",
                      stroke="#0b0e17", strokeWidth=.085, edge="#55cbed", edgeWidth=.055, shadow=.6, anim="pop", animDur=.2),
 }

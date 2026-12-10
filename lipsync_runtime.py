@@ -248,9 +248,10 @@ def status() -> dict:
         "ready": ready,
         "warm": is_warm(),
         "warm_model": _WORKER.get("model") if is_warm() else "",
-        "engine": "ByteDance LatentSync 1.5",
+        "engine": "ByteDance LatentSync 1.6 (512×512 HD)" if "1.6" in models else "ByteDance LatentSync 1.5",
         "models": models,
-        "default_model": "1.5" if "1.5" in models else (models[0] if models else ""),
+        "default_model": "1.6" if "1.6" in models else (models[0] if models else ""),
+        "has_v16": "1.6" in models,
         "tools_dir": str(root),
         "python": str(py) if py.is_file() else "",
         "script": str(sc) if sc.is_file() else "",
@@ -289,7 +290,7 @@ def _patch_latentsync_repo(repo: Path) -> None:
                 "    if change_fps:\n"
                 "        tmp_ctx = tempfile.TemporaryDirectory(prefix='latentsync_fps_')\n"
                 "        target_video_path = os.path.join(tmp_ctx.name, 'video.mp4')\n"
-                "        subprocess.run([_ffmpeg_bin(), '-loglevel', 'error', '-y', '-nostdin', '-i', str(video_path), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-r', '25', '-crf', '16', target_video_path], check=True)\n"
+                "        subprocess.run([_ffmpeg_bin(), '-loglevel', 'error', '-y', '-nostdin', '-i', str(video_path), '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-r', '25', '-crf', '12', target_video_path], check=True)\n"
                 "    else:\n"
                 "        target_video_path = video_path\n"
                 "    try:\n"
@@ -330,6 +331,11 @@ def _patch_latentsync_repo(repo: Path) -> None:
                 '        else:\n'
                 '            self.image_processor._last_landmarks3 = None',
             )
+        if "synced_video_frames.append(decoded_latents)" in txt:
+            txt = txt.replace(
+                "synced_video_frames.append(decoded_latents)",
+                "synced_video_frames.append(decoded_latents.detach().cpu())\n            torch.cuda.empty_cache()",
+            )
         if "-pix_fmt" not in txt:
             txt = re.sub(
                 r'command = f"ffmpeg -y -loglevel error -nostdin -i \{os\.path\.join\(temp_dir, \'video\.mp4\'\)\}.*?\n\s*subprocess\.run\(command, shell=True\)',
@@ -339,7 +345,7 @@ def _patch_latentsync_repo(repo: Path) -> None:
                 '            ff = imageio_ffmpeg.get_ffmpeg_exe()\n'
                 '        except Exception:\n'
                 '            ff = "ffmpeg"\n'
-                '        subprocess.run([ff, "-y", "-loglevel", "error", "-nostdin", "-i", os.path.join(temp_dir, "video.mp4"), "-i", os.path.join(temp_dir, "audio.wav"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "16", "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", str(video_out_path)], check=True)',
+                '        subprocess.run([ff, "-y", "-loglevel", "error", "-nostdin", "-i", os.path.join(temp_dir, "video.mp4"), "-i", os.path.join(temp_dir, "audio.wav"), "-c:v", "copy", "-c:a", "aac", "-b:a", "256k", "-movflags", "+faststart", str(video_out_path)], check=True)',
                 txt,
                 flags=re.S,
             )
@@ -388,17 +394,19 @@ def _download_file(url: str, dst: Path, pct_start: int, pct_end: int, label: str
     tmp.replace(dst)
 
 
-def start_install(force: bool = False) -> dict:
+def start_install(force: bool = False, target_model: str = "auto") -> dict:
     with INSTALL_LOCK:
         if _INSTALL["state"] == "installing":
             return {"ok": True, "install": dict(_INSTALL)}
         st = status()
-        if st["ready"]:
-            _set_install("done", 100, "Đã cài sẵn bộ Lip-sync GPU.")
+        want_v16 = (target_model == "1.6") or (target_model == "auto" and int((st.get("hardware") or {}).get("vram_mb") or 0) >= 9500)
+        if st["ready"] and (not want_v16 or st.get("has_v16")):
+            _set_install("done", 100, f"Đã cài sẵn {st['engine']}.")
             return {"ok": True, "already_ready": True, "install": dict(_INSTALL)}
         if not force and st["compat"]["level"] == "block":
             raise ValueError(st["compat"]["warning"])
-        _set_install("installing", 2, "Đang chuẩn bị cài đặt Lip-sync (LatentSync 1.5)…")
+        lbl_ver = "LatentSync 1.6 (512×512 HD)" if want_v16 else "LatentSync 1.5"
+        _set_install("installing", 2, f"Đang chuẩn bị cài đặt Lip-sync ({lbl_ver})…")
 
     def _run():
         try:
@@ -478,15 +486,16 @@ def start_install(force: bool = False) -> dict:
                     itxt = itxt.replace("from .mask_renderer import *", "try:\n    from .mask_renderer import *\nexcept Exception:\n    pass")
                     init_py.write_text(itxt, encoding="utf-8")
 
-            # 5. Download LatentSync 1.5 weights & convert FP16 safetensors
-            ckpt_dir = repo / "checkpoints"
+            # 5. Download LatentSync weights (1.6 512x512 HD on >=10GB VRAM, or 1.5 on 6-8GB) & convert FP16 safetensors
+            ckpt_dir = (root / "checkpoints" / "v1.6") if want_v16 else (repo / "checkpoints")
+            hf_repo = "ByteDance/LatentSync-1.6" if want_v16 else "ByteDance/LatentSync-1.5"
             _download_file(
-                "https://huggingface.co/ByteDance/LatentSync-1.5/resolve/main/latentsync_unet.pt",
-                ckpt_dir / "latentsync_unet.pt", 60, 86, "Đang tải trọng số LatentSync 1.5",
+                f"https://huggingface.co/{hf_repo}/resolve/main/latentsync_unet.pt",
+                ckpt_dir / "latentsync_unet.pt", 60, 86, f"Đang tải trọng số {lbl_ver}",
             )
             _download_file(
-                "https://huggingface.co/ByteDance/LatentSync-1.5/resolve/main/whisper/tiny.pt",
-                ckpt_dir / "whisper" / "tiny.pt", 86, 89, "Đang tải Whisper audio encoder",
+                f"https://huggingface.co/{hf_repo}/resolve/main/whisper/tiny.pt",
+                repo / "checkpoints" / "whisper" / "tiny.pt", 86, 89, "Đang tải Whisper audio encoder",
             )
             fp16_st = ckpt_dir / "latentsync_unet_fp16.safetensors"
             if not fp16_st.is_file():
@@ -508,7 +517,7 @@ def start_install(force: bool = False) -> dict:
             )
             subprocess.run([str(py), "-X", "utf8", "-c", init_code], check=True, capture_output=True, env=env, creationflags=NO_WINDOW)
 
-            _set_install("done", 100, "Đã cài xong Lip-sync GPU (LatentSync 1.5) — sẵn sàng chạy!")
+            _set_install("done", 100, f"Đã cài xong Lip-sync GPU ({lbl_ver}) — sẵn sàng chạy!")
         except Exception as exc:
             msg = str(exc)
             if isinstance(exc, subprocess.CalledProcessError):
@@ -572,8 +581,8 @@ def _ensure_worker(model: str):
 def _ffmpeg_for_trim() -> tuple[str, list[str]]:
     cand = sorted((tools_dir() / "venv" / "Lib" / "site-packages" / "imageio_ffmpeg" / "binaries").glob("ffmpeg*.exe"))
     if cand:
-        return str(cand[0]), ["-c:v", "libx264", "-crf", "16"]
-    return "ffmpeg", ["-c:v", "h264_nvenc", "-cq", "18"]
+        return str(cand[0]), ["-c:v", "libx264", "-crf", "12"]
+    return "ffmpeg", ["-c:v", "h264_nvenc", "-cq", "14"]
 
 
 def _trim_video(src: Path, dst: Path, start_sec: float | None, duration_sec: float | None) -> None:
@@ -611,11 +620,15 @@ def run_sync(
     audio_path: str,
     out_path: str = "",
     *,
-    model: str = "1.5",
-    steps: int = 20,
+    model: str = "auto",
+    quality: str = "studio",
+    steps: int | None = None,
     guidance: float = 1.5,
     seed: int = 1247,
-    deepcache: bool = True,
+    deepcache: bool | None = None,
+    mouth_restore: bool = True,
+    target_fps: int = 25,
+    crf: int = 13,
     start_sec: float | None = None,
     duration_sec: float | None = None,
 ) -> dict:
@@ -638,9 +651,21 @@ def run_sync(
         vout = out_dir / f"lipsync_{time.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}.mp4"
     vout.parent.mkdir(parents=True, exist_ok=True)
 
+    q_mode = str(quality or "studio").lower()
+    if steps is None:
+        steps = 18 if q_mode == "fast" else 25
+    if deepcache is None:
+        deepcache = (q_mode == "fast")
     steps = max(5, min(50, int(steps)))
     guidance = max(1.0, min(3.5, float(guidance)))
-    model = "1.6" if str(model) == "1.6" and "1.6" in st["models"] else "1.5"
+    target_fps = 30 if int(target_fps or 25) == 30 else 25
+    crf = max(10, min(22, int(crf or 13)))
+
+    req_model = str(model or "auto").strip()
+    if req_model == "auto":
+        model = "1.6" if "1.6" in st["models"] else "1.5"
+    else:
+        model = "1.6" if req_model == "1.6" and "1.6" in st["models"] else "1.5"
 
     t0 = time.time()
     was_warm = is_warm()
@@ -662,6 +687,9 @@ def run_sync(
                 "guidance": guidance,
                 "seed": int(seed),
                 "deepcache": bool(deepcache),
+                "mouth_restore": bool(mouth_restore),
+                "target_fps": target_fps,
+                "crf": crf,
             }
             proc.stdin.write(json.dumps(req, ensure_ascii=False) + "\n")
             proc.stdin.flush()
@@ -679,9 +707,12 @@ def run_sync(
                 "out": str(vout),
                 "size": vout.stat().st_size,
                 "model": f"LatentSync-{model}",
+                "quality": q_mode,
                 "steps": steps,
                 "guidance": guidance,
                 "deepcache": bool(deepcache),
+                "mouth_restore": bool(mouth_restore),
+                "target_fps": target_fps,
                 "warm": was_warm,
                 "infer_sec": res.get("infer_sec"),
                 "elapsed_sec": round(time.time() - t0, 2),
@@ -722,11 +753,15 @@ def start_job(body: dict) -> dict:
                 vin,
                 ain,
                 body.get("out") or body.get("out_mp4") or "",
-                model=str(body.get("model", "1.5")),
-                steps=int(body.get("steps", 20)),
+                model=str(body.get("model", "auto")),
+                quality=str(body.get("quality", "studio")),
+                steps=int(body["steps"]) if body.get("steps") not in (None, "") else None,
                 guidance=float(body.get("guidance", 1.5)),
                 seed=int(body.get("seed", 1247)),
-                deepcache=bool(body.get("deepcache", True)),
+                deepcache=bool(body["deepcache"]) if body.get("deepcache") not in (None, "") else None,
+                mouth_restore=bool(body.get("mouth_restore", True)),
+                target_fps=int(body.get("target_fps", body.get("fps", 25)) or 25),
+                crf=int(body.get("crf", 13) or 13),
                 start_sec=float(body["start_sec"]) if body.get("start_sec") not in (None, "") else None,
                 duration_sec=float(body["duration_sec"]) if body.get("duration_sec") not in (None, "") else None,
             )

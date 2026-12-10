@@ -258,18 +258,20 @@ NO_PRODUCT = ("SHOT WITHOUT PRODUCT: absolutely no product, tube, jar, bottle, b
               "anywhere in the frame. No text or captions. Vertical 9:16. Generate silent picture unless an approved voice script explicitly requires audio.")
 
 
-def _apply(name, scope, data, agent_label):
+def _apply(name, scope, data, agent_label, setting_refs=None, chain_frames=None, chain_mode="direct"):
     flow = flow_workspace.get_flow(name, scope)
     graph = flow.get("workflow", flow)
     by_id = {n["id"]: n for n in graph["nodes"]}
     c = muse_setup.require_context(flow_workspace.project(name).get("product"))
     p = flow_workspace.project(name)
     changed = 0
+    touched = []
     for s in data["scenes"]:
         try:
             i = int(s["index"])
         except (KeyError, ValueError, TypeError):
             continue
+        touched.append(i)
         base = f"scene_{i + 1}_"
         image, video, neg = (str(s.get(k) or "").strip() for k in ("image_prompt", "video_prompt", "negative_prompt"))
         # cảnh không có sản phẩm thì KHÔNG nhét khóa sản phẩm và gỡ dây nối ảnh bao bì để Muse không tự chèn sản phẩm vào cảnh
@@ -305,12 +307,16 @@ def _apply(name, scope, data, agent_label):
             by_id[base + "negative"]["data"]["text"] = ""
     if not changed:
         raise ValueError("AI không viết được prompt cho cảnh nào trong flow.")
+    flow_workspace.apply_continuity_to_graph(
+        graph, p, touched,
+        setting_refs=setting_refs, chain_frames=chain_frames, chain_mode=chain_mode,
+    )
     graph.setdefault("settings", {})["studioRev"] = uuid.uuid4().hex[:8]   # canvas bỏ bản cũ trong trình duyệt, nạp flow AI vừa viết
     flow_workspace.save_flow({"project": name, "scope": scope, "flow": flow})
     return changed
 
 
-def _worker(task, name, scope, idxs, agent, notes):
+def _worker(task, name, scope, idxs, agent, notes, setting_refs=None, chain_frames=None, chain_mode="direct"):
     t = PLANS[task]
     try:
         p = flow_workspace.project(name)
@@ -336,9 +342,15 @@ def _worker(task, name, scope, idxs, agent, notes):
         if not exe:
             raise RuntimeError(f"{label} chưa được cài trên máy này.")
         t["message"] = f"{label} đang xem cảnh và viết prompt…"
-        text = _run(agent, exe, workdir, _task_prompt(c, scenes, notes), images)
+        cont_hints = []
+        if setting_refs or p.get("settingRefs"):
+            cont_hints.append("SCENE LOCK ACTIVE: Keep the exact same room setting, walls, door, floor, and lighting across scenes.")
+        if chain_frames:
+            cont_hints.append("CHAIN LAST FRAME ACTIVE: Motion continues seamlessly from the previous scene's final frame with zero jump cut.")
+        full_notes = "\n".join(x for x in (notes, *cont_hints) if x)
+        text = _run(agent, exe, workdir, _task_prompt(c, scenes, full_notes), images)
         data = _parse(text)
-        n = _apply(name, scope, data, label)
+        n = _apply(name, scope, data, label, setting_refs=setting_refs, chain_frames=chain_frames, chain_mode=chain_mode)
         t.update(state="done", message=f"{label} đã viết prompt cho {n} cảnh vào flow.", summary=str(data.get("summary_vi") or "")[:400], scope=scope)
     except subprocess.TimeoutExpired:
         t.update(state="error", message="AI chạy quá lâu (hơn 7 phút). Thử lại hoặc chọn AI khác.")
@@ -348,7 +360,7 @@ def _worker(task, name, scope, idxs, agent, notes):
         shutil.rmtree(os.path.join(PLANS_DIR, task), ignore_errors=True)
 
 
-def start(name, idxs, agent, notes):
+def start(name, idxs, agent, notes, setting_refs=None, chain_frames=None, chain_mode="direct"):
     if agent not in {a for a, _, _ in AGENTS}:
         raise ValueError("Chọn Claude, Codex hoặc Antigravity.")
     info = next(a for a in agents(force=True) if a["id"] == agent)
@@ -360,8 +372,12 @@ def start(name, idxs, agent, notes):
         for k in [k for k, v in PLANS.items() if time.time() - v["at"] > 3600]:
             PLANS.pop(k, None)
         PLANS[task] = {"state": "running", "message": "Đang khởi động AI…", "agent": agent, "at": time.time(), "scope": scope}
-    threading.Thread(target=_worker, args=(task, name, scope, idxs, agent, notes), daemon=True).start()
-    return {"task": task, "scope": scope}
+    threading.Thread(
+        target=_worker,
+        args=(task, name, scope, idxs, agent, notes, setting_refs, chain_frames, chain_mode),
+        daemon=True,
+    ).start()
+    return {"task": task, "scope": scope, "chain_direct": bool(chain_frames and chain_mode == "direct")}
 
 
 def status(task):

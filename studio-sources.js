@@ -46,9 +46,9 @@ const libraryStyle=document.createElement('style');libraryStyle.textContent=`
 .rk-zones{display:flex;gap:5px;flex-wrap:wrap}.rk-zones span{font-size:11px;padding:2px 7px;border-radius:6px;background:var(--p2);border:1px solid var(--line)}
 `;document.head.append(libraryStyle);
 
-window.srcRankBadgeHtml=function(perf){
+window.srcRankBadgeHtml=function(perf,item){
+ if(item?.blocked||perf?.blacklist)return '<span class="rk-badge rk-BL" title="Đã đánh dấu né (AI và tự ghép bỏ qua)">🚫 Đã né</span>';
  if(!window.__HV_ADS__||!perf)return '';
- if(perf.blacklist)return '<span class="rk-badge rk-BL" title="Đã cấm AI tự chọn">🚫 Cấm AI</span>';
  const g=perf.grade||'NEW';
  const lbl=g==='NEW'?'NEW':`${g} ${Math.round(perf.score||0)}`;
  const used=perf.used_count>0?`<span class="rk-used" title="Đã dùng trong ${perf.used_count} ad">×${perf.used_count}</span>`:'';
@@ -56,13 +56,43 @@ window.srcRankBadgeHtml=function(perf){
 };
 
 window.renderSrcRankBox=async function(clipId,mount){
- if(!window.__HV_ADS__||!clipId||!mount)return;
+ if(!clipId||!mount)return;
+ let blEntry=null;
+ try{
+  const bl=await fetch('/api/src-blacklist',{cache:'no-store'}).then(r=>r.json());
+  blEntry=bl?.items?.[clipId]||null;
+ }catch{}
+ if(!window.__HV_ADS__){
+  const isBl=!!blEntry;
+  mount.innerHTML=`<div class="rk-box">
+   <div class="row" style="justify-content:space-between;gap:6px">
+    <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0;font-weight:600"><input type="checkbox" id="srcBlToggle" ${isBl?'checked':''}> 🚫 Né tư liệu này (không tự ghép / AI bỏ qua)</label>
+   </div>
+   <div class="row" style="gap:6px">
+    <input id="srcBlReason" placeholder="Lý do né (VD: dính chữ chìm, ngoại hình chưa hợp…)" value="${esc(blEntry?.reason||'')}" style="flex:1;min-width:120px;font-size:11px;padding:4px 8px">
+    <button type="button" id="srcBlSave" style="font-size:11px;padding:4px 9px">Lưu</button>
+   </div>
+  </div>`;
+  const saveBl=async()=>{
+   const blocked=$('#srcBlToggle')?.checked, reason=$('#srcBlReason')?.value||'';
+   try{
+    await fetch('/api/src-blacklist',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:clipId,blocked,reason})});
+    if(typeof status==='function')status(blocked?'Đã đưa clip vào danh sách né (AI bỏ qua)':'Đã bỏ né clip này');
+    if(typeof loadGrid==='function')loadGrid(true);
+    window.renderSrcRankBox(clipId,mount);
+   }catch(e){if(typeof status==='function')status('Lỗi lưu danh sách né: '+e.message)}
+  };
+  if($('#srcBlToggle'))$('#srcBlToggle').onchange=saveBl;
+  if($('#srcBlSave'))$('#srcBlSave').onclick=saveBl;
+  return;
+ }
  let p=(typeof gridCache!=='undefined'&&gridCache[clipId]?.perf)||null;
  try{
   const all=await fetch('/api/src-rankings',{cache:'no-store'}).then(r=>r.json());
   if(all?.items?.[clipId])p=all.items[clipId];
  }catch{}
  p=p||{score:55,grade:'NEW',used_count:0,avg_drop_per_sec:0,hook_3s_avg:null,ctr_avg:0,zone_scores:{},blacklist:false,note:'',history:[]};
+ if(blEntry)p.blacklist=true;
  const g=p.grade||'NEW',sc=Math.round(p.score||55);
  const zLabels={hook:'Hook (0–3s)',early:'3–10s',mid:'10–25s',late:'Cuối'};
  const zHtml=Object.entries(zLabels).map(([k,lbl])=>{
@@ -72,7 +102,7 @@ window.renderSrcRankBox=async function(clipId,mount){
  mount.innerHTML=`<div class="rk-box">
   <div class="row" style="justify-content:space-between">
    <b>📊 Ranking &amp; Hiệu suất Ads</b>
-   <span class="rk-badge rk-${p.blacklist?'BL':g}" style="position:static">${p.blacklist?'🚫 Cấm AI':(g==='NEW'?'NEW · Chưa đủ mẫu':`Hạng ${g} · ${sc}/100`)}</span>
+   <span class="rk-badge rk-${p.blacklist?'BL':g}" style="position:static">${p.blacklist?'🚫 Đã né':(g==='NEW'?'NEW · Chưa đủ mẫu':`Hạng ${g} · ${sc}/100`)}</span>
   </div>
   <div class="rk-bar"><i style="width:${Math.max(4,Math.min(100,sc))}%"></i></div>
   <div class="rk-stats">
@@ -83,19 +113,21 @@ window.renderSrcRankBox=async function(clipId,mount){
   </div>
   <div class="rk-zones">${zHtml}</div>
   <div class="row" style="margin-top:2px">
-   <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0"><input type="checkbox" id="rkBlacklist" ${p.blacklist?'checked':''}> 🚫 Không cho AI tự chọn</label>
-   <input id="rkNote" placeholder="Ghi chú nhanh cho clip này…" value="${esc(p.note||'')}" style="flex:1;min-width:120px;font-size:11px;padding:4px 8px">
+   <label style="display:flex;align-items:center;gap:6px;cursor:pointer;margin:0"><input type="checkbox" id="rkBlacklist" ${p.blacklist?'checked':''}> 🚫 Né clip này (cấm AI)</label>
+   <input id="rkNote" placeholder="Ghi chú / lý do né (dính chữ chìm…)" value="${esc(p.note||blEntry?.reason||'')}" style="flex:1;min-width:120px;font-size:11px;padding:4px 8px">
    <button type="button" id="rkSaveFlag" style="font-size:11px;padding:4px 9px">Lưu</button>
   </div>
  </div>`;
  const saveFlag=async()=>{
   const bl=$('#rkBlacklist')?.checked, note=$('#rkNote')?.value||'';
   try{
+   await fetch('/api/src-blacklist',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({id:clipId,blocked:bl,reason:note})});
    const res=await fetch(`/api/src-rankings/${encodeURIComponent(clipId)}/flag`,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({blacklist:bl,note})}).then(r=>r.json());
-   if(res.ok&&typeof gridCache!=='undefined'&&gridCache[clipId])gridCache[clipId].perf=res.item;
-   if(typeof status==='function')status(bl?'Đã cấm AI tự chọn clip này':'Đã lưu ghi chú Ranking cho clip');
+   if(res.ok&&typeof gridCache!=='undefined'&&gridCache[clipId]){gridCache[clipId].perf=res.item;gridCache[clipId].blocked=!!bl}
+   if(typeof status==='function')status(bl?'Đã cấm AI & tự ghép chọn clip này':'Đã lưu ghi chú cho clip');
+   if(typeof loadGrid==='function')loadGrid(true);
    window.renderSrcRankBox(clipId,mount);
-  }catch(e){if(typeof status==='function')status('Lỗi lưu Ranking: '+e.message)}
+  }catch(e){if(typeof status==='function')status('Lỗi lưu: '+e.message)}
  };
  if($('#rkBlacklist'))$('#rkBlacklist').onchange=saveFlag;
  if($('#rkSaveFlag'))$('#rkSaveFlag').onclick=saveFlag;

@@ -50,6 +50,130 @@ def _default_scene_visual(s, c):
     tpl = ai_scene.TYPE_DESC.get(t) or ai_scene.TYPE_DESC['']
     return tpl.format(product=c.get('name') or 'the product')
 
+def _img_data_url(path):
+    p = Path(str(path))
+    mime = mimetypes.guess_type(p.name)[0] or 'image/jpeg'
+    return 'data:' + mime + ';base64,' + base64.b64encode(p.read_bytes()).decode('ascii')
+
+
+def apply_continuity_to_graph(graph, p, indexes, setting_refs=None, chain_frames=None, chain_mode='direct'):
+    """Attach project-level Scene Lock (1-2 room refs) and optional Chain Last Frame start frames to a 26Flow graph."""
+    import ai_scene
+    nodes = graph.setdefault('nodes', [])
+    edges = graph.setdefault('edges', [])
+    by_id = {n['id']: n for n in nodes}
+
+    # 1. Clean any prior setting_ref_* nodes & edges so repeated plans never duplicate nodes
+    old_sr = {n['id'] for n in nodes if n.get('id', '').startswith('setting_ref_') or n.get('data', {}).get('studioSettingRef')}
+    if old_sr:
+        nodes[:] = [n for n in nodes if n['id'] not in old_sr]
+        edges[:] = [e for e in edges if e.get('source') not in old_sr and e.get('target') not in old_sr]
+        by_id = {n['id']: n for n in nodes}
+
+    # Resolve up to 2 Scene Lock setting reference images (explicit override or persisted project['settingRefs'])
+    prod = p.get('product', studio_paths.DEFAULT_PRODUCT)
+    raw_srefs = p.get('settingRefs') if setting_refs is None else setting_refs
+    resolved_srefs = []
+    seen_fn = set()
+    for sr in (raw_srefs or [])[:2]:
+        try:
+            rec = ai_scene._resolve_image_ref(sr, product=prod)
+            if rec['filename'] not in seen_fn and Path(rec['path']).is_file():
+                seen_fn.add(rec['filename'])
+                resolved_srefs.append(rec)
+        except Exception:
+            continue
+
+    if resolved_srefs:
+        for k, rec in enumerate(resolved_srefs):
+            nid = f'setting_ref_{k}'
+            node_obj = {
+                'id': nid, 'type': 'imageInput', 'x': -460, 'y': -420 - k * 280,
+                'data': {
+                    'localDataUrl': _img_data_url(rec['path']),
+                    'customName': '🔒 Khóa bối cảnh · ' + str(rec.get('name') or f'Phòng {k + 1}')[:40],
+                    'studioSettingRef': True,
+                },
+            }
+            nodes.append(node_obj)
+            by_id[nid] = node_obj
+            for i in indexes:
+                img_id = f'scene_{i + 1}_image'
+                if img_id in by_id:
+                    edges.append({
+                        'id': f'{nid}_{img_id}_reference',
+                        'source': nid, 'sourcePort': 'image',
+                        'target': img_id, 'targetPort': 'reference',
+                    })
+        lock_note = 'SCENE LOCK: Keep the exact room architecture, wall color, door style, floor texture, and lighting mood from the attached setting reference photo(s).'
+        for i in indexes:
+            pid_node = by_id.get(f'scene_{i + 1}_prompt')
+            if pid_node and 'SCENE LOCK:' not in str(pid_node.get('data', {}).get('text') or ''):
+                pid_node['data']['text'] = (str(pid_node['data'].get('text') or '').rstrip() + '\n' + lock_note).strip()
+
+    # 2. Optional Chain Last Frame per scene index {slot_idx: file_path_or_sframe_name}
+    chain_map = chain_frames or {}
+    mode = 'ref' if str(chain_mode or '').lower() == 'ref' else 'direct'
+    for i in indexes:
+        base = f'scene_{i + 1}_'
+        chain_id = base + 'chain_start'
+        if chain_id in by_id:
+            nodes[:] = [n for n in nodes if n['id'] != chain_id]
+            edges[:] = [e for e in edges if e.get('source') != chain_id and e.get('target') != chain_id]
+            by_id = {n['id']: n for n in nodes}
+        raw_cf = chain_map.get(i) if i in chain_map else chain_map.get(str(i))
+        if not raw_cf:
+            continue
+        try:
+            rec = ai_scene._resolve_image_ref(raw_cf, product=prod)
+        except Exception:
+            continue
+        img_node = by_id.get(base + 'image')
+        if not img_node:
+            continue
+        data_url = _img_data_url(rec['path'])
+        ref_node = {
+            'id': chain_id, 'type': 'imageInput',
+            'x': int(img_node.get('x', 670)) - 370, 'y': int(img_node.get('y', 0)) - 430,
+            'data': {
+                'localDataUrl': data_url,
+                'customName': f'🔗 Khung cuối cảnh {max(1, i)}',
+                'studioChainStartFrame': True,
+            },
+        }
+        nodes.append(ref_node)
+        by_id[chain_id] = ref_node
+        edges.append({
+            'id': f'{chain_id}_{base}image_reference',
+            'source': chain_id, 'sourcePort': 'image',
+            'target': base + 'image', 'targetPort': 'reference',
+        })
+        if mode == 'direct':
+            # Pre-seed generateImage asset so Muse skips image generation (0 image credits, 0 visual drift!)
+            img_node['data']['asset'] = {
+                'id': f'chain_start_{i + 1}', 'kind': 'image',
+                'url': data_url, 'name': f'Khung cuối cảnh {max(1, i)}',
+            }
+            img_node['data']['status'] = 'done'
+            img_node['data']['studioChainDirect'] = True
+            mot = by_id.get(base + 'motion')
+            if mot and 'CONTINUITY START FRAME:' not in str(mot.get('data', {}).get('text') or ''):
+                mot['data']['text'] = (
+                    'CONTINUITY START FRAME: Animate directly from the attached exact final frame of the previous scene. '
+                    'Preserve identical subject, pose, room architecture, lighting, and camera angle at 0.0s with zero jump cut.\n'
+                    + str(mot['data'].get('text') or '')
+                ).strip()
+        else:
+            img_node['data'].pop('studioChainDirect', None)
+            pr = by_id.get(base + 'prompt')
+            if pr and 'CHAIN CONTINUITY:' not in str(pr.get('data', {}).get('text') or ''):
+                pr['data']['text'] = (
+                    str(pr['data'].get('text') or '').rstrip()
+                    + '\nCHAIN CONTINUITY: Match the exact room, lighting, subject outfit and continuity of the attached previous-scene final frame while framing this new shot.'
+                ).strip()
+    return graph
+
+
 def new_flow(name,scope='all'):
     p=project(name);c=muse_setup.require_context(p.get('product',studio_paths.DEFAULT_PRODUCT))
     indexes=list(range(len(p['slots']))) if scope=='all' else [int(scope)]
@@ -89,7 +213,9 @@ def new_flow(name,scope='all'):
             clip_order.append(base+'_video'+suffix);clip_secs[base+'_video'+suffix]=shown
         if s.get('type') not in ('cert','3d'):edge('product_references','image',base+'_image','reference')
     node('timeline','timeline',0,0,{'dockOnly':True,'clipOrder':clip_order,'durations':clip_secs})
-    return {'format':'26flow-workflow','version':1,'appVersion':'0.5.2','workflow':{'nodes':nodes,'edges':edges,'groups':[],'notes':[],'settings':{'studioRev':p.get('cutRev') or 'base','studioContext':{'product_id':c['product_id'],'context_hash':c['context_hash'],'project':name,'scope':str(scope)}}}}
+    graph = {'nodes':nodes,'edges':edges,'groups':[],'notes':[],'settings':{'studioRev':p.get('cutRev') or 'base','studioContext':{'product_id':c['product_id'],'context_hash':c['context_hash'],'project':name,'scope':str(scope)}}}
+    apply_continuity_to_graph(graph, p, indexes)
+    return {'format':'26flow-workflow','version':1,'appVersion':'0.5.2','workflow':graph}
 
 def validate(flow,name,scope):
     p=project(name);c=muse_setup.require_context(p.get('product',studio_paths.DEFAULT_PRODUCT))

@@ -15,7 +15,7 @@ def portable(value):
         return value
     return {
         key: studio_paths.portable_media_path(item)
-        if key == "path" and isinstance(item, str)
+        if key in ("path", "avatar", "avatar_path") and isinstance(item, str)
         else portable(item)
         for key, item in value.items()
     }

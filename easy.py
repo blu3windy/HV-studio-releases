@@ -545,6 +545,30 @@ def edit(body):
         project["folder"] = project_manager.normalize_folder(body.get("folder"))
         if project["folder"]:
             project_manager.create_folder({"product": project.get("product"), "folder": project["folder"]}, S["PROJ"], S["DATA"])
+    elif action == "auto_sfx":
+        import sound_library
+        project["soundClips"] = sound_library.auto_sfx_clips(project)
+        project["audioLayersVersion"] = 1
+        extra["autoSfxAdded"] = sum(1 for c in project["soundClips"] if c.get("autoSync"))
+    elif action == "cover":
+        import cover_kit
+        extra["cover"] = cover_kit.export_project_cover(
+            project, title=body.get("title") or "", badge=body.get("badge") or "",
+            style=body.get("style") or "editorial", pos=body.get("pos") or "bottom",
+            accent=body.get("accent") or "#ffe27a", slot_idx=int(body.get("slot", 0) or 0),
+            t_sec=body.get("t"), source_path=body.get("source") or "",
+        )
+    elif action == "transition":
+        idx = int(body["slot"])
+        if not 0 <= idx < n - 1:
+            raise ProjectError("Cảnh chuyển tiếp không hợp lệ.")
+        kind = str(body.get("kind") or "").strip()
+        if not kind:
+            project["slots"][idx].pop("transition", None)
+        else:
+            dur = max(0.07, min(1.0, float(body.get("duration") or 0.30)))
+            align = body.get("align") if body.get("align") in ("center", "before", "after") else "center"
+            project["slots"][idx]["transition"] = {"kind": kind, "duration": dur, "align": align}
     else:
         raise ProjectError("Thao tác không hợp lệ.")
     layers_kit.sync_talker(project)   # đổi cảnh (tách, ghép lại) thì lớp người nói của từng cảnh phải tính lại
@@ -558,7 +582,7 @@ def edit(body):
     return result
 
 
-LAYER_ACTIONS = {"talker", "talker_place", "talker_remove", "layer", "callout", "compare", "grid", "clear"}
+LAYER_ACTIONS = {"talker", "talker_place", "talker_remove", "layer", "callout", "compare", "grid", "clear", "camera", "graphic", "loupe"}
 SOUND_ACTIONS = {"sfx", "sfx_clear", "whoosh"}
 WHOOSH_VOLUME = 1.4   # mặc định cũ 0,14 chỉ hợp khi nhạc 0,25; bật qua action "whoosh" thì tiếng vút phải nghe thấy
 VOICE_BGM_VOLUME = 0.22
@@ -813,7 +837,8 @@ def _layer_action(project, action, body):
     try:
         if action == "talker":
             layers_kit.set_talker(project, _item(product, body.get("clip"), "Người nói"), body.get("a"), body.get("b"), body.get("x"), body.get("y"),
-                                  body.get("sw"), body.get("audio"), body.get("vol"), body.get("in"))
+                                  body.get("sw"), body.get("audio"), body.get("vol"), body.get("in"),
+                                  anim=body.get("anim", "fade"), exit_anim=body.get("exit", "fade"), delay=body.get("delay", 0.0))
             if body.get("fit"):   # chọn điểm vào cho cử chỉ trùng nhịp với người trong mẫu
                 return _fit_talker(project, body)
         elif action == "talker_place":
@@ -835,6 +860,26 @@ def _layer_action(project, action, body):
             layers_kit.add_grid(scene(), [_item(product, i) for i in ids], body.get("cols", 3), body.get("rows", 4))
         elif action == "clear":
             layers_kit.clear(project, body.get("slot"), body.get("what") or "layers")
+        elif action == "camera":
+            layers_kit.set_camera(project, body.get("slot"), body.get("preset"), **{
+                k: body.get(k) for k in ("scale", "cx", "cy", "inAt", "inDur", "outAt", "outDur", "ease", "motionBlur", "scope", "moves")
+                if k in body
+            })
+        elif action == "graphic":
+            layers_kit.add_graphic(scene(), body.get("kind") or "notif", **{
+                k: body.get(k) for k in ("title", "text", "time", "badge", "theme", "accent", "items", "stagger",
+                                         "toggleDelay", "fromVal", "toVal", "prefix", "suffix", "label", "countDur",
+                                         "stars", "quote", "author", "amount", "currency", "leftTitle", "leftPrice",
+                                         "leftSub", "rightTitle", "rightPrice", "rightSub", "totalLabel", "total",
+                                         "stamp", "stampStyle", "user", "incoming", "reply", "replyDelay", "typeDur",
+                                         "dont", "do", "steps", "fillDur", "avatar", "avatar_path", "x", "y", "w", "t0", "t1", "anim", "exit", "sfx")
+                if k in body
+            })
+        elif action == "loupe":
+            layers_kit.set_loupe(project, body.get("slot"), enabled=bool(body.get("enabled", True)), **{
+                k: body.get(k) for k in ("x", "y", "lx", "ly", "radius", "zoom", "dim", "blur", "ringColor", "ringWidth", "handle", "t0", "t1", "animDur")
+                if k in body
+            })
     except layers_kit.LayerError as error:
         raise ProjectError(str(error)) from None
 
@@ -1322,9 +1367,27 @@ def ai_plan_start(body):
         raise ProjectError("Chọn ít nhất 1 cảnh.")
     for i in idxs:
         _ai_slot(project, i)
+    # Optional Chain Last Frame (auto-extract previous scene's sharpest final frame, or accept pre-extracted frame)
+    chain_frames = {}
+    chain_mode = "ref" if str(body.get("chain_mode") or "").lower() == "ref" else "direct"
+    raw_chain = body.get("chain_last_frame")
+    if raw_chain:
+        if isinstance(raw_chain, dict):
+            for k, v in raw_chain.items():
+                if v:
+                    chain_frames[int(k)] = v
+        elif isinstance(raw_chain, str) and raw_chain.strip():
+            chain_frames[idxs[0]] = raw_chain.strip()
+        elif raw_chain is True and idxs[0] > 0:
+            try:
+                ext = ai_scene.extract_last_frame(project=name, slot=idxs[0], from_prev=True)
+                chain_frames[idxs[0]] = ext["filename"]
+            except ValueError as e:
+                raise ProjectError(str(e), 409)
+    setting_refs_override = body.get("setting_refs") if "setting_refs" in body else None
     if body.get("agent") == "template":
         import base64
-        import ai_scene
+        import ai_scene as _ai_scene
         import clip_marks
         import flow_workspace
         scope = str(idxs[0]) if len(idxs) == 1 else "all"
@@ -1340,12 +1403,11 @@ def ai_plan_start(body):
             base = f"scene_{i + 1}_"
             length = max(0.5, float(slot["b"]) - float(slot["a"]))
             has_layout_ref = False
-            if comp and base + "image" in by_id:
+            if comp and base + "image" in by_id and not (i in chain_frames and chain_mode == "direct"):
                 try:
-                    mid = (float(slot["a"]) + float(slot["b"])) / 2.0
-                    frames = ai_scene.scene_frames(comp, float(slot["a"]), float(slot["b"]), 3)
+                    frames = _ai_scene.scene_frames(comp, float(slot["a"]), float(slot["b"]), 3)
                     pick = frames[len(frames) // 2] if frames else ""
-                    fp = os.path.join(ai_scene.SFRAMES, pick) if pick else ""
+                    fp = os.path.join(_ai_scene.SFRAMES, pick) if pick else ""
                     if fp and os.path.isfile(fp):
                         b64 = base64.b64encode(open(fp, "rb").read()).decode("ascii")
                         img_node = by_id[base + "image"]
@@ -1399,11 +1461,18 @@ def ai_plan_start(body):
                     ]
                     by_id[base + m]["data"]["text"] = "\n".join(motion_lines)
                     by_id[base + m]["data"]["studioTemplateNotes"] = instructions
+        flow_workspace.apply_continuity_to_graph(
+            graph, project, idxs,
+            setting_refs=setting_refs_override, chain_frames=chain_frames, chain_mode=chain_mode,
+        )
         graph["settings"]["studioRev"] = os.urandom(5).hex()
         flow_workspace.save_flow({"project": name, "scope": scope, "flow": flow})
-        return {"scope": scope, "ready": True}
+        return {"scope": scope, "ready": True, "chain_direct": bool(chain_frames and chain_mode == "direct")}
     try:
-        return ai_plan.start(name, idxs, str(body.get("agent", "")), str(body.get("notes", ""))[:600])
+        return ai_plan.start(
+            name, idxs, str(body.get("agent", "")), str(body.get("notes", ""))[:600],
+            setting_refs=setting_refs_override, chain_frames=chain_frames, chain_mode=chain_mode,
+        )
     except ValueError as e:
         raise ProjectError(str(e), 409)
 

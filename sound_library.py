@@ -5,9 +5,13 @@ import math
 import os
 from pathlib import Path
 import subprocess
+import uuid
 
 import numpy as np
 
+import graphics_kit
+import sfx_studio
+import smooth
 from studio_paths import HERE, ROOT, SOUND
 
 UPLOADS = HERE / "data" / "sounds"
@@ -30,6 +34,19 @@ def catalog():
     metadata_path = HERE / "data" / "sound_metadata.json"
     metadata = json.loads(metadata_path.read_text(encoding="utf-8")) if metadata_path.exists() else {}
     result = []
+    # 1) Studio Pro bundled 48kHz stereo SFX pack (always first, shipped with app on Windows & macOS)
+    pro_dir = sfx_studio.ensure_pack()
+    if pro_dir.is_dir():
+        for path in sorted(pro_dir.glob("*.wav")):
+            stem = path.stem
+            title, group, rec = sfx_studio.PRO_SFX_META.get(stem, (stem, "other", False))
+            key = hashlib.sha256(("STUDIO_PRO_SFX\\" + path.name).encode()).hexdigest()[:24]
+            result.append({
+                "id": key, "name": stem, "category": "Studio_Pro", "kind": "sfx",
+                "path": str(path), "url": "/sound/" + key,
+                "title": title, "group": group, "pack": "studio-pro", "recommended": rec,
+            })
+    # 2) Workspace SOUND_COLLECTION + user uploads
     for folder in (SOUND / "SFX", UPLOADS):
         if not folder.exists():
             continue
@@ -45,6 +62,111 @@ def catalog():
                                **{field: info for field, info in (metadata.get(identity) or metadata.get(str(path.resolve())) or {}).items()
                                   if field in {"title", "group", "pack", "sourceUrl", "sourceKind", "sourceStart", "sourceEnd", "creditUrl", "duration", "recommended"}}})
     return result
+
+
+def by_stem(stem):
+    """Find a sound item by stem (prefers Studio Pro pack)."""
+    want = str(stem or "").strip().lower()
+    for item in catalog():
+        if item["name"].lower() == want:
+            return item
+    return None
+
+
+def auto_sfx_clips(project):
+    """Build cleanly-timed Studio Pro SFX clips synced to Camera Zooms, Graphic Cards, and Transitions.
+
+    Preserves all user-placed SFX and original audio clips; replaces previous `autoSync` clips cleanly.
+    """
+    existing = [c for c in (project.get("soundClips") or []) if not c.get("autoSync")]
+    items = {it["name"]: it for it in catalog() if it.get("pack") == "studio-pro"}
+    durs = {}
+
+    def _dur(stem):
+        if stem not in durs:
+            it = items.get(stem)
+            if not it:
+                durs[stem] = 0.0
+            else:
+                try:
+                    durs[stem] = float(inspect(it["path"])["duration"])
+                except Exception:
+                    durs[stem] = 0.35
+        return durs[stem]
+
+    added = []
+    used_times = []
+
+    def _add(stem, start_s, vol=0.34, label=""):
+        it = items.get(stem)
+        if not it:
+            return
+        st = max(0.0, round(float(start_s), 3))
+        # Avoid piling identical sounds within 90ms of each other
+        if any(abs(st - prev_t) < 0.09 and prev_s == stem for prev_t, prev_s in used_times):
+            return
+        used_times.append((st, stem))
+        d = _dur(stem) or 0.32
+        added.append({
+            "id": "autosfx_" + uuid.uuid4().hex[:10],
+            "soundId": it["id"],
+            "name": label or it.get("title") or stem,
+            "kind": "sfx",
+            "start": st,
+            "duration": round(d, 3),
+            "offset": 0.0,
+            "speed": 1.0,
+            "volume": round(vol, 3),
+            "fadeIn": 0.004,
+            "fadeOut": 0.018,
+            "muted": False,
+            "autoSync": True,
+        })
+
+    slots = project.get("slots") or []
+    for i, slot in enumerate(slots):
+        sa, sb = float(slot.get("a") or 0), float(slot.get("b") or 0)
+        sdur = max(0.2, sb - sa)
+        # 1) Camera Zoom punches
+        cam = slot.get("camera")
+        if isinstance(cam, dict) and (cam.get("preset") or cam.get("moves")):
+            moves = smooth.resolve_camera_moves(cam, sdur)
+            for m0, m1 in zip(moves, moves[1:]):
+                ds = m1["scale"] - m0["scale"]
+                dt = m1["t"] - m0["t"]
+                if dt > 0.02 and abs(ds) >= 0.08:
+                    if ds > 0:
+                        _add("pro_whoosh_zoom_in", sa + m0["t"] - 0.05, vol=0.30, label="Zoom Vào")
+                    else:
+                        _add("pro_whoosh_zoom_out", sa + m0["t"] - 0.04, vol=0.26, label="Zoom Ra")
+        # 2) Motion Graphic Cards
+        for card in slot.get("graphics") or []:
+            if card.get("sfx") in (False, "none", "off"):
+                continue
+            ct0 = max(0.0, float(card.get("t0") or 0))
+            stem = graphics_kit.suggested_sfx_name(card)
+            _add(stem, sa + ct0, vol=0.36, label=graphics_kit.CARD_KINDS.get(card.get("kind"), "Graphic"))
+            if str(card.get("kind") or "") == "checklist":
+                stagger = max(0.08, float(card.get("stagger") or 0.24))
+                delay = float(card.get("toggleDelay") or 0.22)
+                for ti in range(min(4, len(card.get("items") or []))):
+                    _add("pro_toggle_on", sa + ct0 + delay + ti * stagger, vol=0.28, label=f"Toggle {ti + 1}")
+            elif str(card.get("kind") or "") == "imessage":
+                _add("pro_imessage_pop", sa + ct0 + float(card.get("replyDelay") or 0.42), vol=0.34, label="Tin nhắn trả lời")
+            elif str(card.get("kind") or "") == "search_bar":
+                for ki in range(1, 5):
+                    _add("pro_key_type_soft", sa + ct0 + 0.12 + ki * 0.18, vol=0.22, label=f"Gõ phím {ki}")
+        # 3) Transitions
+        tr = (slot.get("transition") or {}).get("kind")
+        if tr and i < len(slots) - 1:
+            if tr in ("flashblur", "lightleak"):
+                _add("pro_flash_swell", sb - 0.14, vol=0.30, label="Chuyển cảnh Flash")
+            elif tr in ("whipleft", "whipright", "whipup", "whipdown", "zoomwhip", "zoomin_blur", "zoomout_blur"):
+                _add("pro_whoosh_silk_fast", sb - 0.14, vol=0.32, label="Chuyển cảnh Whip")
+            elif tr in ("carousel3d", "smoothdissolve"):
+                _add("pro_whoosh_swish_soft", sb - 0.10, vol=0.24, label="Chuyển cảnh mượt")
+
+    return existing + added
 
 
 def inspect(path):

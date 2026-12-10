@@ -97,7 +97,7 @@ def remap_tree(obj):
     if isinstance(obj, dict):
         for key, val in obj.items():
             if isinstance(val, str):
-                if (key == "path" and val.startswith(MEDIA_SCOPES)) or os.path.isabs(val) or re.match(r"^[A-Za-z]:[/\\]", val) or "CreativeVideoFactory" in val or "Abera Work" in val:
+                if (key in ("path", "avatar", "avatar_path") and val.startswith(MEDIA_SCOPES)) or os.path.isabs(val) or re.match(r"^[A-Za-z]:[/\\]", val) or "CreativeVideoFactory" in val or "Abera Work" in val:
                     obj[key] = remap(val)
             else:
                 remap_tree(val)
@@ -245,6 +245,7 @@ def cleanup_old_finals(folder, keep_file=None, legacy_out_dir=None, project_pref
     """Remove older final MP4s / soi-chu sheets so only the newest FINAL video remains per project."""
     removed = []
     keep_name = Path(keep_file).name.lower() if keep_file else ""
+    keep_is_nobgm = keep_name.endswith("_nobgm.mp4")
     folder_p = Path(folder)
     if folder_p.is_dir():
         for f in folder_p.iterdir():
@@ -252,6 +253,10 @@ def cleanup_old_finals(folder, keep_file=None, legacy_out_dir=None, project_pref
                 continue
             low = f.name.lower()
             if low == keep_name or low == "manifest.json":
+                continue
+            if keep_is_nobgm and not low.endswith("_nobgm.mp4"):
+                continue
+            if not keep_is_nobgm and low.endswith("_nobgm.mp4"):
                 continue
             if low.endswith(".mp4") or low.endswith("_soi-chu.jpg"):
                 try:
@@ -354,11 +359,17 @@ def product_of(path):
 
 
 def item_product(path):
-    """Product of a library file. Only graphics under SOUND_COLLECTION are shared by every product; footage outside the
-    product SOURCES folders (staged footage, channel assets, AI clones) was made for the first product."""
+    """Product of a library file. Only graphics under SOUND_COLLECTION and Studio data/ (packages, voices, 3D) are shared
+    by every product; footage outside product SOURCES folders (staged footage, channel assets, AI clones) was made for the first product."""
     owner = product_of(path)
     if owner:
         return owner
+    try:
+        resolved = Path(remap(str(path))).resolve()
+        if resolved.is_relative_to((HERE / "data").resolve()):
+            return "shared"
+    except (OSError, ValueError):
+        pass
     rel = rel_of(path).lower()
     return "shared" if rel.startswith("sound_collection/") else DEFAULT_PRODUCT
 
