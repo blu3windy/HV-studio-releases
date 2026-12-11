@@ -1,0 +1,892 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>HV Studio · Ads Monitor</title>
+<link rel="icon" type="image/png" href="/ui-assets/hv-icon.png">
+<link rel="shortcut icon" href="/favicon.ico">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{
+  --bg:#0b0d14;--p:#131622;--p2:#1a1e2e;--p3:#0f121c;--line:#252a3f;--line2:#333a56;
+  --fg:#eef1fb;--mut:#8b95b3;--acc:#7c5cff;--ok:#22c55e;--warn:#f59e0b;--bad:#ef4444;
+  --r:12px
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:13.5px/1.45 Inter,system-ui,"Segoe UI",sans-serif;-webkit-font-smoothing:antialiased}
+a{color:inherit;text-decoration:none}
+button,select,input,textarea{font:inherit;color:var(--fg);background:var(--p2);border:1px solid var(--line);border-radius:8px;padding:6px 11px;transition:border-color .15s,background .15s}
+button{cursor:pointer}
+button:hover,select:hover{border-color:var(--line2)}
+button:disabled{opacity:.45;cursor:default}
+button.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+button.pri:hover{filter:brightness(1.08)}
+button.ghost{background:transparent;border-color:var(--line)}
+button.ghost:hover{background:var(--p2);border-color:var(--acc)}
+
+/* Topbar */
+#top{position:sticky;top:0;z-index:30;display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:10px 18px;background:rgba(19,22,34,.92);backdrop-filter:blur(12px);border-bottom:1px solid var(--line)}
+.brand{font-weight:700;font-size:15px;letter-spacing:-.2px;display:inline-flex;align-items:center;gap:6px}
+.grow{flex:1}
+.seg{display:inline-flex;background:var(--p3);border:1px solid var(--line);border-radius:9px;padding:2px;gap:2px}
+.seg button{border:0;border-radius:7px;background:transparent;padding:5px 11px;font-size:12.5px;color:var(--mut)}
+.seg button.on{background:var(--acc);color:#fff;font-weight:600}
+.menu-wrap{position:relative}
+.menu-pop{display:none;position:absolute;right:0;top:100%;padding-top:8px;z-index:50;min-width:265px}
+.menu-wrap:hover .menu-pop,.menu-wrap:focus-within .menu-pop{display:block}
+.menu-card{background:var(--p);border:1px solid var(--line2);border-radius:12px;padding:6px;box-shadow:0 16px 40px #000a;display:grid;gap:3px}
+.menu-item{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;border-radius:8px;font-size:12.5px;background:transparent;border:0;text-align:left;width:100%;color:var(--fg);cursor:pointer}
+.menu-item:hover{background:var(--p2)}
+.menu-item small{color:var(--mut);font-size:11px;display:block;font-weight:400}
+.menu-sep{height:1px;background:var(--line);margin:4px 6px}
+
+/* Main */
+main{max-width:1240px;margin:0 auto;padding:18px 18px 40px}
+.err-box{background:#340d15;border:1px solid #ef4444;color:#fecaca;border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:13px}
+
+/* Summary Strip */
+.sum-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:16px}
+@media(max-width:900px){.sum-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.sum-card{background:var(--p);border:1px solid var(--line);border-radius:var(--r);padding:12px 14px;display:flex;flex-direction:column;gap:4px}
+.sum-card small{color:var(--mut);font-size:11.5px;font-weight:500}
+.sum-card .big{font-size:20px;font-weight:750;letter-spacing:-.3px}
+.sum-card .sub{font-size:11.5px;color:var(--mut)}
+.cap-bar{height:5px;border-radius:99px;background:var(--p3);overflow:hidden;margin-top:4px}
+.cap-bar>i{display:block;height:100%;border-radius:99px;background:linear-gradient(90deg,#22c55e,#7c5cff)}
+
+/* Pills */
+.pill{display:inline-flex;align-items:center;gap:5px;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap}
+.pill.active{background:rgba(34,197,94,.16);color:#4ade80}
+.pill.paused{background:rgba(148,163,184,.14);color:#94a3b8}
+.pill.warn{background:rgba(245,158,11,.16);color:#fbbf24}
+.pill.bad{background:rgba(239,68,68,.18);color:#f87171}
+.dot{width:7px;height:7px;border-radius:50%;display:inline-block}
+.dot.on{background:#22c55e;box-shadow:0 0 8px #22c55e}
+.dot.off{background:#64748b}
+
+/* Campaign Card */
+.camp{background:var(--p);border:1px solid var(--line);border-radius:14px;padding:15px 16px;margin-bottom:12px;transition:border-color .15s}
+.camp.is-active{border-color:color-mix(in srgb,var(--ok) 35%,var(--line))}
+.camp-top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.camp-title{font-size:15px;font-weight:700;display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.camp-meta{font-size:12px;color:var(--mut);margin-top:3px;display:flex;gap:10px;flex-wrap:wrap}
+
+/* Clean 6-column KPI row */
+.kpi-row{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px;margin-bottom:10px}
+@media(max-width:860px){.kpi-row{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.kpi{background:var(--p3);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+.kpi small{display:block;color:var(--mut);font-size:11px}
+.kpi strong{display:block;font-size:16px;margin-top:2px;font-weight:700}
+.kpi span{display:block;font-size:11px;color:var(--mut);margin-top:2px}
+.good{color:#4ade80!important}.warn-c{color:#fbbf24!important}.bad-c{color:#f87171!important}
+
+/* Funnel strip */
+.funnel-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:7px 11px;background:var(--p3);border-radius:9px;font-size:12px;color:var(--mut);margin-bottom:10px}
+.funnel-line b{color:var(--fg)}
+
+/* Target line + Ads list */
+.target-box{display:flex;flex-direction:column;gap:5px;padding:8px 11px;background:rgba(124,92,255,.06);border:1px solid color-mix(in srgb,var(--acc) 22%,var(--line));border-radius:9px;font-size:12px;margin-bottom:10px}
+.target-line{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.target-line .t-lbl{color:var(--mut);font-weight:600}
+.ads-list{display:grid;gap:6px;padding-top:6px;border-top:1px solid var(--line)}
+.ad-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:7px 10px;background:var(--p3);border:1px solid var(--line);border-radius:9px;font-size:12.5px}
+.ad-row select{max-width:260px;padding:4px 8px;font-size:12px}
+
+.empty{text-align:center;padding:44px 18px;background:var(--p);border:1px dashed var(--line2);border-radius:14px;color:var(--mut)}
+.empty h3{color:var(--fg);margin:0 0 8px}
+
+/* Dialogs */
+dialog{width:min(580px,94vw);background:var(--p);color:var(--fg);border:1px solid var(--line2);border-radius:14px;padding:18px 20px;box-shadow:0 24px 64px #000b}
+dialog::backdrop{background:#000a;backdrop-filter:blur(4px)}
+dialog h3{margin:0 0 8px}
+dialog label{display:grid;gap:5px;margin-bottom:11px;font-size:12.5px;color:var(--mut)}
+dialog input,dialog textarea{width:100%}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.mut{color:var(--mut);font-size:12px}
+
+/* Retention Modal */
+.ret-dlg{width:min(1060px,96vw);max-height:92vh;overflow:auto}
+.ret-chart-wrap{position:relative;background:#090b12;border:1px solid var(--line);border-radius:11px;padding:10px;margin:10px 0}
+.ret-svg{width:100%;height:255px;display:block;cursor:crosshair}
+.ret-tip{position:absolute;pointer-events:none;background:#141827f2;border:1px solid var(--acc);border-radius:10px;padding:8px 10px;font-size:12px;display:none;gap:8px;align-items:center;box-shadow:0 10px 28px #000a;max-width:340px;z-index:10}
+.ret-tip img{width:40px;height:68px;object-fit:cover;border-radius:6px;background:#000;flex:none}
+.sc-tbl{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:10px}
+.sc-tbl th,.sc-tbl td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+.sc-tbl th{color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.3px}
+.sc-tbl tr.hi{background:color-mix(in srgb,var(--acc) 16%,transparent)}
+.sc-thumb{width:40px;height:68px;object-fit:cover;border-radius:6px;background:#090b12;border:1px solid var(--line);vertical-align:middle;margin-right:9px;flex:none;transition:transform .15s}
+.sc-thumb:hover{transform:scale(1.65);z-index:20;position:relative;box-shadow:0 8px 22px #000c}
+.sc-src-cell{display:flex;align-items:center;gap:2px}
+.ret-strip-wrap{margin:8px 0 10px}
+.ret-strip-hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;font-size:12px;color:var(--mut)}
+.ret-strip{display:flex;gap:8px;overflow-x:auto;padding:4px 2px 8px;scrollbar-width:thin}
+.ret-card{flex:none;width:82px;background:var(--p2);border:1.5px solid var(--line);border-radius:10px;padding:4px;cursor:pointer;display:flex;flex-direction:column;gap:4px;transition:transform .12s,border-color .12s}
+.ret-card:hover{transform:translateY(-2px);border-color:var(--acc)}
+.ret-card.v-WIN{border-color:#22c55e88}.ret-card.v-WARN{border-color:#f59e0b88}.ret-card.v-DROP{border-color:#ef444499}
+.ret-card img{width:100%;height:118px;object-fit:cover;border-radius:6px;background:#090b12;display:block}
+.ret-card .rc-top{display:flex;justify-content:space-between;align-items:center;font-size:10.5px;font-weight:700}
+.ret-card .rc-name{font-size:10px;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ret-info-bar{padding:9px 12px;border-radius:9px;background:color-mix(in srgb,var(--acc) 11%,var(--p2));border:1px solid color-mix(in srgb,var(--acc) 35%,var(--line));font-size:12.5px;margin:8px 0;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap}
+.v-WIN{background:#14532d;color:#4ade80}.v-OK{background:#1e293b;color:#cbd5e1}.v-WARN{background:#451a03;color:#fbbf24}.v-DROP{background:#450a0a;color:#f87171}.v-WAIT{background:#1e1b4b;color:#a5b4fc}
+.cache-bar{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:10px 14px;border-radius:10px;margin-bottom:12px;background:#451a0366;border:1px solid #f59e0b66;font-size:12.5px}
+.diag-wrap{margin:10px 0 12px;display:grid;gap:9px}
+.diag-hero{padding:11px 14px;border-radius:10px;background:linear-gradient(135deg,color-mix(in srgb,var(--acc) 18%,var(--p2)),var(--p2));border:1px solid color-mix(in srgb,var(--acc) 45%,var(--line));display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.diag-hero.k-hook,.diag-hero.k-cliff{background:linear-gradient(135deg,#450a0a88,var(--p2));border-color:#ef444466}
+.diag-hero.k-slide{background:linear-gradient(135deg,#451a0388,var(--p2));border-color:#f59e0b66}
+.diag-hero.k-offer{background:linear-gradient(135deg,#14532d66,var(--p2));border-color:#22c55e66}
+.diag-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px}
+.diag-card{background:var(--p2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:12px;display:flex;flex-direction:column;gap:5px}
+.diag-card h4{margin:0;font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);display:flex;align-items:center;justify-content:space-between;gap:6px}
+.diag-card .d-big{font-size:18px;font-weight:750;line-height:1.2}
+.cliff-list{display:flex;flex-direction:column;gap:5px;margin-top:2px}
+.cliff-item{padding:6px 8px;border-radius:7px;background:var(--p);border:1px solid var(--line);cursor:pointer;transition:border-color .12s;text-align:left}
+.cliff-item:hover{border-color:#f87171}
+.cliff-item b{color:#f87171}
+.sc-script{margin-top:4px;font-size:11px;color:#cbd5e1;line-height:1.35;max-width:260px}
+.sc-script .sc-tx{color:#93c5fd;display:block;margin-top:2px}
+@media(max-width:860px){.diag-grid{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<div id="top">
+  <a href="/pro" style="padding:5px 10px;border:1px solid var(--line);border-radius:8px;font-size:12.5px">← Pro</a>
+  <span class="brand" style="display:inline-flex;align-items:center;gap:8px"><img src="/ui-assets/hv-icon.png" alt="HV Studio" style="width:26px;height:26px;border-radius:7px;display:block">Ads Monitor</span>
+  <span id="tokBadge" class="pill active">Chỉ đọc</span>
+  <span class="grow"></span>
+  <div class="seg" id="filterSeg">
+    <button type="button" data-active="1">Đang chạy</button>
+    <button type="button" data-active="0">Tất cả</button>
+  </div>
+  <select id="selPreset" aria-label="Khoảng thời gian">
+    <option value="today">Hôm nay</option>
+    <option value="yesterday">Hôm qua</option>
+    <option value="last_3d">3 ngày qua</option>
+    <option value="last_7d">7 ngày qua</option>
+    <option value="last_30d">30 ngày qua</option>
+    <option value="maximum">Toàn thời gian</option>
+  </select>
+  <button type="button" id="btnReset" class="pri">↻ Làm mới</button>
+  <a href="/huong-dan#ads" target="_blank" rel="noopener" style="padding:5px 10px;border:1px solid var(--line);border-radius:8px;font-size:12.5px" title="Hướng dẫn cài Token Meta & đọc biểu đồ Drop từng giây">📖 Hướng dẫn</a>
+  <div class="menu-wrap">
+    <button type="button" class="ghost">⚙ Công cụ ▾</button>
+    <div class="menu-pop">
+      <div class="menu-card">
+        <button type="button" class="menu-item" id="btnAutoMatch"><span>✨ Quét FINAL_ADS &amp; Tự khớp Ad<small>Quét video mới copy vào FINAL_ADS · khớp mã HVR / tên / thời lượng</small></span></button>
+        <button type="button" class="menu-item" id="btnOpenFinalDir"><span>📂 Mở thư mục FINAL_ADS<small>Nơi lưu 1 bản Final duy nhất + thả video cũ vào để tự chia cảnh</small></span></button>
+        <button type="button" class="menu-item" id="btnSyncRank"><span>⚡ Đồng bộ Ranking src<small>Cập nhật điểm S/A/B/C/D cho thư viện</small></span></button>
+        <button type="button" class="menu-item" id="btnCfg"><span>⚙ Cài đặt Meta API &amp; KPI<small>Ad Account, Token, tiền tố tên camp</small></span></button>
+        <div class="menu-sep"></div>
+        <a id="bmDragLink" href="#" class="menu-item" style="cursor:grab" title="Kéo thả lên thanh dấu trang Chrome đang mở Meta Business Suite"><span>📌 Lấy Drop 1s Meta<small>Kéo lên thanh dấu trang Chrome mở Meta</small></span><span class="pill active">Kéo</span></a>
+        <button type="button" class="menu-item" id="bmCopyBtn"><span>📋 Copy mã Bookmarklet Drop 1s</span></button>
+        <div class="menu-sep"></div>
+        <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener" class="menu-item"><span>🔑 Mở Graph API Explorer<small>Lấy / gia hạn Token Meta</small></span></a>
+        <a id="bmTokDragLink" href="#" class="menu-item" style="cursor:grab" title="Kéo thả lên thanh dấu trang Chrome đang mở Graph API Explorer"><span>⚡ Gửi Token về Studio<small>Kéo lên thanh dấu trang Chrome mở Meta</small></span><span class="pill active">Kéo</span></a>
+        <div class="menu-sep"></div>
+        <a href="/huong-dan#ads" target="_blank" rel="noopener" class="menu-item"><span>📖 Hướng dẫn dùng Ads Monitor<small>Cách lấy Token, nối FINAL_ADS &amp; đọc Drop 1s</small></span></a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<main>
+  <div id="errBox" class="err-box" hidden></div>
+  <div id="cacheBanner" class="cache-bar" hidden></div>
+  <div id="sumStrip" class="sum-grid" hidden></div>
+  <div id="campList"></div>
+  <details id="rulesWrap" class="camp" style="padding:11px 15px" hidden>
+    <summary style="cursor:pointer;font-weight:600;font-size:13px" id="rulesTitle">🛡 Quy tắc cắt lỗ tự động</summary>
+    <div id="rulesList" class="row" style="margin-top:10px"></div>
+  </details>
+</main>
+
+<dialog id="cfgDlg">
+  <form id="cfgForm">
+    <div class="row" style="justify-content:space-between;margin-bottom:10px">
+      <h3>⚙ Cài đặt Meta Ads API</h3>
+      <button type="button" id="cfgClose">✕</button>
+    </div>
+    <p class="mut" style="margin:0 0 12px">Lưu riêng trên máy bạn tại <code>app/data/ads_config.json</code> (không đẩy lên Git/OTA). Tool chỉ đọc số liệu (<code>ads_read</code>), không chỉnh sửa quảng cáo. <a href="/huong-dan#ads" target="_blank" rel="noopener" style="color:#a78bfa;text-decoration:underline">Xem hướng dẫn lấy Token từng bước ↗</a></p>
+    <label>Ad Account ID (lấy từ thanh địa chỉ Trình quản lý quảng cáo, VD: <code>act_123456789</code>)
+      <input id="cfgAccount" placeholder="act_123456789" autocomplete="off" required>
+    </label>
+    <label>Meta Access Token (quyền <code>ads_read</code> · để trống nếu giữ token đang dùng)
+      <input id="cfgToken" type="password" placeholder="EAA..." autocomplete="off">
+      <small id="cfgTokenSaved" class="mut"></small>
+    </label>
+    <label>Tiền tố tên Campaign chuẩn (tùy chọn — tự cảnh báo nếu đặt sai tên)
+      <input id="cfgPrefix" placeholder="VD: #BRAND_US_... (để trống nếu không cần)" autocomplete="off">
+    </label>
+    <div class="row">
+      <label style="flex:1">CPC mục tiêu (&lt; $)<input id="cfgCpc" type="number" step="0.01" value="0.53"></label>
+      <label style="flex:1">CTR tốt (≥ %)<input id="cfgCtr" type="number" step="0.1" value="1.5"></label>
+      <label style="flex:1">Hook 3s tốt (≥ %)<input id="cfgHook" type="number" step="1" value="30"></label>
+    </div>
+    <details style="margin:4px 0 12px">
+      <summary class="mut" style="cursor:pointer">Page Access Token (tuỳ chọn cho App cũ)</summary>
+      <div style="margin-top:8px">
+        <div id="cfgPageTokensList" class="mut" style="margin-bottom:6px"></div>
+        <div class="row">
+          <input id="cfgPageId" placeholder="Page ID" style="flex:1" autocomplete="off">
+          <input id="cfgPageTok" type="password" placeholder="Page Token" style="flex:1.5" autocomplete="off">
+        </div>
+      </div>
+    </details>
+    <div class="row" style="justify-content:flex-end">
+      <button type="submit" class="pri">💾 Lưu &amp; Tải số liệu</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="retDlg" class="ret-dlg">
+  <div class="row" style="justify-content:space-between;margin-bottom:6px">
+    <div>
+      <h3 id="retTitle" style="margin:0">📉 Drop từng giây theo từng cảnh</h3>
+      <div id="retSub" class="mut"></div>
+    </div>
+    <div class="row">
+      <button type="button" id="retRefresh">↻ Tải lại</button>
+      <button type="button" id="retClose">✕</button>
+    </div>
+  </div>
+  <div id="retChartWrap" class="ret-chart-wrap">
+    <svg id="retSvg" class="ret-svg" viewBox="0 0 960 255" preserveAspectRatio="none"></svg>
+    <div id="retTip" class="ret-tip"></div>
+  </div>
+  <div id="retBanner" hidden></div>
+  <div id="retDiag" class="diag-wrap" hidden></div>
+  <div id="retStripWrap" class="ret-strip-wrap" hidden>
+    <div class="ret-strip-hd"><b style="color:var(--fg)">🎞 Dải hình từng cảnh (src) theo đúng thứ tự video</b><span id="retStripMeta"></span></div>
+    <div id="retStrip" class="ret-strip"></div>
+  </div>
+  <details style="margin:8px 0 10px;border:1px solid var(--line);border-radius:9px;padding:8px 11px;background:var(--p2)">
+    <summary style="cursor:pointer;font-size:12.5px;font-weight:600">📥 Dán tay đường cong 1s thật (JSON từ Bookmarklet hoặc chuỗi %)</summary>
+    <div style="margin-top:8px;display:grid;gap:7px">
+      <textarea id="retImportText" rows="3" style="font:12px monospace" placeholder='Dán JSON từ nút "Copy JSON" của Bookmarklet, hoặc chuỗi %: 100, 74.2, 58.1, 46.5, ...'></textarea>
+      <div class="row">
+        <button type="button" id="retImportBtn" class="pri">💾 Lưu 1s &amp; Chấm lại Ranking</button>
+        <small id="retImportMsg" class="mut"></small>
+      </div>
+    </div>
+  </details>
+  <div id="retScenes"></div>
+</dialog>
+
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const money=v=>"$"+Number(v||0).toFixed(2);
+const num=v=>Number(v||0).toLocaleString("vi-VN");
+
+let activeOnly=(localStorage.getItem("hv_ads_active")??"1")!=="0";
+let savedPreset=localStorage.getItem("hv_ads_preset")||"today";
+let lastData=null, studioManifests=[], activeRetAdId="";
+
+$("#selPreset").value=savedPreset;
+document.querySelectorAll("#filterSeg button").forEach(b=>b.classList.toggle("on",(b.dataset.active==="1")===activeOnly));
+
+function showErr(msg){
+  const el=$("#errBox");
+  if(!msg){el.hidden=true;el.textContent="";return}
+  el.hidden=false;el.textContent="⚠ "+msg;
+}
+
+async function loadManifests(){
+  try{const r=await fetch("/api/ads/manifests",{cache:"no-store"}).then(x=>x.json());studioManifests=r.items||[]}
+  catch{studioManifests=[]}
+}
+
+async function loadAds(reset=false){
+  const btn=$("#btnReset");
+  btn.disabled=true;btn.textContent=reset?"⏳ Đang tải…":"⏳ Tải…";
+  showErr("");
+  try{
+    const preset=$("#selPreset").value;
+    const url=`/api/ads/dashboard?preset=${encodeURIComponent(preset)}&active_only=${activeOnly?1:0}${reset?"&reset=1":""}`;
+    const r=await fetch(url,{cache:"no-store"});
+    const d=await r.json();
+    if(!r.ok||!d.ok)throw Error(d.error||"Không đọc được dữ liệu Meta Ads.");
+    lastData=d;
+    paint(d);
+  }catch(e){showErr(e.message)}
+  finally{btn.disabled=false;btn.textContent="↻ Làm mới"}
+}
+
+function shortCampName(name,prefix){
+  if(prefix&&name.startsWith(prefix)){
+    const tail=name.slice(prefix.length).replace(/^[\s\-–|]+/,"").trim();
+    return tail||name;
+  }
+  return name;
+}
+
+function paint(d){
+  const cfg=d.config||{};
+  const tb=$("#tokBadge");
+  if(tb){
+    if(cfg.token_days_left!=null){
+      tb.className="pill "+(cfg.token_days_left<=7?"warn":"active");
+      tb.textContent=cfg.token_days_left<=0?"⚠ Token hết hạn":`🔑 Còn ${Math.ceil(cfg.token_days_left)} ngày`;
+    }else if(cfg.has_token){
+      tb.className="pill active";tb.textContent="🔑 Token vĩnh viễn";
+    }
+  }
+  const cb=$("#cacheBanner");
+  if(cb){
+    if(d.from_disk_cache||d.stale){
+      const when=d.saved_at||d.fetched_at?new Date((d.saved_at||d.fetched_at)*1000).toLocaleString("vi-VN",{dateStyle:"short",timeStyle:"short"}):"trước đó";
+      cb.hidden=false;
+      cb.innerHTML=`<div><b>📦 Đang xem dữ liệu đã lưu lúc ${esc(when)}</b> — toàn bộ số liệu camp, biểu đồ Drop &amp; bảng xếp hạng src cũ vẫn giữ nguyên.${d.stale_reason?`<div class="mut" style="margin-top:2px">Chi tiết: ${esc(d.stale_reason)}</div>`:""}</div>
+        <div class="row"><button type="button" class="pri" onclick="openCfg()">🔑 Cập nhật Token</button><button type="button" onclick="loadAds(true)">↻ Thử kéo mới</button></div>`;
+    }else{
+      cb.hidden=true;cb.innerHTML="";
+    }
+  }
+  if(!d.configured&&!(d.campaigns&&d.campaigns.length)){
+    $("#sumStrip").hidden=true;$("#rulesWrap").hidden=true;
+    $("#campList").innerHTML=`<div class="empty" style="max-width:660px;margin:18px auto;text-align:left;padding:26px 28px">
+      <h3 style="text-align:center;margin-bottom:6px">📊 Chào mừng tới HV Studio · Ads Monitor</h3>
+      <p style="text-align:center;margin:0 0 16px">Theo dõi chiến dịch Meta Ads (chỉ đọc), soi <b>biểu đồ Drop từng giây gắn đúng từng cảnh video</b> và tự chấm điểm <b>Xếp hạng clip gốc (S/A/B/C/D)</b>.</p>
+      <ol style="margin:0 0 18px;padding-left:20px;line-height:1.7;color:var(--fg)">
+        <li><b>Lấy Ad Account ID:</b> Mở Trình quản lý quảng cáo Meta, lấy dãy số sau <code>act=</code> (VD: <code>act_123456789</code>).</li>
+        <li><b>Lấy Meta Access Token (chỉ đọc):</b> Mở <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener" style="color:#a78bfa;text-decoration:underline">Graph API Explorer</a> (hoặc System User Token trong Business Settings), tick quyền <code>ads_read</code> → bấm <b>Generate Access Token</b> rồi copy chuỗi <code>EAA...</code>.</li>
+        <li><b>Dán 1 lần vào Cài đặt:</b> Bấm nút bên dưới để lưu riêng trên máy bạn — Studio tự lưu dữ liệu Offline để kể cả khi Token hết hạn vẫn xem được số cũ &amp; bảng xếp hạng <code>src</code>.</li>
+      </ol>
+      <div class="row" style="justify-content:center">
+        <button type="button" class="pri" onclick="openCfg()">⚙ Cấu hình Meta API &amp; Token</button>
+        <a href="/huong-dan#ads" target="_blank" rel="noopener" style="padding:7px 14px;border:1px solid var(--line2);border-radius:8px;font-size:13px">📖 Đọc hướng dẫn chi tiết ↗</a>
+      </div>
+    </div>`;
+    return;
+  }
+
+  const a=d.account||{}, camps=d.campaigns||[], rules=d.rules||[];
+  const totalSpend=camps.reduce((s,c)=>s+(c.metrics?.spend||0),0);
+  const totalPurch=camps.reduce((s,c)=>s+(c.metrics?.purchases||0),0);
+  const activeCount=camps.filter(c=>c.status==="ACTIVE").length;
+  const pctUsed=a.spend_cap>0?Math.min(100,Math.round(a.amount_spent*100/a.spend_cap)):0;
+  const lowCap=a.remaining!=null&&((a.days_left!=null&&a.days_left<1.5)||a.remaining<30);
+  const rulesOn=rules.filter(r=>r.status==="ENABLED").length;
+  const ts=d.fetched_at?new Date(d.fetched_at*1000).toLocaleTimeString("vi-VN"):"";
+
+  $("#sumStrip").hidden=false;
+  $("#sumStrip").innerHTML=`
+    <div class="sum-card">
+      <small>Hạn mức còn lại · ${esc(a.name||a.id)}</small>
+      <div class="big ${lowCap?"warn-c":"good"}">${a.remaining!=null?money(a.remaining):"Không giới hạn"}</div>
+      <div class="sub">Đã chi ${money(a.amount_spent)} / ${money(a.spend_cap)}${a.days_left!=null?` · ~${a.days_left} ngày`:""}</div>
+      ${a.spend_cap>0?`<div class="cap-bar"><i style="width:${pctUsed}%"></i></div>`:""}
+    </div>
+    <div class="sum-card">
+      <small>Chiến dịch đang hiển thị</small>
+      <div class="big">${camps.length} <span class="mut" style="font-size:13px;font-weight:500">(${activeCount} đang chạy)</span></div>
+      <div class="sub">Ngân sách chạy: <b>${money(a.active_daily_budget)}/ngày</b> · lúc ${ts}</div>
+    </div>
+    <div class="sum-card">
+      <small>Tổng chi &amp; Đơn (${$("#selPreset").selectedOptions[0]?.textContent||""})</small>
+      <div class="big">${money(totalSpend)} <span class="mut" style="font-size:13px;font-weight:500">· ${totalPurch} đơn</span></div>
+      <div class="sub">${totalPurch?`CPA TB: ${money(totalSpend/totalPurch)}`:"Chưa có đơn trong mốc này"}</div>
+    </div>
+    <div class="sum-card">
+      <small>Quy tắc cắt lỗ tự động</small>
+      <div class="big">${rulesOn} <span class="mut" style="font-size:13px;font-weight:500">/ ${rules.length} đang bật</span></div>
+      <div class="sub">${rules.length?"Xem chi tiết ở cuối trang":"Không có rule"}</div>
+    </div>`;
+
+  if(!camps.length){
+    $("#campList").innerHTML=`<div class="empty">
+      <h3>${activeOnly?"Hiện không có chiến dịch nào đang chạy (ACTIVE)":"Không tìm thấy chiến dịch nào"}</h3>
+      <p>${activeOnly?"Bấm nút bên dưới để xem toàn bộ các chiến dịch cũ đã tạm dừng (PAUSED).":""}</p>
+      ${activeOnly?'<button type="button" class="pri" onclick="setActiveFilter(false)">Xem tất cả chiến dịch (gồm PAUSED)</button>':""}
+    </div>`;
+  }else{
+    $("#campList").innerHTML=camps.map(c=>renderCamp(c,cfg)).join("");
+  }
+
+  if(rules.length){
+    $("#rulesWrap").hidden=false;
+    $("#rulesTitle").textContent=`🛡 Quy tắc cắt lỗ tự động (${rulesOn} BẬT / ${rules.length} tổng)`;
+    $("#rulesList").innerHTML=rules.map(rl=>`<span class="pill ${rl.status==="ENABLED"?"active":"paused"}">${rl.status==="ENABLED"?"BẬT":"TẮT"} · ${esc(rl.name||rl.id)}</span>`).join("");
+  }else{$("#rulesWrap").hidden=true}
+}
+
+function renderCamp(c,cfg){
+  const m=c.metrics||{}, f=m.funnel||{};
+  const isOn=c.status==="ACTIVE";
+  const cpcCls=m.clicks>0?(m.cpc<=cfg.kpi_cpc_max?"good":"bad-c"):"";
+  const ctrCls=m.impressions>=300?(m.ctr>=cfg.kpi_ctr_min?"good":"warn-c"):"";
+  const hookCls=m.impressions>=300?(f.hook_pct>=cfg.kpi_hook_min?"good":f.hook_pct<25?"bad-c":"warn-c"):"";
+  const shortNm=shortCampName(c.name||"",cfg.name_prefix);
+
+  return `<article class="camp ${isOn?"is-active":""}">
+    <div class="camp-top">
+      <div>
+        <div class="camp-title">
+          <span class="dot ${isOn?"on":"off"}"></span>
+          <span>${esc(shortNm)}</span>
+          <span class="pill ${isOn?"active":"paused"}">${esc(c.status)}</span>
+          ${cfg.name_prefix?(c.prefix_ok?'<span class="pill active">✔ Chuẩn tên</span>':'<span class="pill bad">⚠ Sai tiền tố</span>'):""}
+          ${m.impressions>0&&m.impressions<300?'<span class="pill warn">Mẫu nhỏ</span>':""}
+        </div>
+        <div class="camp-meta">
+          <span>ID: ${esc(c.id)}</span>
+          <span>Ngân sách: <b>${money(c.daily_budget)}/ngày</b></span>
+          <span>CPM: ${money(m.cpm)}</span>
+          <span>Hiển thị: ${num(m.impressions)}</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="kpi-row">
+      <div class="kpi"><small>Chi tiêu</small><strong>${money(m.spend)}</strong><span>ROAS: ${m.roas?m.roas+"×":"—"}</span></div>
+      <div class="kpi"><small>Click / CTR</small><strong class="${ctrCls}">${m.ctr}%</strong><span>${num(m.clicks)} click link</span></div>
+      <div class="kpi"><small>CPC link</small><strong class="${cpcCls}">${money(m.cpc)}</strong><span>Mục tiêu &lt; ${money(cfg.kpi_cpc_max)}</span></div>
+      <div class="kpi"><small>Phễu trang</small><strong>${num(m.lpv)} → ${num(m.atc)}</strong><span>LPV → ATC (IC: ${num(m.ic)})</span></div>
+      <div class="kpi"><small>Đơn / CPA</small><strong class="${m.purchases>0?"good":""}">${num(m.purchases)} đơn</strong><span>CPA: ${m.purchases?money(m.cpa):"—"}</span></div>
+      <div class="kpi"><small>Hook 3s</small><strong class="${hookCls}">${f.hook_pct||0}%</strong><span>Xem TB: ${f.avg_sec||0}s</span></div>
+    </div>
+
+    <div class="funnel-line">
+      <b>🎬 Phễu video:</b>
+      <span>3s: <b>${f.hook_pct||0}%</b> (${num(f.v3s)})</span> ·
+      <span>25%: <b>${f.p25_pct||0}%</b></span> ·
+      <span>50%: <b>${f.p50_pct||0}%</b></span> ·
+      <span>75%: <b>${f.p75_pct||0}%</b></span> ·
+      <span>95%: <b>${f.p95_pct||0}%</b></span> ·
+      <span>ThruPlay: <b>${f.thruplay_pct||0}%</b></span>
+    </div>
+
+    ${(c.adsets||[]).length?`<div class="target-box">
+      ${c.adsets.map(as=>{
+        const t=as.targeting||{};
+        const adv=t.advantage_audience===0?"Adv+ TẮT ✔":t.advantage_audience?"Adv+ BẬT ⚠":"";
+        return `<div class="target-line">
+          <span class="t-lbl">🎯 Target (${esc(as.name)}):</span>
+          <span><b>${esc(t.genders)} ${esc(t.age)}</b></span>
+          ${(t.countries||[]).length?`· <span>${esc(t.countries.join(", "))}</span>`:""}
+          ${(t.locales||[]).length?`· <span>${esc(t.locales.join(", "))}</span>`:""}
+          ${(t.devices||[]).length?`· <span>${esc(t.devices.join(", "))}</span>`:""}
+          ${(t.positions||[]).length?`· <span class="mut">${esc(t.positions.join(" | "))}</span>`:""}
+          ${adv?`· <span class="pill ${t.advantage_audience?"warn":"active"}">${adv}</span>`:""}
+        </div>`;
+      }).join("")}
+    </div>`:""}
+
+    ${(c.ads||[]).length?`<div class="ads-list">
+      ${c.ads.map(ad=>{
+        const linked=ad.link?.render_id||"";
+        const opts=['<option value="">-- Gắn project Studio --</option>'].concat(
+          studioManifests.map(ms=>`<option value="${esc(ms.render_id)}" ${ms.render_id===linked?"selected":""}>${esc(ms.output_file)} (${ms.scenes_count}c · ${ms.duration}s)</option>`)
+        ).join("");
+        return `<div class="ad-row">
+          <span class="dot ${ad.status==="ACTIVE"?"on":"off"}"></span>
+          <b style="flex:1;min-width:150px">${esc(ad.name||ad.id)}</b>
+          <select onchange="linkAdRender('${esc(ad.id)}',this.value,'${esc(ad.video_id||"")}','${esc(ad.page_id||"")}','${esc(c.id)}','${esc((ad.name||"").replace(/'/g,""))}')">${opts}</select>
+          <button type="button" class="pri" style="padding:5px 10px;font-size:12px" onclick="openRetention('${esc(ad.id)}',false)">📉 Soi Drop 1s</button>
+        </div>`;
+      }).join("")}
+    </div>`:""}
+  </article>`;
+}
+
+async function linkAdRender(adId,renderId,videoId,pageId,campaignId,adName){
+  if(!renderId)return;
+  try{
+    const r=await fetch("/api/ads/link",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({ad_id:adId,render_id:renderId,video_id:videoId,page_id:pageId,campaign_id:campaignId,ad_name:adName})}).then(x=>x.json());
+    if(!r.ok)throw Error(r.error||"Không gắn được.");
+    openRetention(adId,true);
+  }catch(e){showErr("Lỗi gắn video: "+e.message)}
+}
+
+async function openRetention(adId,reset=false){
+  activeRetAdId=adId;
+  $("#retTitle").textContent="📉 Đang tải đường cong retention…";
+  $("#retSub").textContent="Ad ID: "+adId;
+  $("#retScenes").innerHTML="";$("#retSvg").innerHTML="";
+  $("#retStrip").innerHTML="";$("#retStripWrap").hidden=true;
+  $("#retBanner").hidden=true;$("#retBanner").innerHTML="";
+  $("#retDiag").hidden=true;$("#retDiag").innerHTML="";
+  if(!$("#retDlg").open)$("#retDlg").showModal();
+  try{
+    const r=await fetch(`/api/ads/retention/${encodeURIComponent(adId)}?reset=${reset?1:0}`,{cache:"no-store"});
+    const d=await r.json();
+    if(!r.ok||!d.ok)throw Error(d.error||"Không đọc được retention.");
+    renderRetentionModal(d);
+  }catch(e){
+    $("#retTitle").textContent="⚠ Lỗi tải retention";
+    $("#retScenes").innerHTML=`<div class="err-box">${esc(e.message)}</div>`;
+  }
+}
+
+function sceneThumbUrl(s, d){
+  if(!s||!s.clip_id)return "";
+  const qs=new URLSearchParams();
+  if(s.clip_path)qs.set("path",s.clip_path);
+  const t=Number(s.clip_in||0)+0.4;
+  if(t>0)qs.set("t",t.toFixed(2));
+  if(d&&d.output_path)qs.set("out",d.output_path);
+  const q=qs.toString();
+  return `/thumb/${encodeURIComponent(s.clip_id)}.jpg`+(q?"?"+q:"");
+}
+const THUMB_FALLBACK="data:image/svg+xml;utf8,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 140"><rect width="80" height="140" fill="#131624"/><text x="40" y="74" fill="#64748b" font-family="sans-serif" font-size="11" text-anchor="middle">No img</text></svg>');
+
+function renderRetentionModal(d){
+  const hasCurve=Array.isArray(d.curve)&&d.curve.length>=2;
+  const srcBadge=!hasCurve
+    ?'<span class="pill v-WAIT">⏳ Chờ Meta phân phối (0 lượt xem)</span>'
+    :d.curve_source==="meta_business_suite_1s"
+    ?'<span class="pill active">✔ 1s thật · Meta Business Suite</span>'
+    :d.curve_source==="meta_video_insights_1s"
+    ?'<span class="pill active">✔ 1s thật · Meta API</span>'
+    :'<span class="pill warn">Nội suy 9 mốc thật (PCHIP · ads_read)</span>';
+  const staleTag=d.stale?'<span class="pill warn" title="Đang dùng dữ liệu đã lưu trên máy">📦 Đã lưu offline</span>':"";
+  $("#retTitle").innerHTML=`📉 ${esc(d.ad_name||d.ad_id)} ${srcBadge} ${staleTag}`;
+  $("#retSub").textContent=`Thời lượng ${d.duration}s · ${num(d.impressions)} hiển thị · Hook 3s: ${d.hook_3s_pct}% · CTR: ${d.ctr}%`+(d.project_name?` · Project: ${d.project_name}`:" (Chưa gắn render Studio)");
+  drawRetentionChart(d);
+  const scenes=d.scenes||[];
+  const jumpToScene=idx=>{
+    if(idx==null)return;
+    $("#retScenes").querySelectorAll("tr.hi").forEach(r=>r.classList.remove("hi"));
+    const row=$("#retScenes").querySelector(`tr[data-sc="${idx}"]`);
+    if(row){row.classList.add("hi");row.scrollIntoView({behavior:"smooth",block:"center"})}
+  };
+  renderDiagnosisPanel(d, jumpToScene);
+
+  // Banner trạng thái cho camp mới (0 hiển thị) hoặc Ad chưa gắn project
+  const ban=$("#retBanner");
+  if(!scenes.length){
+    ban.hidden=false;
+    const opts=['<option value="">-- Chọn Project / Bản render Studio để gắn ngay --</option>'].concat(
+      studioManifests.map(ms=>`<option value="${esc(ms.render_id)}">${esc(ms.output_file)} (${ms.scenes_count}c · ${ms.duration}s)</option>`)
+    ).join("");
+    ban.innerHTML=`<div class="ret-info-bar">
+      <div style="display:flex;align-items:center;gap:10px">
+        ${d.creative_thumb?`<img src="${esc(d.creative_thumb)}" style="width:42px;height:68px;object-fit:cover;border-radius:6px;border:1px solid var(--line)">`:""}
+        <div><b>Chưa gắn Project Studio cho Ad này</b><div class="mut">Video này có thể dựng ngoài HV Studio hoặc chưa khớp tên. Chọn project bên phải để hiện đủ cảnh &amp; hình src ngay:</div></div>
+      </div>
+      <select style="max-width:340px" onchange="if(this.value)linkAdRender('${esc(d.ad_id)}',this.value,'','','','${esc(d.ad_name||"")}')">${opts}</select>
+    </div>`;
+    $("#retStripWrap").hidden=true;
+    $("#retScenes").innerHTML="";
+    return;
+  }
+
+  if(!hasCurve){
+    ban.hidden=false;
+    ban.innerHTML=`<div class="ret-info-bar"><div>⏳ <b>Camp mới chạy (${num(d.impressions)} hiển thị):</b> Đã nhận đủ <b>${scenes.length} cảnh &amp; hình src</b> từ <code>${esc(d.project_name||d.render_id)}</code>. Biểu đồ rớt 1s &amp; điểm từng cảnh sẽ tự hiện ngay khi Meta bắt đầu phân phối.</div></div>`;
+  }else if(Number(d.impressions||0)>0&&Number(d.impressions||0)<100){
+    ban.hidden=false;
+    ban.innerHTML=`<div class="ret-info-bar" style="border-color:#f59e0b66;background:#451a0355"><div>⚠ <b>Mới có ${num(d.impressions)} hiển thị:</b> Mẫu còn quá nhỏ nên tỷ lệ rớt/điểm từng cảnh mang tính tham khảo (chưa tính vào bảng xếp hạng src; cần ≥ 100–300 hiển thị để ổn định).</div></div>`;
+  }else{
+    ban.hidden=true;ban.innerHTML="";
+  }
+
+  // Visual horizontal filmstrip of all scene src thumbnails right under chart
+  $("#retStripWrap").hidden=false;
+  $("#retStripMeta").textContent=`${scenes.length} cảnh · bấm ảnh để cuộn tới dòng phân tích`;
+  $("#retStrip").innerHTML=scenes.map(s=>{
+    const u=sceneThumbUrl(s,d);
+    const v=esc(s.verdict||"OK");
+    return `<div class="ret-card v-${v}" data-sc="${s.idx}" title="Cảnh #${s.idx+1} (${s.a}–${s.b}s) · ${esc(s.clip_name||"")}">
+      <div class="rc-top"><span>#${s.idx+1}</span><span class="mut" style="font-size:9.5px">${s.a}s</span></div>
+      <img src="${u||THUMB_FALLBACK}" loading="lazy" onerror="this.onerror=null;this.src='${THUMB_FALLBACK}'">
+      <div class="rc-name">${esc(s.clip_name||"(trống)")}</div>
+    </div>`;
+  }).join("");
+  $("#retStrip").querySelectorAll(".ret-card").forEach(card=>{
+    card.onclick=()=>{
+      const idx=card.dataset.sc;
+      $("#retScenes").querySelectorAll("tr.hi").forEach(r=>r.classList.remove("hi"));
+      const row=$("#retScenes").querySelector(`tr[data-sc="${idx}"]`);
+      if(row){row.classList.add("hi");row.scrollIntoView({behavior:"smooth",block:"center"})}
+    };
+  });
+
+  $("#retScenes").innerHTML=`<table class="sc-tbl">
+    <thead><tr><th>Cảnh</th><th>Giây</th><th>File src</th><th>Vào → Ra</th><th>Rớt/giây</th><th>Đỉnh rớt</th><th>Điểm</th><th>Đánh giá</th><th></th></tr></thead>
+    <tbody>${scenes.map(s=>{
+      const u=sceneThumbUrl(s,d);
+      const wait=!hasCurve||s.verdict==="WAIT";
+      return `<tr data-sc="${s.idx}">
+      <td><b>#${s.idx+1}</b><br><span class="mut">${esc(s.zone)}</span></td>
+      <td>${s.a}–${s.b}s<br><span class="mut">${s.duration}s</span></td>
+      <td><div class="sc-src-cell"><img class="sc-thumb" src="${u||THUMB_FALLBACK}" loading="lazy" onerror="this.onerror=null;this.src='${THUMB_FALLBACK}'"><div><b>${esc(s.clip_name||"(trống)")}</b>${(s.spoken_text||s.onscreen_text)?`<div class="sc-script">${s.spoken_text?`💬 “${esc(s.spoken_text.slice(0,85))}${s.spoken_text.length>85?"…":""}”`:""}${s.onscreen_text?`<span class="sc-tx">🔤 ${esc(s.onscreen_text.slice(0,75))}${s.onscreen_text.length>75?"…":""}</span>`:""}</div>`:""}</div></div></td>
+      <td>${wait?'<span class="mut">—</span>':`${s.r_start}% → ${s.r_end}%<br><span class="mut">rớt ${s.scene_drop_pct}%</span>`}</td>
+      <td>${wait?'<span class="mut">—</span>':`<b>-${s.drop_per_sec}%/s</b>`}</td>
+      <td>${wait?'<span class="mut">—</span>':`Giây ${s.peak_drop_sec}s<br><span class="mut">(-${s.peak_drop_val}%)</span>`}</td>
+      <td>${wait?'<span class="mut">—</span>':`<b>${s.scene_score}</b>`}</td>
+      <td><span class="pill v-${esc(s.verdict)}">${wait?"CHỜ DATA":esc(s.verdict)}</span><br><span class="mut">${esc(s.verdict_note)}</span></td>
+      <td>${d.project_name?`<a href="/pro?project=${encodeURIComponent(d.project_name)}&sel=${s.idx}" target="_blank" style="padding:4px 8px;border:1px solid var(--line);border-radius:6px;white-space:nowrap">Mở cảnh ↗</a>`:""}</td>
+    </tr>`}).join("")}</tbody>
+  </table>`;
+}
+
+function drawRetentionChart(d){
+  const svg=$("#retSvg"),tip=$("#retTip"),wrap=$("#retChartWrap");
+  const W=960,H=255,padL=38,padR=14,padT=14,padB=26,cw=W-padL-padR,ch=H-padT-padB;
+  const dur=Math.max(Number(d.duration)||1,1);
+  const xOf=t=>padL+(Math.max(0,Math.min(dur,t))/dur)*cw;
+  const yOf=p=>padT+(1-Math.max(0,Math.min(100,p))/100)*ch;
+  const colors={WIN:"rgba(34,197,94,.16)",OK:"rgba(148,163,184,.08)",WARN:"rgba(245,158,11,.18)",DROP:"rgba(239,68,68,.24)",WAIT:"rgba(99,102,241,.10)"};
+  let html="";
+  for(const pct of [0,25,50,75,100]){
+    const y=yOf(pct);
+    html+=`<line x1="${padL}" y1="${y}" x2="${W-padR}" y2="${y}" stroke="#23283d" stroke-dasharray="3 3"/>`;
+    html+=`<text x="${padL-6}" y="${y+4}" fill="#8b95b3" font-size="10" text-anchor="end">${pct}%</text>`;
+  }
+  for(const s of (d.scenes||[])){
+    const x0=xOf(s.a),x1=xOf(s.b),w=Math.max(1,x1-x0);
+    html+=`<rect x="${x0}" y="${padT}" width="${w}" height="${ch}" fill="${colors[s.verdict]||colors.OK}" stroke="rgba(255,255,255,.08)"/>`;
+    if(w>=13)html+=`<text x="${(x0+x1)/2}" y="${padT+12}" fill="#cbd5e1" font-size="${w<22?8.5:10}" text-anchor="middle">#${s.idx+1}</text>`;
+  }
+  const pts=d.curve||[];
+  if(pts.length>=2){
+    const poly=pts.map(p=>`${xOf(p.t).toFixed(1)},${yOf(p.pct).toFixed(1)}`).join(" ");
+    const area=`${xOf(pts[0].t).toFixed(1)},${yOf(0).toFixed(1)} ${poly} ${xOf(pts[pts.length-1].t).toFixed(1)},${yOf(0).toFixed(1)}`;
+    html+=`<polygon points="${area}" fill="rgba(124,92,255,.18)"/>`;
+    html+=`<polyline points="${poly}" fill="none" stroke="#9b87ff" stroke-width="2.5"/>`;
+    // Cliff pins (steepest single-second drop moments)
+    const cliffs=(d.diagnosis&&d.diagnosis.cliffs)||[];
+    for(const cl of cliffs.slice(0,3)){
+      const cx=xOf(cl.at_sec), cy=yOf(cl.r_before);
+      html+=`<line x1="${cx.toFixed(1)}" y1="${padT}" x2="${cx.toFixed(1)}" y2="${H-padB}" stroke="#f87171" stroke-width="1.2" stroke-dasharray="2 2" opacity="0.8"/>`;
+      html+=`<circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="4.2" fill="#ef4444" stroke="#fff" stroke-width="1.2"/>`;
+      html+=`<text x="${Math.min(W-padR-20,cx+5).toFixed(1)}" y="${Math.max(padT+22,cy-6).toFixed(1)}" fill="#fca5a5" font-size="9.5" font-weight="700">▼${cl.at_sec}s (-${cl.lost_pct}%)</text>`;
+    }
+  }
+  const step=dur<=20?2:dur<=45?5:10;
+  for(let t=0;t<=dur;t+=step)html+=`<text x="${xOf(t)}" y="${H-6}" fill="#8b95b3" font-size="10" text-anchor="middle">${t}s</text>`;
+  html+=`<line id="retCursor" x1="0" y1="${padT}" x2="0" y2="${H-padB}" stroke="#fff" stroke-width="1" stroke-dasharray="3 3" visibility="hidden"/>`;
+  svg.innerHTML=html;
+
+  const interp=t=>{
+    if(!pts.length)return 0;
+    if(t<=pts[0].t)return pts[0].pct;
+    if(t>=pts[pts.length-1].t)return pts[pts.length-1].pct;
+    for(let i=0;i<pts.length-1;i++){
+      if(pts[i].t<=t&&t<=pts[i+1].t){
+        const f=(t-pts[i].t)/Math.max(1e-6,pts[i+1].t-pts[i].t);
+        return pts[i].pct+f*(pts[i+1].pct-pts[i].pct);
+      }
+    }
+    return pts[pts.length-1].pct;
+  };
+  svg.onmousemove=ev=>{
+    const rect=svg.getBoundingClientRect();
+    const rx=((ev.clientX-rect.left)/rect.width)*W;
+    const t=Math.max(0,Math.min(dur,((rx-padL)/cw)*dur));
+    const pct=interp(t), prevPct=interp(Math.max(0,t-1)), delta=Math.max(0,prevPct-pct);
+    const sc=(d.scenes||[]).find(s=>t>=s.a&&t<=s.b);
+    const cur=svg.querySelector("#retCursor");
+    if(cur){cur.setAttribute("x1",xOf(t));cur.setAttribute("x2",xOf(t));cur.setAttribute("visibility","visible")}
+    tip.style.display="flex";
+    const left=Math.min(wrap.clientWidth-350,Math.max(8,ev.clientX-wrap.getBoundingClientRect().left+14));
+    tip.style.left=left+"px";tip.style.top="14px";
+    const tipImg=sc?sceneThumbUrl(sc,d):"";
+    tip.innerHTML=`${tipImg?`<img src="${tipImg}" onerror="this.onerror=null;this.src='${THUMB_FALLBACK}'">`:""}
+      <div><b>Giây ${t.toFixed(1)}s · ${pts.length>=2?`Còn ${pct.toFixed(1)}%`:`Chờ data`}</b> ${pts.length>=2?`<span class="mut">(-${delta.toFixed(1)}%/s)</span>`:""}
+      ${sc?`<div>Cảnh #${sc.idx+1} (${esc(sc.zone)}): <b>${esc(sc.clip_name||"—")}</b></div>${sc.spoken_text?`<div style="color:#e2e8f0;font-size:11px;margin-top:2px">💬 “${esc(sc.spoken_text.slice(0,90))}”</div>`:""}${sc.onscreen_text?`<div style="color:#93c5fd;font-size:11px">🔤 ${esc(sc.onscreen_text.slice(0,75))}</div>`:""}<div class="mut">${esc(sc.verdict_note)}</div>`:""}</div>`;
+  };
+  svg.onmouseleave=()=>{tip.style.display="none";const cur=svg.querySelector("#retCursor");if(cur)cur.setAttribute("visibility","hidden")};
+}
+
+function renderDiagnosisPanel(d, jumpToScene){
+  const host=$("#retDiag");
+  const diag=d&&d.diagnosis;
+  const hasCurve=Array.isArray(d.curve)&&d.curve.length>=2;
+  if(!host||!diag||!hasCurve){if(host){host.hidden=true;host.innerHTML=""}return}
+  const hk=diag.hook_leak||{}, sl=diag.slide||{}, pf=diag.primary_fix||{}, cliffs=diag.cliffs||[];
+  const badgeCls=v=>v==="healthy"||v==="flat"?"v-WIN":v==="leaking"||v==="moderate"?"v-WARN":v==="severe"||v==="steep"?"v-DROP":"v-WAIT";
+  const openBtn=(d.project_name&&pf.scene_idx!=null)?`<a href="/pro?project=${encodeURIComponent(d.project_name)}&sel=${pf.scene_idx}" target="_blank" style="padding:6px 11px;border-radius:8px;background:var(--acc);color:#fff;font-weight:600;white-space:nowrap">✂ Sửa cảnh #${pf.scene_idx+1} trong Studio ↗</a>`:"";
+
+  host.hidden=false;
+  host.innerHTML=`
+    <div class="diag-hero k-${esc(pf.kind||"wait")}">
+      <div style="flex:1;min-width:260px">
+        <div style="font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mut);font-weight:700">🎯 1 việc cần sửa trước tiên</div>
+        <div style="font-size:14.5px;font-weight:700;margin-top:2px">${esc(pf.title||"")}</div>
+        <div class="mut" style="margin-top:3px;font-size:12.5px;color:#e2e8f0">${esc(pf.detail||"")}</div>
+      </div>
+      ${openBtn}
+    </div>
+    <div class="diag-grid">
+      <div class="diag-card">
+        <h4><span>⚡ Hook Leak (0–3s)</span><span class="pill ${badgeCls(hk.verdict)}">${esc(hk.label||"")}</span></h4>
+        <div class="d-big">${hk.hook_3s_pct!=null?`Còn ${hk.hook_3s_pct}%`:"—"} <span class="mut" style="font-size:12px;font-weight:500">(mất ${hk.lost_pct||0}%)</span></div>
+        <div class="mut">${esc(hk.note||"")}</div>
+      </div>
+      <div class="diag-card">
+        <h4><span>📉 Vực rớt đột ngột (Cliffs)</span><span class="pill ${cliffs.length?"v-DROP":"v-WIN"}">${cliffs.length?`${cliffs.length} điểm rớt`:"Không có vực"}</span></h4>
+        ${cliffs.length?`<div class="cliff-list">${cliffs.slice(0,3).map(c=>`
+          <button type="button" class="cliff-item" data-csec="${c.scene_idx!=null?c.scene_idx:""}">
+            <div><b>-${c.lost_pct}%</b> tại <b>${c.at_sec}s</b>${c.scene_num?` · Cảnh #${c.scene_num}`:""}${c.clip_name?` <span class="mut">(${esc(c.clip_name.slice(0,22))})</span>`:""}</div>
+            ${c.spoken?`<div style="font-size:11px;color:#e2e8f0;margin-top:2px">💬 “${esc(c.spoken.slice(0,72))}${c.spoken.length>72?"…":""}”</div>`:""}
+            ${c.onscreen?`<div style="font-size:10.5px;color:#93c5fd">🔤 ${esc(c.onscreen.slice(0,65))}</div>`:""}
+          </button>`).join("")}</div>`:`<div class="mut">Không có giây nào tụt đột ngột — lượng rơi chủ yếu là trượt nhịp đều.</div>`}
+      </div>
+      <div class="diag-card">
+        <h4><span>📐 Độ trượt thân (Slide)</span><span class="pill ${badgeCls(sl.verdict)}">${esc(sl.label||"")}</span></h4>
+        <div class="d-big">-${sl.pct_per_sec||0}%<span class="mut" style="font-size:12px;font-weight:500">/giây</span></div>
+        <div class="mut">${esc(sl.note||"")}</div>
+      </div>
+    </div>`;
+  host.querySelectorAll(".cliff-item").forEach(btn=>{
+    btn.onclick=()=>{const idx=btn.dataset.csec;if(idx!=="")jumpToScene(Number(idx))};
+  });
+}
+
+function setActiveFilter(val){
+  activeOnly=!!val;
+  localStorage.setItem("hv_ads_active",activeOnly?"1":"0");
+  document.querySelectorAll("#filterSeg button").forEach(b=>b.classList.toggle("on",(b.dataset.active==="1")===activeOnly));
+  loadAds(false);
+}
+
+function openCfg(){
+  const cfg=lastData?.config||{};
+  $("#cfgAccount").value=cfg.account_id||"";
+  $("#cfgToken").value="";
+  $("#cfgTokenSaved").textContent=cfg.has_token?("Đang lưu: "+cfg.token_masked):"Chưa có token.";
+  const pt=cfg.page_tokens_masked||{}, ptKeys=Object.keys(pt);
+  $("#cfgPageTokensList").textContent=ptKeys.length?("Đã lưu: "+ptKeys.map(k=>`${k} (${pt[k]})`).join(" · ")):"Chưa có Page Token.";
+  $("#cfgPageId").value="";$("#cfgPageTok").value="";
+  $("#cfgPrefix").value=cfg.name_prefix||"";
+  $("#cfgCpc").value=cfg.kpi_cpc_max??0.53;
+  $("#cfgCtr").value=cfg.kpi_ctr_min??1.5;
+  $("#cfgHook").value=cfg.kpi_hook_min??30;
+  $("#cfgDlg").showModal();
+}
+
+$("#filterSeg").addEventListener("click",e=>{const b=e.target.closest("button[data-active]");if(b)setActiveFilter(b.dataset.active==="1")});
+$("#selPreset").onchange=()=>{localStorage.setItem("hv_ads_preset",$("#selPreset").value);loadAds(false)};
+$("#btnReset").onclick=()=>loadAds(true);
+$("#btnCfg").onclick=openCfg;
+$("#cfgClose").onclick=()=>$("#cfgDlg").close();
+$("#cfgForm").onsubmit=async ev=>{
+  ev.preventDefault();
+  const body={account_id:$("#cfgAccount").value.trim(),name_prefix:$("#cfgPrefix").value.trim(),kpi_cpc_max:+$("#cfgCpc").value||0.53,kpi_ctr_min:+$("#cfgCtr").value||1.5,kpi_hook_min:+$("#cfgHook").value||30};
+  const tok=$("#cfgToken").value.trim();if(tok)body.access_token=tok;
+  const pid=$("#cfgPageId").value.trim(),ptok=$("#cfgPageTok").value.trim();if(pid&&ptok)body.page_tokens={[pid]:ptok};
+  try{
+    const r=await fetch("/api/ads/config",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||"Không lưu được.");
+    $("#cfgDlg").close();loadAds(true);
+  }catch(e){alert("Lỗi: "+e.message)}
+};
+
+$("#retClose").onclick=()=>$("#retDlg").close();
+$("#retRefresh").onclick=()=>{if(activeRetAdId)openRetention(activeRetAdId,true)};
+$("#retImportBtn").onclick=async()=>{
+  if(!activeRetAdId)return;
+  const raw=$("#retImportText").value.trim(), msg=$("#retImportMsg"), btn=$("#retImportBtn");
+  if(!raw){msg.textContent="⚠ Dán JSON hoặc chuỗi % trước.";return}
+  btn.disabled=true;msg.textContent="⏳ Đang lưu & chấm lại Ranking…";
+  try{
+    let payload={points:raw,source:"meta_business_suite_1s"};
+    if(raw.startsWith("{")){const obj=JSON.parse(raw);payload={points:obj.points||obj.curve||raw,duration:obj.duration||0,source:obj.source||"meta_business_suite_1s"}}
+    const r=await fetch(`/api/ads/retention/${encodeURIComponent(activeRetAdId)}/import`,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payload)});
+    const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||"Lỗi lưu.");
+    $("#retImportText").value="";msg.textContent=`✔ Đã lưu ${d.imported_points} mốc 1s & cập nhật ${d.ranked_clips} file src!`;
+    renderRetentionModal(d);
+  }catch(e){msg.textContent="⚠ "+e.message}
+  finally{btn.disabled=false}
+};
+
+const HV_BOOKMARKLET_CODE="javascript:"+encodeURIComponent(`(()=>{
+const API="http://127.0.0.1:8780";
+function findReactCurve(el){
+  const seen=new Set();
+  function walk(obj,d){
+    if(!obj||typeof obj!=="object"||d>8||seen.has(obj))return null;
+    seen.add(obj);
+    if(Array.isArray(obj)&&obj.length>=10&&obj.length<=180){
+      const nums=obj.map(x=>typeof x==="number"?x:(x&&typeof x==="object"?Number(x.percentageOfAllViews??x.percentage??x.value??x.y):NaN)).filter(n=>!Number.isNaN(n));
+      if(nums.length===obj.length){
+        const mx=Math.max(...nums), scale=mx<=1.05?100:1, norm=nums.map(v=>+(v*scale).toFixed(2));
+        if(norm[0]>=55&&norm[0]<=105&&norm[norm.length-1]<=norm[0]&&norm.some((v,i)=>i>0&&v<norm[0]-5))return norm;
+      }
+    }
+    for(const k of Object.keys(obj)){if(k.startsWith("_owner")||k==="stateNode"||k==="return")continue;try{const r=walk(obj[k],d+1);if(r)return r}catch{}}
+    return null;
+  }
+  let cur=el;for(let up=0;up<7&&cur;up++,cur=cur.parentElement){for(const k of Object.keys(cur)){if(k.startsWith("__reactFiber")||k.startsWith("__reactProps")){const r=walk(cur[k],0);if(r)return r}}}
+  return null;
+}
+function findSvgCurve(){
+  const svgs=[...document.querySelectorAll("svg")].filter(s=>{const r=s.getBoundingClientRect();return r.width>=220&&r.height>=80});
+  for(const svg of svgs){const rc=findReactCurve(svg);if(rc)return {method:"react",vals:rc}}
+  let best=null;
+  for(const svg of svgs){
+    for(const el of svg.querySelectorAll("path,polyline")){
+      if(typeof el.getTotalLength!=="function")continue;
+      const len=el.getTotalLength();if(len<160)continue;
+      const bb=el.getBBox();if(bb.width<140||bb.height<25)continue;
+      const p0=el.getPointAtLength(0),p1=el.getPointAtLength(len);
+      if(p1.x<p0.x+100||p1.y<=p0.y)continue;
+      const score=bb.width*bb.height;if(!best||score>best.score)best={score,el,len,bb};
+    }
+  }
+  if(!best)return null;
+  const N=40,vals=[];for(let i=0;i<N;i++){const pt=best.el.getPointAtLength((i/(N-1))*best.len);vals.push(+Math.max(0,Math.min(100,((best.bb.y+best.bb.height-pt.y)/Math.max(1,best.bb.height))*100)).toFixed(2))}
+  return {method:"svg",vals};
+}
+const found=findSvgCurve();
+if(!found){alert("Không thấy biểu đồ Audience Retention trên trang này. Mở Meta Business Suite → Insights → Content → bấm vào video rồi bấm lại!");return}
+document.getElementById("hvRetPop")?.remove();
+const box=document.createElement("div");box.id="hvRetPop";
+box.style.cssText="position:fixed;right:18px;bottom:18px;z-index:999999;width:360px;background:#141826;color:#eef2ff;border:2px solid #7c5cff;border-radius:14px;padding:14px;font:13px/1.45 system-ui;box-shadow:0 16px 48px #000b";
+box.innerHTML=\`<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b>📌 HV Studio · Drop 1s Meta</b><button id="hvRetX" style="background:none;border:0;color:#aaa;font-size:16px;cursor:pointer">✕</button></div><div style="font-size:12px;color:#9aa3be;margin-bottom:8px">Đã bóc <b>\${found.vals.length} mốc</b> (\${found.method==="react"?"React gốc":"SVG"}) · \${found.vals[0]}% → \${found.vals[found.vals.length-1]}%</div><select id="hvRetSel" style="width:100%;padding:7px;border-radius:8px;background:#1e2233;color:#fff;border:1px solid #353b54;margin-bottom:8px"><option value="">Đang tải danh sách Ad…</option></select><div style="display:flex;gap:8px"><button id="hvRetSend" style="flex:1;padding:8px;border-radius:8px;border:0;background:#7c5cff;color:#fff;font-weight:700;cursor:pointer">Gửi sang HV Studio</button><button id="hvRetCopy" style="padding:8px 10px;border-radius:8px;border:1px solid #3a405c;background:#1e2233;color:#fff;cursor:pointer">Copy JSON</button></div><div id="hvRetSt" style="font-size:12px;margin-top:8px;color:#9aa3be"></div>\`;
+document.body.appendChild(box);
+box.querySelector("#hvRetX").onclick=()=>box.remove();
+const payloadObj={points:found.vals,source:"meta_business_suite_1s"};
+box.querySelector("#hvRetCopy").onclick=()=>{navigator.clipboard.writeText(JSON.stringify(payloadObj));box.querySelector("#hvRetSt").textContent="✔ Đã copy JSON — dán vào modal Drop 1s trong HV Studio!"};
+fetch(API+"/api/ads/links-lite").then(r=>r.json()).then(d=>{const sel=box.querySelector("#hvRetSel"),items=d.items||[];sel.innerHTML=items.length?items.map(x=>\`<option value="\${x.ad_id}">\${x.ad_name||x.ad_id} (\${x.duration||"?"}s)</option>\`).join(""):'<option value="">Chưa có Ad gắn render</option>'}).catch(()=>{box.querySelector("#hvRetSt").textContent="⚠ Chrome chặn gọi localhost. Bấm Copy JSON rồi dán tay!"});
+box.querySelector("#hvRetSend").onclick=async()=>{const aid=box.querySelector("#hvRetSel").value,st=box.querySelector("#hvRetSt");if(!aid){st.textContent="⚠ Chọn 1 Ad.";return}st.textContent="⏳ Đang gửi…";try{const r=await fetch(API+"/api/ads/retention/"+encodeURIComponent(aid)+"/import",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(payloadObj)});const d=await r.json();if(!r.ok||!d.ok)throw Error(d.error||"Lỗi");st.innerHTML=\`<b style="color:#4ade80">✔ Đã gửi \${d.imported_points} mốc 1s &amp; chấm lại \${d.ranked_clips} src!</b>\`}catch(e){st.textContent="⚠ Lỗi ("+e.message+"). Bấm Copy JSON!"}};
+})();`);
+$("#bmDragLink").href=HV_BOOKMARKLET_CODE;
+$("#bmDragLink").onclick=ev=>{ev.preventDefault();alert("KÉO THẢ nút '📌 Lấy Drop 1s Meta' lên thanh dấu trang (Bookmarks Bar) của trình duyệt Chrome đang mở Meta Business Suite!")};
+$("#bmCopyBtn").onclick=()=>{navigator.clipboard.writeText(HV_BOOKMARKLET_CODE).then(()=>{$("#bmCopyBtn").textContent="✔ Đã copy mã Drop 1s!";setTimeout(()=>$("#bmCopyBtn").innerHTML="<span>📋 Copy mã Bookmarklet Drop 1s</span>",2000)})};
+
+const HV_TOK_BM="javascript:"+encodeURIComponent(`(()=>{
+const inp=[...document.querySelectorAll('input[type="text"],textarea')].find(el=>/^EAA[A-Za-z0-9]{30,}$/.test((el.value||"").trim()));
+const tok=inp?inp.value.trim():prompt("Dán Token (EAA...) vào đây:");
+if(!tok||!tok.startsWith("EAA")){alert("Chưa có Token hợp lệ!");return}
+fetch("http://127.0.0.1:8780/api/ads/token-import",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({token:tok})}).then(r=>r.json()).then(d=>{if(!d.ok)throw Error(d.error||"Lỗi");alert("✔ Đã lưu Token vào HV Studio! ("+d.pages_count+" Page)")}).catch(e=>alert("⚠ "+e.message));
+})();`);
+$("#bmTokDragLink").href=HV_TOK_BM;
+$("#bmTokDragLink").onclick=ev=>{ev.preventDefault();alert("KÉO THẢ nút '⚡ Gửi Token về Studio' lên thanh dấu trang (Bookmarks Bar) của Chrome đang mở Graph API Explorer!")};
+
+$("#btnOpenFinalDir").onclick=async()=>{
+  try{
+    const r=await fetch("/api/ads/open-final-dir",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}).then(x=>x.json());
+    if(!r.ok)throw Error(r.error||"Không mở được thư mục FINAL_ADS.");
+  }catch(e){showErr(e.message)}
+};
+
+$("#btnAutoMatch").onclick=async()=>{
+  const b=$("#btnAutoMatch");b.disabled=true;
+  try{
+    const r=await fetch("/api/ads/auto-match",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}).then(x=>x.json());
+    if(!r.ok)throw Error(r.error||"Lỗi tự nhận diện.");
+    await loadManifests();await loadAds(true);
+    const created=(r.created_manifests||[]).length;
+    const head=`📂 Đã quét ${r.scanned_finals||0} thư mục FINAL_ADS`+(created?` (tự tạo mới ${created} manifest)`:"")+`\n`;
+    alert(head+(r.matched_count?`✔ Đã tự nhận diện & nối thêm ${r.matched_count} Ad:\n`+r.matched.map(m=>`• ${m.ad_name} → ${m.render_id} (${m.reason})`).join("\n")+`\n\nĐã chấm lại Ranking cho ${r.ranked_clips} file src!`:`Tất cả Ad có thể nhận diện đều đã được nối (còn ${r.unmatched_count} Ad chưa khớp tự động).`));
+  }catch(e){showErr(e.message)}
+  finally{b.disabled=false}
+};
+
+$("#btnSyncRank").onclick=async()=>{
+  const b=$("#btnSyncRank");b.disabled=true;
+  try{
+    const r=await fetch("/api/src-rankings/sync",{method:"POST",headers:{"Content-Type":"application/json"},body:"{}"}).then(x=>x.json());
+    if(!r.ok)throw Error(r.error||"Lỗi đồng bộ.");
+    alert(`✔ Đã đồng bộ ${r.synced} ad và chấm điểm Ranking cho ${r.ranked_clips} file src!`);
+  }catch(e){showErr(e.message)}
+  finally{b.disabled=false}
+};
+
+loadManifests().then(()=>loadAds(false));
+</script>
+</body>
+</html>

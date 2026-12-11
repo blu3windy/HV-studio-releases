@@ -52,11 +52,11 @@ html:is([data-theme=lavender],[data-theme=latte],[data-theme=candy],[data-theme=
 </head>
 <body>
 <main>
-<div class="top"><a class="brand-back" href="/" title="Về trang chủ HV Studio"><img class="hv-logo-sm" src="/ui-assets/hv-icon.png" alt="HV Studio"></a><a href="/kho-sang-tao">💡 Kho sáng tạo</a><a href="/pro">Nâng cao</a></div>
+<div class="top"><a class="brand-back" href="/" title="Về trang chủ HV Studio"><img class="hv-logo-sm" src="/ui-assets/hv-icon.png" alt="HV Studio"></a><a href="/kho-sang-tao">💡 Kho sáng tạo</a><a href="/3d">🧊 3D Stage</a><a href="/ads">📊 Ads Monitor</a><a href="/pro">Nâng cao</a></div>
 <div class="guide-hero"><img src="/ui-assets/hv-icon.png" alt="HV Studio"><h1>Hướng dẫn sử dụng</h1></div>
 <nav>
  <a href="#bat-dau">Bắt đầu</a><a href="#mau">Làm theo video mẫu</a><a href="#kho">Kho sáng tạo</a><a href="#ai">Tìm ý tưởng bằng AI</a>
- <a href="#clip">Clip &amp; thư mục</a><a href="#tach">Tách nền · Chữ · Lip-sync</a><a href="#lipsync">Chatterbox &amp; Lip-sync</a><a href="#muse">Tạo cảnh bằng AI</a><a href="#nang-cao">Nâng cao</a><a href="#tu-sua">Tự sửa &amp; cập nhật</a><a href="#skill">Skill cho AI</a><a href="#loi">Gặp lỗi</a>
+ <a href="#clip">Clip &amp; thư mục</a><a href="#tach">Tách nền · Chữ · Lip-sync</a><a href="#lipsync">Chatterbox &amp; Lip-sync</a><a href="#muse">Tạo cảnh bằng AI</a><a href="#ads">Theo dõi Ads &amp; Drop từng giây</a><a href="#nang-cao">Nâng cao</a><a href="#tu-sua">Tự sửa &amp; cập nhật</a><a href="#skill">Skill cho AI</a><a href="#loi">Gặp lỗi</a>
 </nav>
 
 <section id="bat-dau">
@@ -194,8 +194,67 @@ html:is([data-theme=lavender],[data-theme=latte],[data-theme=candy],[data-theme=
 </table></div>
 </section>
 
+<section id="ads">
+<h2>8. Theo dõi Ads (Meta) · Soi Drop từng giây &amp; Xếp hạng clip gốc (SRC)</h2>
+<p>Trang <a href="/ads" target="_blank" rel="noopener"><b>📊 Ads Monitor</b></a> (<code>/ads</code>) giúp bạn theo dõi toàn bộ chiến dịch Meta Ads ngay trong HV Studio, mổ <b>biểu đồ tụt người xem từng giây gắn thẳng với từng cảnh video</b> và tự chấm hạng <code>S / A / B / C / D</code> cho từng clip gốc trong kho.</p>
+<p class="tip"><b>An toàn tuyệt đối &amp; riêng tư theo từng máy:</b> HV Studio chỉ gọi lệnh <b>đọc số liệu</b> (<code>GET</code> quyền <code>ads_read</code>), <b>không bao giờ</b> tự bật/tắt, đổi ngân sách hay chỉnh sửa quảng cáo. Ad Account ID và Access Token của ai thì lưu cục bộ trên đúng máy người đó tại <code>app/data/ads_config.json</code> (không bao giờ đồng bộ hay gửi ra ngoài).</p>
+
+<h3>Bước 1 — Nhập Ad Account ID &amp; Meta Access Token (chỉ làm 1 lần)</h3>
+<ol>
+ <li>Mở <a href="/ads" target="_blank" rel="noopener"><b>📊 Ads Monitor</b></a> → bấm <span class="key">⚙ Công cụ ▾</span> → <span class="key">⚙ Cài đặt Meta API &amp; KPI</span>.</li>
+ <li><b>Lấy Ad Account ID:</b> Mở Trình quản lý quảng cáo Meta (Ads Manager), nhìn thanh địa chỉ trình duyệt có đoạn <code>act=123456789...</code> → điền <code>act_123456789...</code> vào ô <b>Ad Account ID</b>.</li>
+ <li><b>Lấy Meta Access Token (chỉ đọc) — chọn 1 trong 2 cách:</b>
+  <ul>
+   <li><b>Cách nhanh (Graph API Explorer):</b> Bấm <a href="https://developers.facebook.com/tools/explorer/" target="_blank" rel="noopener">Mở Graph API Explorer</a> → chọn App Meta của bạn → mục <i>Permissions</i> tick <code>ads_read</code> (thêm <code>read_insights</code> nếu có) → bấm <b>Generate Access Token</b> → copy chuỗi <code>EAA...</code> dán vào ô Token rồi bấm <span class="key">💾 Lưu &amp; Tải số liệu</span>. <i>Mẹo: kéo nút <span class="key">⚡ Gửi Token về Studio</span> lên thanh dấu trang Chrome để lần sau bấm 1 phát là tự đẩy Token về Studio.</i></li>
+   <li><b>Cách bền lâu (System User Token — không hết hạn):</b> Vào <i>Meta Business Settings → Users → System Users</i> → tạo 1 System User → gán quyền <b>View performance</b> cho Tài khoản quảng cáo → bấm <b>Generate New Token</b> (chọn quyền <code>ads_read</code>) → dán 1 lần dùng vĩnh viễn.</li>
+  </ul>
+ </li>
+ <li><b>Tùy chọn đặt ngưỡng KPI:</b> Chỉnh sẵn ngưỡng <b>CPC mục tiêu</b>, <b>CTR tốt</b>, <b>Hook 3s tốt</b> và <b>Tiền tố tên Campaign</b> (nếu muốn Studio tự tô xanh/đỏ và báo đặt sai tên camp).</li>
+</ol>
+
+<h3>Bước 2 — Nối video đã dựng với Ad để hiện hình từng cảnh</h3>
+<ul>
+ <li>Mọi video bạn bấm <b>Xuất video đẹp (Final)</b> trên HV Studio đều tự động lưu 1 bản sạch vào thư mục <code>OUTPUTS/FINAL_ADS</code> kèm mã nhận diện <code>HVRxxxxxx</code> và bản ghi danh sách cảnh (<code>render_manifest</code>).</li>
+ <li>Với các video cũ dựng trước đây hoặc dựng ngoài Studio: bấm <span class="key">⚙ Công cụ ▾</span> → <span class="key">📂 Mở thư mục FINAL_ADS</span> rồi copy file <code>.mp4</code> vào đó, sau đó bấm <span class="key">✨ Quét FINAL_ADS &amp; Tự khớp Ad</span>. Studio sẽ tự tách cảnh và nối đúng Ad theo mã <code>HVR</code> / tên / thời lượng (hoặc bạn chọn tay dự án ở menu thả xuống ngay trên dòng Ad).</li>
+</ul>
+
+<h3>Bước 3 — Đọc biểu đồ Retention 3 tầng &amp; Chẩn đoán lỗi tụt xem</h3>
+<p>Bấm nút <span class="key">📉 Soi Drop từng cảnh</span> ở bất kỳ Ad nào đã nối video để mở bảng chẩn đoán:</p>
+<div class="scroll"><table>
+ <thead><tr><th>Chỉ số chẩn đoán</th><th>Ý nghĩa</th><th>Hành động nên làm ngay</th></tr></thead>
+ <tbody>
+  <tr><td><b>1. Hook Leak (0–3s)</b></td><td>Tỷ lệ người còn xem ở giây thứ 3 (mục tiêu <b>≥ 30%</b>).</td><td>Dưới 25%: đổi hẳn <b>3 giây đầu</b> (clip mở màn sốc hơn, chữ Hook to rõ đánh thẳng nỗi đau).</td></tr>
+  <tr><td><b>2. Vách gãy (Cliff ≥ 3s)</b></td><td>Những giây tụt xem đột ngột sau giây thứ 3, chỉ rõ <b>đúng cảnh # mấy, file clip nào, lời đang nói &amp; chữ đang hiện</b>.</td><td>Bấm thẳng vào từng mục vách gãy để tô sáng đúng cảnh trong bảng → cắt bớt câu dài dòng hoặc thay clip khác.</td></tr>
+  <tr><td><b>3. Độ dốc trượt (Slide %/s)</b></td><td>Tốc độ rơi trung bình phần thân video + dòng <b>🎯 Ưu tiên sửa trước</b>.</td><td>Nếu Hook và giữ chân đều tốt nhưng CTR / đơn thấp → kiểm tra lại <b>Offer, giá, trang sản phẩm (Landing Page)</b>.</td></tr>
+ </tbody>
+</table></div>
+
+<h3>Bước 4 — Lấy đường cong Drop từng 1 giây chính xác từ Meta Business Suite (tùy chọn)</h3>
+<p>Mặc định API <code>ads_read</code> trả về 9 mốc chuẩn (0s, 3s, 25%, 50%, 75%, 95%, ThruPlay) và Studio nội suy mượt bằng thuật toán PCHIP. Nếu muốn đường cong <b>thật từng 1 giây</b> từ Meta Business Suite:</p>
+<ol>
+ <li>Trong <span class="key">⚙ Công cụ ▾</span>, kéo nút <span class="key">📌 Lấy Drop 1s Meta</span> thả lên thanh dấu trang (Bookmarks Bar) của trình duyệt Chrome đang mở Meta.</li>
+ <li>Vào <b>Meta Business Suite → Insights → Content</b> → bấm mở video quảng cáo cần soi (sao cho thấy biểu đồ <i>Audience Retention</i>).</li>
+ <li>Bấm nút Bookmarklet <b>📌 Lấy Drop 1s Meta</b> trên thanh dấu trang → chọn đúng Ad → bấm <b>Gửi sang HV Studio</b> (nếu trình duyệt chặn gọi localhost, bấm <b>Copy JSON</b> rồi dán vào ô nhập trong cửa sổ Drop của HV Studio).</li>
+</ol>
+
+<h3>Bước 5 — Lưu dữ liệu Offline &amp; Bảng Xếp hạng SRC (S / A / B / C / D)</h3>
+<ul>
+ <li><b>Chế độ lưu Offline tự động:</b> Mỗi lần kéo số liệu thành công, HV Studio tự lưu bản chụp toàn bộ camp, biểu đồ Drop và xếp hạng xuống máy (<code>app/data/ads_dashboard_cache.json</code>). Khi Token hết hạn mà bạn chưa kịp lấy lại, mở <code>/ads</code> <b>vẫn xem đầy đủ dữ liệu cũ</b> (kèm thanh thông báo màu vàng); khi dán Token mới bấm <span class="key">↻ Làm mới</span> số mới sẽ tự ghi đè.</li>
+ <li><b>Xếp hạng clip gốc (SRC Ranking):</b> Bấm <span class="key">⚙ Công cụ ▾</span> → <span class="key">⚡ Đồng bộ Ranking src</span> (hoặc để Studio tự chạy ngầm mỗi 5 phút). Từng clip trong kho được chấm điểm Bayesian 0–100 thành hạng <b>S / A / B / C / D / NEW</b> theo từng vị trí (Hook / Đầu / Giữa / Cuối) để bạn và AI ưu tiên tái sử dụng clip giữ chân tốt nhất.</li>
+</ul>
+
+<h3>Xử lý nhanh lỗi hay gặp ở Ads Monitor</h3>
+<div class="scroll"><table>
+ <tr><th>Tình huống</th><th>Cách xử lý nhanh</th></tr>
+ <tr><td><b>Báo Token hết hạn (lỗi 190)</b></td><td>Mở <b>Graph API Explorer</b> lấy Token mới (hoặc dùng <b>System User Token</b> không hết hạn) → bấm <span class="key">🔑 Cập nhật Token</span> để dán lại. Trong lúc chưa đổi vẫn xem được dữ liệu cũ đã lưu Offline.</td></tr>
+ <tr><td><b>Vào trang trống hoặc không thấy camp</b></td><td>Kiểm tra lại ô <b>Ad Account ID</b> đã đúng dạng <code>act_...</code> chưa, và thử gạt công tắc trên cùng từ <b>Đang chạy</b> sang <b>Tất cả</b> (để xem cả camp PAUSED).</td></tr>
+ <tr><td><b>Cửa sổ Drop không hiện hình ảnh từng cảnh</b></td><td>Ad đó chưa nối với video dựng trong Studio. Bấm <span class="key">⚙ Công cụ ▾</span> → <span class="key">✨ Quét FINAL_ADS &amp; Tự khớp Ad</span>, hoặc chọn tay đúng dự án ở menu thả xuống ngay dòng Ad đó.</td></tr>
+ <tr><td><b>Muốn tự đổi Token 60 ngày khi gửi từ Bookmarklet</b></td><td>Nếu bạn có Meta App riêng, thêm 2 dòng <code>META_APP_ID=...</code> và <code>META_APP_SECRET=...</code> vào file <code>.env</code> trên máy bạn — Studio sẽ tự đổi token ngắn hạn sang 60 ngày khi nhận.</td></tr>
+</table></div>
+</section>
+
 <section id="nang-cao">
-<h2>8. Bản Nâng cao và Cài đặt</h2>
+<h2>9. Bản Nâng cao và Cài đặt</h2>
 <p><span class="key">Nâng cao</span> mở bản dựng đầy đủ: dòng thời gian, nhiều lớp, hiệu ứng, kiểu chữ, giọng đọc, âm thanh.</p>
 <p class="tip">Chia lại màn hình tùy ý: giữ chuột vào <b>thanh ngang ngay trên timeline</b> rồi kéo lên để timeline rộng ra (video tự thu nhỏ), kéo xuống để xem video to. Kéo <b>vạch dọc giữa video và bảng chỉnh</b> để bảng cảnh, hiệu ứng rộng hay hẹp. App nhớ cách chia; bấm đúp vào thanh để về mặc định.</p>
 <div class="scroll"><table>
@@ -210,7 +269,7 @@ html:is([data-theme=lavender],[data-theme=latte],[data-theme=candy],[data-theme=
 </section>
 
 <section id="tu-sua">
-<h2>9. Tự sửa app và cập nhật (bản cài Windows)</h2>
+<h2>10. Tự sửa app và cập nhật (bản cài Windows)</h2>
 <ol>
  <li><b>Muốn thêm hoặc đổi chức năng:</b> mở Claude (tab Code) hoặc Codex trong thư mục app (<span class="key">%LOCALAPPDATA%\Programs\Clone Studio\app</span>) rồi nói điều bạn muốn. AI đọc sẵn hướng dẫn trong đó, làm trên một nhánh riêng và lưu lại.</li>
  <li><b>Bấm Cập nhật:</b> app tự lưu chỗ bạn đang sửa, ghép bản mới vào, cài thêm thư viện nếu cần rồi tự mở lại.</li>
@@ -221,7 +280,7 @@ html:is([data-theme=lavender],[data-theme=latte],[data-theme=candy],[data-theme=
 </section>
 
 <section id="skill">
-<h2>10. Skill cho AI (đi kèm bộ cài)</h2>
+<h2>11. Skill cho AI (đi kèm bộ cài)</h2>
 <p>Bản cài tự đưa các skill này vào Claude và Codex trên máy khi mở app. Bạn chỉ cần nói việc muốn làm.</p>
 <div class="scroll"><table>
  <tr><th>Skill</th><th>Làm gì</th><th>Nói với AI</th></tr>
@@ -232,7 +291,7 @@ html:is([data-theme=lavender],[data-theme=latte],[data-theme=candy],[data-theme=
 </section>
 
 <section id="loi">
-<h2>11. Gặp lỗi</h2>
+<h2>12. Gặp lỗi</h2>
 <ul>
  <li><b>"Máy chưa đo được: lời nói"</b>: bấm <span class="key">⬇ Tải bộ nghe lời</span> (khoảng 500 MB, tải một lần).</li>
  <li><b>Clip ghép không hợp cảnh</b>: bấm Đổi clip, hoặc dùng nút Chép prompt để AI chọn. Kho thiếu loại clip đó thì cần quay hoặc tạo thêm.</li>
