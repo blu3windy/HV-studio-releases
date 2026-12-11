@@ -10,7 +10,7 @@ const VID_TYPES = [".mp4", ".mov", ".mkv", ".m4v", ".webm"];
 const AUD_TYPES = [".wav", ".mp3", ".m4a", ".ogg", ".flac", ".aac"];
 const urlKind = new URLSearchParams(location.search).get("k");
 const initKind = ["bg", "text", "lipsync"].includes(urlKind) ? urlKind : (["bg", "text", "lipsync"].includes(lsGet("tachKind")) ? lsGet("tachKind") : "bg");
-const st = { kind: initKind, product: "", products: [], timer: null, lsTimer: null, lsStatus: null, voicesData: null };
+const st = { kind: initKind, product: "", products: [], timer: null, lsTimer: null, lsStatus: null, voicesData: null, lsVideoDur: 0, lsAudioDur: 0, lsEngineInit: false, lsTalkCheck: null, lsTalkTimer: null };
 const NOTE = {
   bg: d => d.bg ? `✓ Tách nền studio (${d.bgEngine || "RVM"}) chạy trên máy, không cần mạng — giữ tóc/ngón tay mịn và tự khử viền ám màu.` : "Máy này chưa có bộ tách nền (thiếu mô hình RVM / u2net). Cài lại bản mới của app.",
   text: d => ({ pro: "✓ Dùng bộ xóa chữ xịn trên card đồ họa. Làm kỹ nên chậm: video 15 giây mất khoảng 10 phút. Ảnh dùng bản nhanh.", fast: "Đang dùng bản nhanh: chỗ xóa hơi mờ.", "": d.image ? "Video chưa xóa chữ được trên máy này, ảnh thì được." : "Máy này chưa xóa chữ được." })[d.mode]
@@ -182,7 +182,12 @@ async function handleLsFile(file, role) {
   try {
     const res = await uploadLipsyncFile(file, role, p => { meta.textContent = `Đang tải ${file.name} · ${p}%` });
     inp.value = res.path;
+    if (role === "video") {
+      st.lsVideoDur = Number(res.duration || 0);
+      scheduleTalkCheck(true);
+    } else st.lsAudioDur = Number(res.duration || 0);
     meta.textContent = `✓ ${res.name}${res.duration ? ` (${res.duration}s)` : ""}`;
+    syncLsEngineUi();
   } catch (e) {
     meta.textContent = "⚠ " + e.message;
     toast(e.message);
@@ -192,9 +197,164 @@ $("#lsPickVideo").onclick = () => { const i = document.createElement("input"); i
 $("#lsPickAudio").onclick = () => { const i = document.createElement("input"); i.type = "file"; i.accept = AUD_TYPES.join(","); i.onchange = () => i.files[0] && handleLsFile(i.files[0], "audio"); i.click() };
 $("#lsRefreshHw").onclick = () => refreshLipsync();
 
+function syncLsEngineUi() {
+  const d = st.lsStatus || {};
+  const eng = ($("#lsEngine")?.value || "local");
+  const isCloud = eng !== "local";
+  document.querySelectorAll(".ls-local-opt").forEach(el => { el.hidden = isCloud; });
+  const durInput = Number($("#lsDur")?.value || 0);
+  const effSec = durInput > 0 ? durInput : (st.lsAudioDur > 0 ? st.lsAudioDur : (st.lsVideoDur > 0 ? st.lsVideoDur : 3.5));
+  const estMap = {
+    "sync-v2-pro": (Math.max(1, effSec) * 0.0833).toFixed(2),
+    "sync-v2": (Math.max(1, effSec) * 0.05).toFixed(2),
+    "kling": (Math.max(1, Math.ceil(effSec / 5)) * 0.014).toFixed(3),
+  };
+  const hintMap = {
+    "sync-v2-pro": `☁ Sync Labs v2 Pro · Ước tính ~${effSec.toFixed(1)}s ≈ $${estMap["sync-v2-pro"]} · Giữ sợi râu bám chuyển động hàm & răng thật nhất. Tự cắt gọn video theo audio để không tốn dư tiền.`,
+    "sync-v2": `☁ Sync Labs v2 Chuẩn · Ước tính ~${effSec.toFixed(1)}s ≈ $${estMap["sync-v2"]} · Rất tự nhiên, tiết kiệm 40% so với bản Pro.`,
+    "kling": `☁ Kling LipSync · Ước tính ~${effSec.toFixed(1)}s ≈ $${estMap["kling"]} ($0.014 / block 5s · yêu cầu video 2–10s).`,
+    "local": `💻 Local GPU LatentSync 1.6 (0đ) · Hợp clip góc nhỏ / mặt ít râu. Với bác sĩ có râu cận mặt nên chọn ☁ Sync Labs v2 Pro.`,
+  };
+  const hEl = $("#lsEngineHint");
+  if (hEl) hEl.textContent = hintMap[eng] || "";
+  const btn = $("#lsRunBtn");
+  const stEl = $("#lsRunStatus");
+  if (!btn || !stEl) return;
+  if (isCloud) {
+    const ok = Boolean(d.cloud_ready);
+    btn.disabled = !ok;
+    btn.textContent = `☁ Chạy Lip-sync Cloud (${eng === "sync-v2-pro" ? "Sync v2 Pro" : eng === "sync-v2" ? "Sync v2" : "Kling"})`;
+    stEl.textContent = ok
+      ? `✓ Đã sẵn sàng FAL_KEY (${d.fal?.key_masked || ""}) — chạy Cloud không cần card NVIDIA, không chiếm VRAM máy.`
+      : "⚠ Chưa nhập FAL_KEY. Dán khóa fal.ai ở thẻ «☁ Cloud Pro Lip-sync (fal.ai)» phía trên để mở khóa.";
+  } else {
+    btn.disabled = !d.ready || d.busy;
+    btn.textContent = "👄 Bắt đầu khớp khẩu hình (Local GPU)";
+    const inst = d.install || {};
+    if (!d.ready) {
+      stEl.textContent = inst.state === "installing" ? "Đang cài đặt bộ Lip-sync… cài xong nút chạy sẽ tự mở." : "Chưa cài bộ Local GPU — bấm «⬇ Cài Lip-sync 1-click» ở trên, hoặc đổi sang ☁ Sync Labs v2 Pro.";
+    } else if (d.busy) {
+      stEl.textContent = "⏳ GPU đang xử lý 1 video Lip-sync…";
+    } else {
+      stEl.textContent = d.warm ? "✓ Sẵn sàng (GPU worker đang giữ ấm — khoảng 45–60 giây cho clip 4 giây)." : "✓ Sẵn sàng (lần đầu nạp model ~2–3 phút, các clip sau chỉ ~50 giây).";
+    }
+  }
+}
+$("#lsEngine")?.addEventListener("change", () => { lsSet("lsEngine", $("#lsEngine").value); syncLsEngineUi(); });
+$("#lsDur")?.addEventListener("input", () => { syncLsEngineUi(); scheduleTalkCheck(); });
+$("#lsStart")?.addEventListener("input", () => scheduleTalkCheck());
+$("#lsVideoPath")?.addEventListener("change", () => scheduleTalkCheck(true));
+
+function scheduleTalkCheck(immediate = false) {
+  clearTimeout(st.lsTalkTimer);
+  const vp = ($("#lsVideoPath")?.value || "").trim();
+  const banner = $("#lsTalkBanner");
+  if (!vp) {
+    st.lsTalkCheck = null;
+    if (banner) { banner.hidden = true; banner.innerHTML = ""; }
+    return;
+  }
+  st.lsTalkTimer = setTimeout(runTalkCheck, immediate ? 50 : 350);
+}
+
+async function runTalkCheck() {
+  const vp = ($("#lsVideoPath")?.value || "").trim();
+  const banner = $("#lsTalkBanner");
+  if (!vp || !banner) return;
+  const startRaw = ($("#lsStart")?.value || "").trim();
+  const durRaw = ($("#lsDur")?.value || "").trim();
+  const effDur = durRaw ? Number(durRaw) : (st.lsAudioDur > 0 ? st.lsAudioDur : null);
+  try {
+    const res = await api("/api/lipsync/check-talking", {
+      video: vp,
+      start_sec: startRaw ? Number(startRaw) : 0,
+      duration_sec: effDur,
+    });
+    st.lsTalkCheck = res;
+    banner.hidden = false;
+    banner.className = "ls-talk-banner " + (res.status || "silent");
+    const best = res.best_segment;
+    const jumpBtn = (res.status !== "talking" && best)
+      ? `<button type="button" class="btn sm pri" id="lsJumpTalkBtn">🎯 Nhảy tới đoạn nói (${best.start}–${best.end}s)</button>`
+      : "";
+    const cutBtn = (res.segments?.length)
+      ? `<button type="button" class="btn sm" id="lsQuickExtractBtn">✂️ Cắt riêng ${res.segments.length} đoạn nói</button>`
+      : "";
+    banner.innerHTML = `<span style="flex:1;min-width:220px">${esc(res.message || "")}</span>${jumpBtn}${cutBtn}`;
+    const jb = banner.querySelector("#lsJumpTalkBtn");
+    if (jb && best) {
+      jb.onclick = () => {
+        $("#lsStart").value = String(best.start);
+        runTalkCheck();
+        toast(`✓ Đã chuyển điểm bắt đầu sang ${best.start}s (đoạn đang nói ${best.duration}s)!`, true);
+      };
+    }
+    const qb = banner.querySelector("#lsQuickExtractBtn");
+    if (qb) {
+      qb.onclick = () => { $("#lsExtractTarget").value = vp; $("#lsExtractBtn").click(); };
+    }
+  } catch (e) {
+    st.lsTalkCheck = null;
+    banner.hidden = true;
+  }
+}
+
+$("#lsExtractBtn")?.addEventListener("click", async () => {
+  const target = ($("#lsExtractTarget")?.value || "").trim() || ($("#lsVideoPath")?.value || "").trim();
+  if (!target) return toast("Hãy chọn 1 video ở trên hoặc dán đường dẫn file/thư mục cần cắt đoạn đang nói.");
+  const minSec = Number($("#lsExtractMinSec")?.value || 2.0) || 2.0;
+  const btn = $("#lsExtractBtn");
+  const stEl = $("#lsExtractStatus");
+  const chips = $("#lsExtractChips");
+  btn.disabled = true;
+  btn.textContent = "⏳ Đang dò sóng tiếng nói & cắt…";
+  stEl.textContent = "Đang quét giọng nói thật (không đụng tới file gốc)…";
+  chips.innerHTML = "";
+  try {
+    const res = await api("/api/lipsync/extract-talking", {
+      video: target,
+      product: st.product,
+      min_sec: minSec,
+      reindex: true,
+    });
+    const skipNote = res.skipped_silent_count ? ` · Đã lọc bỏ ${res.skipped_silent_count} clip câm/im lặng` : "";
+    stEl.textContent = `✓ Đã quét ${res.scanned_videos} video → tạo ${res.created_count} clip nói thật sạch tại ${res.out_dir}${skipNote}${res.reindexed ? " (đã tự nạp vào kho clip!)" : ""}.`;
+    if (res.clips?.length) {
+      chips.innerHTML = res.clips.slice(0, 24).map(c =>
+        `<button type="button" class="btn sm" data-use-talk="${esc(c.file)}" title="Bấm để nạp ngay vào ô Video Lip-Sync">🎬 ${esc(c.name)} (${c.duration}s)</button>`
+      ).join("");
+      toast(`✓ Đã cắt xong ${res.created_count} đoạn đang nói vào 00_TALKING_FOR_LIPSYNC!`, true);
+    } else {
+      toast("Không tìm thấy đoạn nói thật nào đủ độ dài (tất cả đều im lặng).");
+    }
+  } catch (e) {
+    stEl.textContent = "⚠ " + e.message;
+    toast(e.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "✂️ Clone & Cắt đoạn đang nói";
+  }
+});
+
+$("#lsExtractChips")?.addEventListener("click", e => {
+  const b = e.target.closest("[data-use-talk]");
+  if (!b) return;
+  $("#lsVideoPath").value = b.dataset.useTalk;
+  $("#lsStart").value = "0";
+  $("#lsVideoMeta").textContent = "✓ Đã chọn clip đang nói sạch";
+  scheduleTalkCheck(true);
+  toast("✓ Đã nạp clip đang nói vào ô Lip-Sync!", true);
+});
+
 function paintLipsyncPanel() {
   const d = st.lsStatus;
   if (!d) return;
+  if (!st.lsEngineInit && $("#lsEngine")) {
+    st.lsEngineInit = true;
+    const saved = lsGet("lsEngine");
+    if (saved && [...$("#lsEngine").options].some(o => o.value === saved)) $("#lsEngine").value = saved;
+    else $("#lsEngine").value = d.cloud_ready ? "sync-v2-pro" : "local";
+  }
   const c = d.compat || { level: "warn", badge: "Chưa rõ", checks: [] };
   const badge = $("#lsCompatBadge");
   badge.textContent = c.badge || "";
@@ -240,10 +400,20 @@ function paintLipsyncPanel() {
     }
   }
 
+  const fal = d.fal || {};
+  const falAction = fal.configured
+    ? `<div class="row"><span class="saved">✓ Đã nối FAL_KEY (${esc(fal.key_masked || "")})</span><button type="button" class="btn sm" data-ls-act="set-fal">🔑 Đổi khóa FAL</button></div>`
+    : `<div class="row"><input type="password" id="lsFalInput" placeholder="Dán FAL_KEY (lấy tại fal.ai/dashboard/keys)…" style="flex:1;min-width:170px;padding:6px 9px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--text)"><button type="button" class="btn sm pri" data-ls-act="save-fal">💾 Lưu FAL_KEY</button></div>`;
+
   $("#lsPacks").innerHTML = `
+    <div class="ls-pack" style="grid-column:1/-1;border-color:color-mix(in srgb,var(--acc) 55%,var(--line))">
+      <b>☁ Cloud Pro Lip-sync qua fal.ai (Sync Labs v2 Pro · Kling) — Khuyên dùng cho bác sĩ / râu rậm</b>
+      <small>Chạy trên Cloud (kể cả máy Mac / laptop không có card NVIDIA). <b>Sync Labs v2 Pro</b> (~$0.083/s ≈ $0.29/clip 3.5s) giữ sợi râu bám chuyển động xương hàm &amp; răng thật, không bị môi nhựa. Khóa <code>FAL_KEY</code> lưu cục bộ tại <code>.env</code> trên máy bạn.</small>
+      ${falAction}
+    </div>
     <div class="ls-pack">
-      <b>👄 Bộ Lip-sync GPU (${esc(d.engine || "ByteDance LatentSync 1.6 HD")})</b>
-      <small>Khớp khẩu hình 512×512 HD + giữ 100% ảnh gốc 1080p/4K vùng mắt/mũi/tóc, phục hồi độ nét răng/râu/môi (tự nhả VRAM khi chạy Chatterbox hoặc Tách nền GPU).</small>
+      <b>💻 Bộ Lip-sync Local GPU (${esc(d.engine || "ByteDance LatentSync 1.6 HD")})</b>
+      <small>Miễn phí 0đ trên RTX GPU (hợp clip mặt ít râu hoặc talker góc nhỏ; tự nhả VRAM khi chạy Chatterbox hoặc Tách nền GPU).</small>
       ${lsAction}
     </div>
     <div class="ls-pack">
@@ -252,14 +422,7 @@ function paintLipsyncPanel() {
       ${cbAction}
     </div>`;
 
-  $("#lsRunBtn").disabled = !d.ready || d.busy;
-  if (!d.ready) {
-    $("#lsRunStatus").textContent = inst.state === "installing" ? "Đang cài đặt bộ Lip-sync… cài xong nút chạy sẽ tự mở." : "Hãy bấm «⬇ Cài Lip-sync 1-click» ở trên trước khi chạy.";
-  } else if (d.busy) {
-    $("#lsRunStatus").textContent = "⏳ GPU đang xử lý 1 video Lip-sync…";
-  } else {
-    $("#lsRunStatus").textContent = d.warm ? "✓ Sẵn sàng (GPU worker đang giữ ấm — khoảng 45–60 giây cho clip 4 giây)." : "✓ Sẵn sàng (lần đầu nạp model ~2–3 phút, các clip sau chỉ ~50 giây).";
-  }
+  syncLsEngineUi();
 
   // Render jobs list
   const host = $("#lsJobsList");
@@ -285,13 +448,14 @@ function paintLipsyncPanel() {
 function lipsyncJobCard(j) {
   const head = `<div class="erhead"><b>👄 ${esc(j.video_name || "Video")} + 🎙 ${esc(j.audio_name || "Audio")}</b><span class="note">${esc(j.stage || j.status)}</span></div>`;
   if (j.status === "queued" || j.status === "running") {
-    return `${head}<div class="erbar"><i style="width:${j.status === "running" ? 65 : 15}%"></i></div><p class="note" style="margin:6px 0 0">Đang xử lý trên RTX GPU — bạn cứ làm việc khác, xong sẽ hiện video Trước/Sau ngay tại đây.</p>`;
+    const isCloud = j.engine && j.engine !== "local";
+    return `${head}<div class="erbar"><i style="width:${j.status === "running" ? 65 : 15}%"></i></div><p class="note" style="margin:6px 0 0">${isCloud ? "☁ Đang xử lý trên Fal Cloud — tự động tải video kết quả về khi xong." : "Đang xử lý trên RTX GPU — bạn cứ làm việc khác, xong sẽ hiện video Trước/Sau ngay tại đây."}</p>`;
   }
   if (j.status === "error") {
     return `${head}<p class="note" style="color:#f87171">⚠ ${esc(j.error || "Có lỗi khi chạy Lip-sync.")}</p>`;
   }
   const r = j.result || {};
-  const meta = [r.model, r.elapsed_sec ? `${r.elapsed_sec}s` : "", r.peak_vram ? `VRAM ${r.peak_vram}` : ""].filter(Boolean).join(" · ");
+  const meta = [r.model, r.elapsed_sec ? `${r.elapsed_sec}s` : "", r.est_cost_usd ? `~$${r.est_cost_usd}` : "", r.peak_vram ? `VRAM ${r.peak_vram}` : ""].filter(Boolean).join(" · ");
   const uIn = `/lipsync-file/${j.id}/in`, uOut = `/lipsync-file/${j.id}/out`;
   return `${head}
     <p class="note" style="margin:0 0 8px">✓ Hoàn tất (${esc(meta)})</p>
@@ -347,6 +511,16 @@ $("#lsPacks").onclick = async e => {
     } else if (act === "unload") {
       await api("/api/lipsync/unload", {});
       toast("Đã nhả VRAM GPU của Lip-sync.", true);
+    } else if (act === "save-fal") {
+      const k = ($("#lsFalInput")?.value || "").trim();
+      if (!k) { b.disabled = false; return toast("Hãy dán khóa FAL_KEY trước."); }
+      await api("/api/voices/fal-key", { key: k });
+      toast("✓ Đã lưu FAL_KEY cục bộ vào .env — sẵn sàng chạy Cloud Pro Lip-sync!", true);
+    } else if (act === "set-fal") {
+      const k = prompt("Nhập FAL_KEY mới (để trống để xóa khóa):");
+      if (k === null) { b.disabled = false; return; }
+      await api("/api/voices/fal-key", { key: k.trim() });
+      toast(k.trim() ? "✓ Đã cập nhật FAL_KEY!" : "Đã xóa FAL_KEY.", true);
     }
     refreshLipsync();
   } catch (err) {
@@ -362,6 +536,21 @@ $("#lsRunBtn").onclick = async () => {
   if (!audio) return toast("Hãy chọn hoặc dán đường dẫn file audio lời thoại mới.");
   const startRaw = ($("#lsStart").value || "").trim();
   const durRaw = ($("#lsDur").value || "").trim();
+  const eng = ($("#lsEngine")?.value || "local");
+  const autoTalk = Boolean($("#lsAutoTalk")?.checked);
+
+  // Speech Guard: prevent accidentally spending Cloud money on a muted/closed-mouth clip!
+  if (st.lsTalkCheck?.status === "silent" && (!autoTalk || !st.lsTalkCheck.best_segment)) {
+    const ok = confirm(
+      "⚠ CẢNH BÁO CLIP IM LẶNG / NGẬM MIỆNG:\n\n"
+      + (st.lsTalkCheck.message || "Clip đầu vào không có tiếng nói thật.")
+      + "\n\nChạy Lip-Sync lên clip ngậm miệng sẽ bị đơ hàm giả chân"
+      + (eng !== "local" ? " và tốn tiền Fal Cloud" : "")
+      + ".\n\nBạn vẫn chắc chắn muốn chạy tiếp?"
+    );
+    if (!ok) return;
+  }
+
   const btn = $("#lsRunBtn");
   btn.disabled = true;
   try {
@@ -369,17 +558,19 @@ $("#lsRunBtn").onclick = async () => {
     const fps = Number($("#lsFps")?.value || 25);
     await api("/api/lipsync", {
       async: true,
+      engine: eng,
       video,
       audio,
       start_sec: startRaw ? Number(startRaw) : null,
       duration_sec: durRaw ? Number(durRaw) : null,
+      auto_talking_window: autoTalk,
       model: "auto",
       quality: qual,
       guidance: 1.5,
       mouth_restore: true,
       target_fps: fps,
     });
-    toast("✓ Đã đưa vào hàng đợi Lip-sync GPU!", true);
+    toast(eng === "local" ? "✓ Đã đưa vào hàng đợi Lip-sync GPU!" : "☁ Đã gửi video lên Fal Cloud Lip-sync!", true);
     refreshLipsync();
   } catch (e) {
     btn.disabled = false;

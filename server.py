@@ -2482,6 +2482,36 @@ class H(BaseHTTPRequestHandler):
                 return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
             lipsync_runtime.close_worker()
             return self._json({"ok": True, "warm": False})
+        if self.path == "/api/lipsync/check-talking":
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+            try:
+                body = json.loads(raw or b"{}")
+                res = lipsync_runtime.inspect_talking(
+                    body.get("video") or body.get("path") or "",
+                    start_sec=float(body["start_sec"]) if body.get("start_sec") not in (None, "") else None,
+                    duration_sec=float(body["duration_sec"]) if body.get("duration_sec") not in (None, "") else None,
+                )
+                return self._json(res)
+            except Exception as error:
+                return self._json({"ok": False, "error": str(error)}, 400)
+        if self.path == "/api/lipsync/extract-talking":
+            if self.client_address[0] not in ("127.0.0.1", "::1"):
+                return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
+            try:
+                body = json.loads(raw or b"{}")
+                res = lipsync_runtime.extract_talking_clips(
+                    body.get("video") or body.get("path") or body.get("folder") or "",
+                    product=str(body.get("product") or ""),
+                    out_dir=str(body.get("out_dir") or ""),
+                    min_sec=float(body.get("min_sec") or 2.0),
+                    pad_sec=float(body.get("pad_sec") if body.get("pad_sec") not in (None, "") else 0.12),
+                    merge_gap_sec=float(body.get("merge_gap_sec") or 0.45),
+                    reindex=bool(body.get("reindex", True)),
+                )
+                return self._json(res)
+            except Exception as error:
+                return self._json({"ok": False, "error": str(error)}, 400)
         if self.path == "/api/lipsync":
             if self.client_address[0] not in ("127.0.0.1", "::1"):
                 return self._json({"error": "Chỉ nhận từ máy chạy HV Studio."}, 403)
@@ -2493,6 +2523,10 @@ class H(BaseHTTPRequestHandler):
                     body.get("video") or body.get("video_mp4") or "",
                     body.get("audio") or body.get("audio_wav") or "",
                     body.get("out") or body.get("out_mp4") or "",
+                    engine=str(body.get("engine", "local")),
+                    sync_mode=str(body.get("sync_mode", "auto")),
+                    auto_talking_window=bool(body.get("auto_talking_window", False)),
+                    block_silent=bool(body.get("block_silent", False)),
                     model=str(body.get("model", "auto")),
                     quality=str(body.get("quality", "studio")),
                     steps=int(body["steps"]) if body.get("steps") not in (None, "") else None,

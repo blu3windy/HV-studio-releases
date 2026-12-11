@@ -8,6 +8,8 @@ whenever Chatterbox/VieNeu TTS starts or after idle timeout.
 from __future__ import annotations
 
 import json
+import math
+import mimetypes
 import os
 import re
 import shutil
@@ -17,6 +19,7 @@ import tarfile
 import tempfile
 import threading
 import time
+import urllib.error
 import urllib.request
 import uuid
 from pathlib import Path
@@ -31,6 +34,606 @@ WORKER_IDLE_SECONDS = 900
 JOBS: dict[str, dict] = {}
 _WORKER = {"model": None, "proc": None, "log_fp": None, "last_used": 0.0}
 _INSTALL = {"state": "idle", "percent": 0, "stage": "", "error": ""}
+
+CLOUD_ENGINES = {
+    "sync-v2-pro": {
+        "id": "sync-v2-pro",
+        "label": "☁ Sync Labs v2 Pro (Đẹp nhất · giữ râu & răng thật · ~$0.083/s)",
+        "short": "Sync Labs v2 Pro",
+        "endpoint": "fal-ai/sync-lipsync/v2/pro",
+        "model_param": "lipsync-2-pro",
+        "rate_per_sec": 0.0833,
+        "hint": "Giữ sợi râu bám chuyển động xương hàm & răng thật — khuyên dùng cho bác sĩ / cận mặt (~$0.29 / 3.5s).",
+    },
+    "sync-v2": {
+        "id": "sync-v2",
+        "label": "☁ Sync Labs v2 Chuẩn (Rất thật · tiết kiệm 40% · ~$0.05/s)",
+        "short": "Sync Labs v2",
+        "endpoint": "fal-ai/sync-lipsync/v2",
+        "model_param": "lipsync-2",
+        "rate_per_sec": 0.05,
+        "hint": "Chất lượng cao, rẻ hơn 40% so với bản Pro (~$0.18 / 3.5s).",
+    },
+    "kling": {
+        "id": "kling",
+        "label": "☁ Kling LipSync Tiết kiệm ($0.014 / 5s · clip 2–10s)",
+        "short": "Kling LipSync",
+        "endpoint": "fal-ai/kling-video/lipsync/audio-to-video",
+        "rate_per_5s": 0.014,
+        "hint": "Siêu rẻ ($0.014/block 5s), hợp test nháp hoặc góc trung (video đầu vào 2–10s).",
+    },
+}
+
+
+def normalize_engine(engine: str | None) -> str:
+    s = str(engine or "local").strip().lower().replace("_", "-")
+    if s in ("", "local", "gpu", "latentsync", "latentsync-1.6", "latentsync-1.5"):
+        return "local"
+    if s in ("sync-v2-pro", "sync-2-pro", "lipsync-2-pro", "pro", "cloud-pro", "cloud"):
+        return "sync-v2-pro"
+    if s in ("sync-v2", "sync-2", "lipsync-2", "sync"):
+        return "sync-v2"
+    if s in ("kling", "kling-lipsync", "cloud-cheap"):
+        return "kling"
+    raise ValueError(f"Engine Lip-sync không hỗ trợ: {engine} (chọn local | sync-v2-pro | sync-v2 | kling).")
+
+
+def estimate_cloud_cost(engine: str, duration_sec: float) -> float:
+    eng = normalize_engine(engine)
+    if eng == "local" or duration_sec <= 0:
+        return 0.0
+    spec = CLOUD_ENGINES[eng]
+    if "rate_per_5s" in spec:
+        blocks = max(1, math.ceil(float(duration_sec) / 5.0))
+        return round(blocks * spec["rate_per_5s"], 4)
+    return round(max(1.0, float(duration_sec)) * spec["rate_per_sec"], 3)
+
+
+def _fal_key_info() -> tuple[str, str]:
+    try:
+        import voice_library as vl
+        k = vl.get_fal_key()
+        return k, vl.mask_fal_key(k)
+    except Exception:
+        k = (os.environ.get("FAL_KEY") or "").strip()
+        masked = (k[:8] + "…" + k[-4:]) if len(k) > 14 else ("****" if k else "")
+        return k, masked
+
+
+def _probe_duration(path: Path) -> float:
+    try:
+        out = subprocess.check_output(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+             "-of", "default=noprint_wrappers=1:nokey=1", str(path)],
+            creationflags=NO_WINDOW, timeout=12,
+        ).decode("utf-8", errors="ignore").strip()
+        return round(float(out), 3) if out else 0.0
+    except Exception:
+        return 0.0
+
+
+def _has_audio_stream(path: Path) -> bool:
+    try:
+        out = subprocess.check_output(
+            ["ffprobe", "-v", "error", "-select_streams", "a",
+             "-show_entries", "stream=codec_type", "-of", "csv=p=0", str(path)],
+            creationflags=NO_WINDOW, timeout=10,
+        ).decode("utf-8", errors="ignore").strip()
+        return bool(out)
+    except Exception:
+        return False
+
+
+def inspect_talking(
+    video_path: str,
+    *,
+    start_sec: float | None = None,
+    duration_sec: float | None = None,
+    threshold_db: float = -45.0,
+    merge_gap_sec: float = 0.65,
+    min_seg_sec: float = 1.0,
+) -> dict:
+    """Detect whether a video clip (and optional window) has real continuous human speech for natural Lip-Sync."""
+    import numpy as np
+
+    vp = Path(str(video_path or "").strip().strip('"')).resolve()
+    if not vp.is_file():
+        raise ValueError(f"Không tìm thấy file video: {vp}")
+    dur = _probe_duration(vp)
+    has_aud = _has_audio_stream(vp)
+    win_a = max(0.0, float(start_sec or 0.0))
+    win_b = min(dur, win_a + float(duration_sec)) if (duration_sec and duration_sec > 0 and dur > 0) else dur
+    if win_b <= win_a and dur > 0:
+        win_a, win_b = 0.0, dur
+
+    if not has_aud or dur <= 0:
+        return {
+            "ok": True,
+            "video": str(vp),
+            "duration": round(dur, 2),
+            "has_audio": False,
+            "status": "silent",
+            "window": {"start": round(win_a, 2), "end": round(win_b, 2)},
+            "window_speech_ratio": 0.0,
+            "overall_speech_ratio": 0.0,
+            "max_db": -96.0,
+            "segments": [],
+            "best_segment": None,
+            "recommended_start": None,
+            "message": "🚫 Cảnh báo: Clip đầu vào KHÔNG có tiếng nói (câm / ngậm miệng)! Chạy Lip-Sync sẽ bị đơ hàm giả chân. Hãy chọn clip gốc người đang nói thật.",
+        }
+
+    # Extract 16kHz mono s16le PCM and measure per-100ms frame RMS in numpy (~0.1-0.2s per clip!)
+    res = subprocess.run(
+        ["ffmpeg", "-v", "error", "-nostdin", "-i", str(vp), "-vn", "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1"],
+        capture_output=True, timeout=30, creationflags=NO_WINDOW,
+    )
+    pcm = np.frombuffer(res.stdout, dtype=np.int16)
+    sr = 16000
+    hop = int(sr * 0.10)  # 100ms frames
+    n_frames = len(pcm) // hop
+    if n_frames <= 0:
+        return {
+            "ok": True, "video": str(vp), "duration": round(dur, 2), "has_audio": True,
+            "status": "silent", "window": {"start": round(win_a, 2), "end": round(win_b, 2)},
+            "window_speech_ratio": 0.0, "overall_speech_ratio": 0.0, "max_db": -96.0,
+            "segments": [], "best_segment": None, "recommended_start": None,
+            "message": "🚫 Cảnh báo: Audio trong clip trống rỗng (im lặng). Chọn clip gốc người đang nói thật.",
+        }
+
+    frames = pcm[: n_frames * hop].reshape(n_frames, hop).astype(np.float32) / 32768.0
+    rms = np.sqrt(np.mean(frames * frames, axis=1))
+    db = 20.0 * np.log10(rms + 1e-9)
+    max_db = float(np.max(db))
+    p15_db = float(np.percentile(db, 15))
+    # Adaptive threshold tuned for both quiet camera mics (-45..-23 dB vs -58 dB room floor) & loud studio mics!
+    if max_db < -43.5:
+        active = np.zeros(n_frames, dtype=bool)
+        eff_thresh = float(threshold_db)
+    else:
+        eff_thresh = max(float(threshold_db), min(p15_db + 11.0, max_db - 18.0, -34.0))
+        active = db >= eff_thresh
+
+    # Fill brief breathing pauses <= merge_gap_sec
+    gap_frames = max(1, int(round(merge_gap_sec / 0.10)))
+    merged = active.copy()
+    i = 0
+    while i < n_frames:
+        if not merged[i]:
+            j = i
+            while j < n_frames and not merged[j]:
+                j += 1
+            if i > 0 and j < n_frames and (j - i) <= gap_frames:
+                merged[i:j] = True
+            i = j
+        else:
+            i += 1
+
+    # Extract continuous talking segments >= min_seg_sec
+    segments = []
+    i = 0
+    while i < n_frames:
+        if merged[i]:
+            j = i
+            while j < n_frames and merged[j]:
+                j += 1
+            t0 = round(i * 0.10, 2)
+            t1 = round(min(dur, j * 0.10), 2)
+            seg_dur = round(t1 - t0, 2)
+            if seg_dur >= min_seg_sec:
+                seg_ratio = float(np.mean(active[i:j]))
+                seg_mean_db = float(np.mean(db[i:j]))
+                segments.append({
+                    "start": t0, "end": t1, "duration": seg_dur,
+                    "speech_ratio": round(seg_ratio, 3), "mean_db": round(seg_mean_db, 1),
+                })
+            i = j
+        else:
+            i += 1
+
+    w0_i = max(0, min(n_frames - 1, int(round(win_a / 0.10))))
+    w1_i = max(w0_i + 1, min(n_frames, int(round(win_b / 0.10))))
+    win_ratio = float(np.mean(merged[w0_i:w1_i]))
+    overall_ratio = float(np.mean(merged))
+
+    need_d = float(duration_sec) if (duration_sec and duration_sec > 0) else 2.0
+    long_enough = [s for s in segments if s["duration"] >= need_d]
+    best_seg = max(long_enough, key=lambda s: (s["duration"], s["mean_db"])) if long_enough else (
+        max(segments, key=lambda s: (s["duration"], s["mean_db"])) if segments else None
+    )
+
+    if max_db < -43.5 or win_ratio < 0.15:
+        status_str = "silent"
+        if best_seg:
+            msg = (
+                f"🚫 Đoạn cắt {win_a:.1f}–{win_b:.1f}s đang IM LẶNG ({int(win_ratio * 100)}% tiếng nói)! "
+                f"Bấm «🎯 Nhảy tới đoạn nói» ({best_seg['start']}–{best_seg['end']}s) hoặc bật Tự tìm đoạn nói."
+            )
+        else:
+            msg = (
+                "🚫 Cảnh báo: Clip đầu vào đang IM LẶNG / ngậm miệng! "
+                "Chạy Lip-Sync sẽ bị đơ hàm giả chân. Hãy chọn clip gốc người đang nói thật."
+            )
+    elif win_ratio < 0.45:
+        status_str = "low_speech"
+        if best_seg:
+            msg = (
+                f"⚠ Đoạn {win_a:.1f}–{win_b:.1f}s nói ít ({int(win_ratio * 100)}%) — dễ đơ hàm ở khúc ngưng. "
+                f"Đoạn nói đều nhất trong clip: {best_seg['start']}–{best_seg['end']}s ({best_seg['duration']}s)."
+            )
+        else:
+            msg = f"⚠ Đoạn {win_a:.1f}–{win_b:.1f}s nói ít ({int(win_ratio * 100)}%) — cân nhắc chọn clip nói liên tục hơn."
+    else:
+        status_str = "talking"
+        msg = f"✔ Clip đang nói thật ({int(win_ratio * 100)}% có tiếng nói trong {win_a:.1f}–{win_b:.1f}s) — đạt chuẩn Lip-Sync!"
+
+    return {
+        "ok": True,
+        "video": str(vp),
+        "duration": round(dur, 2),
+        "has_audio": True,
+        "status": status_str,
+        "window": {"start": round(win_a, 2), "end": round(win_b, 2)},
+        "window_speech_ratio": round(win_ratio, 3),
+        "overall_speech_ratio": round(overall_ratio, 3),
+        "max_db": round(max_db, 1),
+        "threshold_db": round(eff_thresh, 1),
+        "segments": segments,
+        "best_segment": best_seg,
+        "recommended_start": best_seg["start"] if best_seg else None,
+        "message": msg,
+    }
+
+
+def extract_talking_clips(
+    target_path: str,
+    *,
+    product: str = "",
+    out_dir: str = "",
+    min_sec: float = 2.0,
+    pad_sec: float = 0.12,
+    merge_gap_sec: float = 0.45,
+    reindex: bool = True,
+) -> dict:
+    """Clone & cut continuous talking-only segments from 1 video or a folder (NEVER modifies originals!)."""
+    src = Path(str(target_path or "").strip().strip('"')).resolve()
+    if not src.exists():
+        raise ValueError(f"Không tìm thấy file hoặc thư mục: {src}")
+
+    vid_exts = {".mp4", ".mov", ".m4v", ".mkv", ".webm"}
+    if src.is_file():
+        if src.suffix.lower() not in vid_exts:
+            raise ValueError(f"Chỉ hỗ trợ video ({', '.join(sorted(vid_exts))}).")
+        sources = [src]
+    else:
+        sources = sorted(
+            p for p in src.rglob("*")
+            if p.is_file()
+            and p.suffix.lower() in vid_exts
+            and not p.name.startswith("._")
+            and "_TALKING_" not in p.stem
+            and "00_TALKING_FOR_LIPSYNC" not in p.parts
+        )
+        if not sources:
+            raise ValueError(f"Không tìm thấy clip video nào trong thư mục: {src}")
+
+    # Decide destination directory (default: <product_sources>/00_TALKING_FOR_LIPSYNC/)
+    in_product_sources = False
+    if str(out_dir or "").strip():
+        dst_root = Path(str(out_dir).strip().strip('"')).resolve()
+    else:
+        dst_root = HERE / "out" / "lipsync" / "talking_clips"
+        if product:
+            try:
+                import studio_paths as sp
+                if product in sp.PRODUCTS:
+                    dst_root = Path(sp.PRODUCTS[product]["sources"]) / "00_TALKING_FOR_LIPSYNC"
+                    in_product_sources = True
+            except Exception:
+                pass
+    dst_root.mkdir(parents=True, exist_ok=True)
+
+    ff, enc = _ffmpeg_for_trim()
+    created = []
+    skipped_silent = []
+    min_s = max(0.8, float(min_sec or 2.0))
+    pad_s = max(0.0, min(0.5, float(pad_sec or 0.12)))
+    gap_s = max(0.15, min(1.5, float(merge_gap_sec or 0.45)))
+
+    for vp in sources:
+        info = inspect_talking(str(vp), merge_gap_sec=gap_s, min_seg_sec=min_s)
+        segs = info.get("segments") or []
+        if not segs:
+            skipped_silent.append({"file": str(vp), "name": vp.name, "reason": info.get("message", "Im lặng")})
+            continue
+        dur = float(info.get("duration") or 0.0)
+        clean_stem = re.sub(r"[^A-Za-z0-9_\-\u00C0-\u024F\u1E00-\u1EFF]+", "_", vp.stem).strip("_")[:64] or "clip"
+        for seg in segs:
+            a = max(0.0, round(float(seg["start"]) - pad_s, 2))
+            b = min(dur, round(float(seg["end"]) + pad_s, 2)) if dur > 0 else round(float(seg["end"]) + pad_s, 2)
+            seg_len = round(b - a, 2)
+            if seg_len < min_s:
+                continue
+            a_tag = f"{a:.1f}".replace(".", "p")
+            b_tag = f"{b:.1f}".replace(".", "p")
+            out_fp = dst_root / f"{clean_stem}_TALKING_{a_tag}s-{b_tag}s.mp4"
+            cmd = [
+                ff, "-y", "-loglevel", "error", "-nostdin",
+                "-ss", f"{a:.3f}", "-i", str(vp), "-t", f"{seg_len:.3f}",
+                *enc, "-pix_fmt", "yuv420p", "-c:a", "aac", "-b:a", "192k",
+                "-movflags", "+faststart", str(out_fp),
+            ]
+            subprocess.run(cmd, check=True, capture_output=True, creationflags=NO_WINDOW)
+            created.append({
+                "file": str(out_fp),
+                "name": out_fp.name,
+                "source": str(vp),
+                "source_name": vp.name,
+                "start": a,
+                "end": b,
+                "duration": seg_len,
+                "speech_ratio": seg["speech_ratio"],
+            })
+
+    reindexed = False
+    if reindex and created and in_product_sources:
+        try:
+            import index_library
+            index_library.run()
+            reindexed = True
+        except Exception:
+            pass
+
+    return {
+        "ok": True,
+        "out_dir": str(dst_root),
+        "scanned_videos": len(sources),
+        "created_count": len(created),
+        "skipped_silent_count": len(skipped_silent),
+        "skipped_silent": skipped_silent,
+        "clips": created,
+        "reindexed": reindexed,
+    }
+
+
+def _fal_upload_file(path: Path, key: str) -> str:
+    """Upload a local video/audio file to fal.ai CDN storage using stdlib urllib (zero extra deps)."""
+    ctype = mimetypes.guess_type(path.name)[0] or (
+        "video/mp4" if path.suffix.lower() in (".mp4", ".mov", ".m4v")
+        else "audio/mpeg" if path.suffix.lower() == ".mp3"
+        else "audio/wav" if path.suffix.lower() == ".wav"
+        else "application/octet-stream"
+    )
+    payload = json.dumps({"file_name": path.name, "content_type": ctype}).encode("utf-8")
+    init_res = None
+    last_err = None
+    for init_url in (
+        "https://rest.alpha.fal.ai/storage/upload/initiate?storage_type=fal-cdn-v3",
+        "https://rest.alpha.fal.ai/storage/upload/initiate",
+    ):
+        req = urllib.request.Request(
+            init_url, data=payload, method="POST",
+            headers={
+                "Authorization": f"Key {key}",
+                "Content-Type": "application/json",
+                "User-Agent": "HVStudio/1.8.6",
+            },
+        )
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                init_res = json.loads(r.read().decode("utf-8", "replace"))
+                break
+        except urllib.error.HTTPError as e:
+            body = e.read().decode("utf-8", "replace")[:240]
+            if e.code in (401, 403):
+                raise RuntimeError(f"FAL_KEY không hợp lệ hoặc hết quyền truy cập (HTTP {e.code}): {body}")
+            last_err = f"HTTP {e.code}: {body}"
+        except Exception as e:
+            last_err = str(e)
+    if not init_res or not init_res.get("upload_url") or not init_res.get("file_url"):
+        raise RuntimeError(f"Không khởi tạo được upload lên Fal Storage: {last_err}")
+
+    raw_bytes = path.read_bytes()
+    put_req = urllib.request.Request(
+        init_res["upload_url"], data=raw_bytes, method="PUT",
+        headers={"Content-Type": ctype, "User-Agent": "HVStudio/1.8.6"},
+    )
+    try:
+        with urllib.request.urlopen(put_req, timeout=180) as r:
+            if r.status not in (200, 201, 204):
+                raise RuntimeError(f"Upload Fal Storage trả về HTTP {r.status}")
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"Upload Fal Storage lỗi HTTP {e.code}: {e.read().decode('utf-8', 'replace')[:200]}")
+    return str(init_res["file_url"])
+
+
+def _fal_run_queue(endpoint: str, payload: dict, key: str, on_stage=None, timeout: int = 420) -> dict:
+    """Submit an async job to https://queue.fal.run/<endpoint>, poll status, and return final result JSON."""
+    sub_url = f"https://queue.fal.run/{endpoint.lstrip('/')}"
+    req = urllib.request.Request(
+        sub_url,
+        data=json.dumps(payload).encode("utf-8"),
+        method="POST",
+        headers={
+            "Authorization": f"Key {key}",
+            "Content-Type": "application/json",
+            "User-Agent": "HVStudio/1.8.6",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=45) as r:
+            queued = json.loads(r.read().decode("utf-8", "replace"))
+    except urllib.error.HTTPError as e:
+        raw = e.read().decode("utf-8", "replace")[:320]
+        if e.code == 402 or "exhausted" in raw.lower() or "balance" in raw.lower() or "credit" in raw.lower():
+            raise RuntimeError(f"Tài khoản fal.ai đã hết tiền/credit (HTTP {e.code}): {raw}")
+        if e.code in (401, 403):
+            raise RuntimeError(f"FAL_KEY sai hoặc chưa kích hoạt (HTTP {e.code}): {raw}")
+        raise RuntimeError(f"fal.ai từ chối yêu cầu (HTTP {e.code}): {raw}")
+
+    req_id = queued.get("request_id")
+    status_url = queued.get("status_url") or (f"https://queue.fal.run/{endpoint.lstrip('/')}/requests/{req_id}/status" if req_id else "")
+    response_url = queued.get("response_url") or (f"https://queue.fal.run/{endpoint.lstrip('/')}/requests/{req_id}" if req_id else "")
+    if not status_url or not response_url:
+        # Some endpoints return result synchronously
+        if queued.get("video"):
+            return queued
+        raise RuntimeError(f"fal.ai không trả về request_id hợp lệ: {str(queued)[:200]}")
+
+    t_start = time.time()
+    while True:
+        if time.time() - t_start > timeout:
+            raise RuntimeError(f"fal.ai xử lý quá thời gian ({timeout}s). Kiểm tra lại tài khoản fal.ai.")
+        time.sleep(2.5)
+        sreq = urllib.request.Request(status_url, headers={"Authorization": f"Key {key}", "User-Agent": "HVStudio/1.8.6"})
+        try:
+            with urllib.request.urlopen(sreq, timeout=30) as sr:
+                st = json.loads(sr.read().decode("utf-8", "replace"))
+        except urllib.error.HTTPError as e:
+            if e.code >= 500:
+                continue
+            raise RuntimeError(f"fal.ai lỗi kiểm tra tiến độ (HTTP {e.code}): {e.read().decode('utf-8', 'replace')[:200]}")
+        state = str(st.get("status") or "").upper()
+        if state == "COMPLETED":
+            break
+        if state in ("FAILED", "ERROR", "CANCELLED"):
+            raise RuntimeError(f"fal.ai xử lý thất bại: {st.get('error') or st}")
+        if callable(on_stage):
+            pos = st.get("queue_position")
+            elapsed = int(time.time() - t_start)
+            if state == "IN_QUEUE" and pos is not None:
+                on_stage(f"Đang xếp hàng trên Fal Cloud (vị trí #{pos}) · {elapsed}s…")
+            else:
+                on_stage(f"Fal Cloud đang khớp khẩu hình · {elapsed}s…")
+
+    rreq = urllib.request.Request(response_url, headers={"Authorization": f"Key {key}", "User-Agent": "HVStudio/1.8.6"})
+    try:
+        with urllib.request.urlopen(rreq, timeout=60) as rr:
+            return json.loads(rr.read().decode("utf-8", "replace"))
+    except urllib.error.HTTPError as e:
+        raise RuntimeError(f"fal.ai lỗi tải kết quả (HTTP {e.code}): {e.read().decode('utf-8', 'replace')[:280]}")
+
+
+def _prepare_cloud_media(vin: Path, ain: Path, tmp_dir: Path, engine: str, start_sec: float | None, duration_sec: float | None) -> tuple[Path, Path, float, float]:
+    """Smart trim video to match audio/requested window (saves Cloud $$!) and keep native crisp fps/resolution."""
+    v_dur = _probe_duration(vin)
+    a_dur = _probe_duration(ain)
+    s0 = max(0.0, float(start_sec or 0.0))
+
+    # Auto-trim video so we NEVER pay Cloud per-second billing for unused trailing video!
+    target_v_dur = None
+    if duration_sec is not None and duration_sec > 0:
+        target_v_dur = float(duration_sec)
+    elif a_dur > 0 and v_dur > 0 and (v_dur - s0) > (a_dur + 0.6):
+        target_v_dur = a_dur + 0.25
+
+    if engine == "kling":
+        eff_v = target_v_dur if target_v_dur else max(0.0, v_dur - s0)
+        if eff_v > 10.0:
+            target_v_dur = 10.0
+        elif 0 < eff_v < 2.0:
+            raise ValueError("Kling LipSync yêu cầu video đầu vào dài ít nhất 2 giây (2–10s). Chọn Sync Labs v2 Pro cho clip ngắn.")
+
+    actual_vin = vin
+    need_trim = (s0 > 0) or (target_v_dur is not None) or (vin.suffix.lower() not in (".mp4", ".mov"))
+    if need_trim:
+        actual_vin = tmp_dir / "cloud_in.mp4"
+        ff, enc = _ffmpeg_for_trim()
+        cmd = [ff, "-y", "-loglevel", "error", "-nostdin"]
+        if s0 > 0:
+            cmd += ["-ss", f"{s0:.3f}"]
+        cmd += ["-i", str(vin)]
+        if target_v_dur is not None and target_v_dur > 0:
+            cmd += ["-t", f"{target_v_dur:.3f}"]
+        cmd += [*enc, "-pix_fmt", "yuv420p", "-movflags", "+faststart", "-an", str(actual_vin)]
+        subprocess.run(cmd, check=True, capture_output=True, creationflags=NO_WINDOW)
+        v_dur = _probe_duration(actual_vin)
+
+    # Kling requires audio <= 5 MB; compress large WAV cleanly to 256k MP3 if needed
+    actual_ain = ain
+    if (engine == "kling" and ain.stat().st_size > 4_800_000) or ain.suffix.lower() not in (".mp3", ".wav", ".m4a", ".aac", ".ogg"):
+        actual_ain = tmp_dir / "cloud_in.mp3"
+        subprocess.run(
+            ["ffmpeg", "-y", "-loglevel", "error", "-nostdin", "-i", str(ain), "-c:a", "libmp3lame", "-b:a", "256k", str(actual_ain)],
+            check=True, capture_output=True, creationflags=NO_WINDOW,
+        )
+        a_dur = _probe_duration(actual_ain)
+
+    return actual_vin, actual_ain, v_dur, a_dur
+
+
+def _run_cloud_sync(
+    vin: Path,
+    ain: Path,
+    vout: Path,
+    *,
+    engine: str,
+    sync_mode: str = "auto",
+    start_sec: float | None = None,
+    duration_sec: float | None = None,
+    on_stage=None,
+) -> dict:
+    key, _ = _fal_key_info()
+    if not key:
+        raise RuntimeError("Chưa cấu hình FAL_KEY (dán khóa fal.ai trong tab Lip-sync hoặc file .env trước khi chạy Cloud Pro).")
+    spec = CLOUD_ENGINES[engine]
+    t0 = time.time()
+    with tempfile.TemporaryDirectory(prefix="hv_ls_cloud_") as td:
+        tdir = Path(td)
+        if callable(on_stage):
+            on_stage("Đang chuẩn bị & cắt gọn clip khớp độ dài thoại (tiết kiệm chi phí Cloud)…")
+        actual_vin, actual_ain, v_dur, a_dur = _prepare_cloud_media(vin, ain, tdir, engine, start_sec, duration_sec)
+        bill_sec = max(a_dur, v_dur) if engine == "kling" else (a_dur if a_dur > 0 else v_dur)
+        est_usd = estimate_cloud_cost(engine, bill_sec)
+
+        if callable(on_stage):
+            on_stage(f"Đang tải video ({v_dur:.1f}s) & audio ({a_dur:.1f}s) lên Fal Cloud…")
+        video_url = _fal_upload_file(actual_vin, key)
+        audio_url = _fal_upload_file(actual_ain, key)
+
+        if engine in ("sync-v2-pro", "sync-v2"):
+            sm = str(sync_mode or "auto").strip().lower()
+            if sm not in ("cut_off", "loop", "bounce", "silence", "remap"):
+                sm = "bounce" if (a_dur > 0 and v_dur > 0 and a_dur > v_dur + 0.25) else "cut_off"
+            payload = {
+                "video_url": video_url,
+                "audio_url": audio_url,
+                "model": spec["model_param"],
+                "sync_mode": sm,
+            }
+        else:  # kling
+            payload = {
+                "video_url": video_url,
+                "audio_url": audio_url,
+            }
+
+        if callable(on_stage):
+            on_stage(f"Đang gửi tới {spec['short']} (ước tính ~${est_usd:.2f})…")
+        res = _fal_run_queue(spec["endpoint"], payload, key, on_stage=on_stage, timeout=420)
+        out_url = (res.get("video") or {}).get("url")
+        if not out_url:
+            raise RuntimeError(f"{spec['short']} không trả về URL video kết quả: {str(res)[:240]}")
+
+        if callable(on_stage):
+            on_stage("Đang tải video HD kết quả về máy…")
+        vout.parent.mkdir(parents=True, exist_ok=True)
+        dl_req = urllib.request.Request(out_url, headers={"User-Agent": "HVStudio/1.8.6"})
+        with urllib.request.urlopen(dl_req, timeout=180) as r:
+            vout.write_bytes(r.read())
+
+        return {
+            "ok": True,
+            "out": str(vout),
+            "size": vout.stat().st_size,
+            "engine": engine,
+            "model": spec["short"],
+            "endpoint": spec["endpoint"],
+            "cloud": True,
+            "video_sec": v_dur,
+            "audio_sec": a_dur,
+            "est_cost_usd": est_usd,
+            "elapsed_sec": round(time.time() - t0, 2),
+        }
 
 
 def tools_dir() -> Path:
@@ -243,9 +846,13 @@ def status() -> dict:
     ready = py.is_file() and sc.is_file() and wk.is_file() and bool(models) and whisper.is_file()
     compat = assess_hardware(already_installed=ready)
     recent_jobs = sorted(JOBS.values(), key=lambda x: x.get("created", 0), reverse=True)[:15]
+    fal_key, fal_masked = _fal_key_info()
     return {
         "ok": True,
         "ready": ready,
+        "cloud_ready": bool(fal_key),
+        "fal": {"configured": bool(fal_key), "key_masked": fal_masked},
+        "cloud_engines": list(CLOUD_ENGINES.values()),
         "warm": is_warm(),
         "warm_model": _WORKER.get("model") if is_warm() else "",
         "engine": "ByteDance LatentSync 1.6 (512×512 HD)" if "1.6" in models else "ByteDance LatentSync 1.5",
@@ -620,6 +1227,10 @@ def run_sync(
     audio_path: str,
     out_path: str = "",
     *,
+    engine: str = "local",
+    sync_mode: str = "auto",
+    auto_talking_window: bool = False,
+    block_silent: bool = False,
     model: str = "auto",
     quality: str = "studio",
     steps: int | None = None,
@@ -631,11 +1242,9 @@ def run_sync(
     crf: int = 13,
     start_sec: float | None = None,
     duration_sec: float | None = None,
+    on_stage=None,
 ) -> dict:
-    st = status()
-    if not st["ready"]:
-        raise RuntimeError(f"Chưa cài xong bộ Lip-sync GPU tại {st['tools_dir']}.")
-
+    eng = normalize_engine(engine)
     vin = Path(str(video_path or "").strip().strip('"')).resolve()
     ain = Path(str(audio_path or "").strip().strip('"')).resolve()
     if not vin.is_file():
@@ -643,13 +1252,50 @@ def run_sync(
     if not ain.is_file():
         raise ValueError(f"Không tìm thấy file audio: {ain}")
 
+    # Talking-Only Speech Guard + optional auto_talking_window snap!
+    a_dur_probe = _probe_duration(ain)
+    eff_win_dur = float(duration_sec) if (duration_sec and duration_sec > 0) else (a_dur_probe if a_dur_probe > 0 else None)
+    talk_info = inspect_talking(str(vin), start_sec=start_sec, duration_sec=eff_win_dur)
+    auto_snapped_start = None
+    if auto_talking_window and talk_info.get("status") != "talking":
+        best = talk_info.get("best_segment")
+        if best:
+            start_sec = float(best["start"])
+            auto_snapped_start = start_sec
+            talk_info = inspect_talking(str(vin), start_sec=start_sec, duration_sec=eff_win_dur)
+        else:
+            raise ValueError(
+                "🚫 Clip đầu vào hoàn toàn im lặng / không có đoạn đang nói thật — đã tự dừng để không tốn tiền Cloud & tránh đơ hàm! "
+                "Hãy chọn clip gốc nhân vật đang nói thật hoặc dùng kho 00_TALKING_FOR_LIPSYNC."
+            )
+    if block_silent and talk_info.get("status") == "silent":
+        raise ValueError(talk_info.get("message") or "🚫 Clip đầu vào đang im lặng — không nên Lip-Sync.")
+
     if str(out_path or "").strip():
         vout = Path(str(out_path).strip().strip('"')).resolve()
     else:
         out_dir = HERE / "out" / "lipsync"
         out_dir.mkdir(parents=True, exist_ok=True)
-        vout = out_dir / f"lipsync_{time.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}.mp4"
+        tag = eng.replace("-", "_")
+        vout = out_dir / f"lipsync_{tag}_{time.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}.mp4"
     vout.parent.mkdir(parents=True, exist_ok=True)
+
+    # Cloud Pro Lip-Sync via FAL_KEY (no local NVIDIA GPU required, does not block GPU_LOCK!)
+    if eng != "local":
+        res = _run_cloud_sync(
+            vin, ain, vout,
+            engine=eng, sync_mode=sync_mode,
+            start_sec=start_sec, duration_sec=duration_sec,
+            on_stage=on_stage,
+        )
+        res["talking_check"] = talk_info
+        if auto_snapped_start is not None:
+            res["auto_snapped_start"] = auto_snapped_start
+        return res
+
+    st = status()
+    if not st["ready"]:
+        raise RuntimeError(f"Chưa cài xong bộ Lip-sync GPU tại {st['tools_dir']}.")
 
     q_mode = str(quality or "studio").lower()
     if steps is None:
@@ -717,6 +1363,8 @@ def run_sync(
                 "infer_sec": res.get("infer_sec"),
                 "elapsed_sec": round(time.time() - t0, 2),
                 "peak_vram": res.get("peak_vram", ""),
+                "talking_check": talk_info,
+                **({"auto_snapped_start": auto_snapped_start} if auto_snapped_start is not None else {}),
             }
         finally:
             if tmp_ctx is not None:
@@ -731,11 +1379,16 @@ def start_job(body: dict) -> dict:
     if not ain or not Path(ain).is_file():
         raise ValueError("Chưa chọn file audio lời thoại mới hợp lệ.")
 
+    eng = normalize_engine(body.get("engine") or "local")
+    if eng != "local" and not _fal_key_info()[0]:
+        raise ValueError("Chưa nhập FAL_KEY để chạy Lip-sync Cloud Pro. Dán khóa fal.ai ở trên rồi thử lại.")
+
     job_id = "ls_" + uuid.uuid4().hex[:10]
     JOBS[job_id] = {
         "id": job_id,
         "status": "queued",
-        "stage": "Đang xếp hàng trên GPU…",
+        "engine": eng,
+        "stage": f"Đang chuẩn bị chạy {CLOUD_ENGINES[eng]['short']}…" if eng != "local" else "Đang xếp hàng trên GPU…",
         "video_in": str(Path(vin).resolve()),
         "video_name": Path(vin).name,
         "audio_in": str(Path(ain).resolve()),
@@ -745,14 +1398,22 @@ def start_job(body: dict) -> dict:
         "created": time.time(),
     }
 
+    def _on_stage(msg: str) -> None:
+        JOBS[job_id]["stage"] = msg
+
     def _worker():
         JOBS[job_id]["status"] = "running"
-        JOBS[job_id]["stage"] = "Đang khớp khẩu hình trên GPU (lần đầu nạp model ~2–3 phút, lần sau ~50 giây)…" if not is_warm() else "Đang khớp khẩu hình trên GPU (~45–60 giây)…"
+        if eng == "local":
+            JOBS[job_id]["stage"] = "Đang khớp khẩu hình trên GPU (lần đầu nạp model ~2–3 phút, lần sau ~50 giây)…" if not is_warm() else "Đang khớp khẩu hình trên GPU (~45–60 giây)…"
         try:
             res = run_sync(
                 vin,
                 ain,
                 body.get("out") or body.get("out_mp4") or "",
+                engine=eng,
+                sync_mode=str(body.get("sync_mode", "auto")),
+                auto_talking_window=bool(body.get("auto_talking_window", False)),
+                block_silent=bool(body.get("block_silent", False)),
                 model=str(body.get("model", "auto")),
                 quality=str(body.get("quality", "studio")),
                 steps=int(body["steps"]) if body.get("steps") not in (None, "") else None,
@@ -764,6 +1425,7 @@ def start_job(body: dict) -> dict:
                 crf=int(body.get("crf", 13) or 13),
                 start_sec=float(body["start_sec"]) if body.get("start_sec") not in (None, "") else None,
                 duration_sec=float(body["duration_sec"]) if body.get("duration_sec") not in (None, "") else None,
+                on_stage=_on_stage,
             )
             JOBS[job_id].update(
                 status="done",
